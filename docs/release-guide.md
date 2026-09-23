@@ -61,7 +61,7 @@ Replace the repository slug, tag, and SHA with the verified values. Do not use t
 7. Builds the Electron app with `npm run build` (which includes a prebuild step that runs `build:web` first, producing both the browser renderer bundle and the Electron app).
 8. Reruns `npm run lint` and `npm run test`.
 9. Packages and uploads the Windows installer and updater assets to the existing GitHub Release draft in one Electron Builder invocation. The GitHub publish configuration sets `releaseType` to `draft`; the workflow does not publish the release.
-10. Verifies that `dist/latest.yml` contains non-empty `releaseNotes`.
+10. Parses `dist/latest.yml` and verifies its version matches `package.json` and its `releaseNotes` exactly match the extracted changelog section for that version.
 
 The workflow uses the repository `GITHUB_TOKEN` to upload the release assets defined by the Electron Builder config in `package.json`. The release remains a draft for review and manual publication. A normal Windows release has one installer `.exe` plus two required updater assets: the matching `.blockmap` and `latest.yml` (three assets total). The blockmap and `latest.yml` are metadata for the same installer, not additional installer artifacts or duplicate releases.
 
@@ -75,7 +75,7 @@ The breaking Local Recipe Book identity uses package slug `local-recipe-book` an
 
 1. Open the authenticated draft editor URL and confirm the requested release is still a draft.
 2. Confirm exactly one Windows installer `.exe`, its matching `.blockmap`, and `latest.yml` were uploaded; the latter two are updater metadata for the same installer.
-3. Confirm `latest.yml` contains the extracted changelog notes for the new version. The updater reads these notes from the feed, so this must pass even if the GitHub Release body has not yet been edited.
+3. Confirm `latest.yml` has the package version and exactly the matching extracted changelog notes. The release workflow rejects missing, stale, or mismatched notes; the updater reads notes from this feed metadata, so this must pass even if the GitHub Release body has not yet been edited.
 4. Download and install the build on Windows.
 5. Launch the app and confirm startup, local server boot, and settings persistence.
 6. Confirm the browser web bundle is included — open the static URL on a LAN device or check that browser assets are present in the packaged output.

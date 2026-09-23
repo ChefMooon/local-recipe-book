@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import yaml from "js-yaml";
 
 const projectRoot = process.cwd();
 const packagePath = path.join(projectRoot, "package.json");
@@ -11,6 +12,28 @@ const artifactPath = path.join(projectRoot, "dist", "latest.yml");
 
 export function hasUsableReleaseNotes(value) {
   return typeof value === "string" && value.trim().length > 0;
+}
+
+function normalizeReleaseNotes(value) {
+  return value.replace(/\r\n?/g, "\n").replace(/\n$/, "");
+}
+
+export function hasExpectedReleaseNotesInMetadata(metadata, expectedVersion, expectedNotes) {
+  let parsed;
+  try {
+    parsed = yaml.load(metadata);
+  } catch {
+    return false;
+  }
+
+  return (
+    parsed !== null &&
+    typeof parsed === "object" &&
+    !Array.isArray(parsed) &&
+    parsed.version === expectedVersion &&
+    typeof parsed.releaseNotes === "string" &&
+    normalizeReleaseNotes(parsed.releaseNotes) === normalizeReleaseNotes(expectedNotes)
+  );
 }
 
 function hasMeaningfulChangelogNotes(value) {
@@ -53,10 +76,9 @@ export function extractChangelogSection(content, version) {
   return `${notes}\n`;
 }
 
-export async function prepareReleaseNotes({
+async function getExpectedReleaseNotes({
   packageFilePath = packagePath,
   changelogFilePath = changelogPath,
-  outputPath = sourcePath,
 } = {}) {
   const packageJson = JSON.parse(await fs.readFile(packageFilePath, "utf8"));
   const version = typeof packageJson.version === "string" ? packageJson.version.trim() : "";
@@ -64,26 +86,13 @@ export async function prepareReleaseNotes({
 
   const changelog = await fs.readFile(changelogFilePath, "utf8");
   const notes = extractChangelogSection(changelog, version);
-  await fs.writeFile(outputPath, notes, "utf8");
-  return { outputPath, version, notes };
+  return { version, notes };
 }
 
-export function hasReleaseNotesInMetadata(metadata) {
-  const lines = metadata.split(/\r?\n/);
-  const releaseNotesIndex = lines.findIndex((line) => /^releaseNotes:\s*/.test(line));
-  if (releaseNotesIndex === -1) return false;
-
-  const value = lines[releaseNotesIndex].replace(/^releaseNotes:\s*/, "").trim();
-  if (value && !["|", "|-", "|+", ">", ">-", ">+"].includes(value)) {
-    return hasUsableReleaseNotes(value.replace(/^['"]|['"]$/g, ""));
-  }
-
-  const noteLines = [];
-  for (const line of lines.slice(releaseNotesIndex + 1)) {
-    if (/^\S/.test(line) && line.trim()) break;
-    noteLines.push(line.replace(/^\s+/, ""));
-  }
-  return hasUsableReleaseNotes(noteLines.join("\n"));
+export async function prepareReleaseNotes({ outputPath = sourcePath, ...paths } = {}) {
+  const { version, notes } = await getExpectedReleaseNotes(paths);
+  await fs.writeFile(outputPath, notes, "utf8");
+  return { outputPath, version, notes };
 }
 
 export async function validateSource(filePath = sourcePath) {
@@ -98,15 +107,21 @@ export async function validateSource(filePath = sourcePath) {
   }
 }
 
-export async function validateArtifact(filePath = artifactPath) {
+export async function validateArtifact(
+  filePath = artifactPath,
+  { packageFilePath = packagePath, changelogFilePath = changelogPath } = {}
+) {
   let metadata;
   try {
     metadata = await fs.readFile(filePath, "utf8");
   } catch (error) {
     throw new Error(`Updater metadata file is missing: ${filePath}`, { cause: error });
   }
-  if (!hasReleaseNotesInMetadata(metadata)) {
-    throw new Error(`Updater metadata has no usable releaseNotes: ${filePath}`);
+  const { version, notes } = await getExpectedReleaseNotes({ packageFilePath, changelogFilePath });
+  if (!hasExpectedReleaseNotesInMetadata(metadata, version, notes)) {
+    throw new Error(
+      `Updater metadata does not match version ${version} and its CHANGELOG.md release notes: ${filePath}`
+    );
   }
 }
 

@@ -1,9 +1,13 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
   extractChangelogSection,
-  hasReleaseNotesInMetadata,
+  hasExpectedReleaseNotesInMetadata,
   hasUsableReleaseNotes,
+  validateArtifact,
 } from "./check-release-notes.mjs";
 
 describe("release note validation", () => {
@@ -51,15 +55,84 @@ describe("release note validation", () => {
     );
   });
 
-  it("accepts inline and block release notes in latest.yml", () => {
-    expect(hasReleaseNotesInMetadata("version: 1.4.0\nreleaseNotes: Bug fixes\n")).toBe(true);
+  it("accepts matching inline and block release notes in latest.yml", () => {
     expect(
-      hasReleaseNotesInMetadata("version: 1.4.0\nreleaseNotes: |-\n  ### Fixed\n  - Bug fixes\n")
+      hasExpectedReleaseNotesInMetadata(
+        'version: 1.4.0\nreleaseNotes: "Bug fixes"\n',
+        "1.4.0",
+        "Bug fixes\n"
+      )
+    ).toBe(true);
+    expect(
+      hasExpectedReleaseNotesInMetadata(
+        "version: 1.4.0\nreleaseNotes: |-\n  ### Fixed\n\n  - Bug fixes.\n",
+        "1.4.0",
+        "### Fixed\n\n- Bug fixes.\n"
+      )
     ).toBe(true);
   });
 
-  it("rejects missing or empty release notes in latest.yml", () => {
-    expect(hasReleaseNotesInMetadata("version: 1.4.0\n")).toBe(false);
-    expect(hasReleaseNotesInMetadata("version: 1.4.0\nreleaseNotes: |\n")).toBe(false);
+  it("rejects wrong versions, stale notes, and missing release notes in latest.yml", () => {
+    const expectedNotes = "### Fixed\n\n- Current fix.\n";
+    expect(
+      hasExpectedReleaseNotesInMetadata(
+        "version: 1.3.0\nreleaseNotes: |-\n  ### Fixed\n\n  - Current fix.\n",
+        "1.4.0",
+        expectedNotes
+      )
+    ).toBe(false);
+    expect(
+      hasExpectedReleaseNotesInMetadata(
+        "version: 1.4.0\nreleaseNotes: |-\n  ### Fixed\n\n  - Old fix.\n",
+        "1.4.0",
+        expectedNotes
+      )
+    ).toBe(false);
+    expect(hasExpectedReleaseNotesInMetadata("version: 1.4.0\n", "1.4.0", expectedNotes)).toBe(
+      false
+    );
+    expect(
+      hasExpectedReleaseNotesInMetadata(
+        "version: 1.4.0\nreleaseNotes: |\n",
+        "1.4.0",
+        expectedNotes
+      )
+    ).toBe(false);
+    expect(hasExpectedReleaseNotesInMetadata("not: [valid", "1.4.0", expectedNotes)).toBe(false);
+  });
+
+  it("validates latest.yml against the package version and changelog entry", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "release-notes-test-"));
+    const packageFilePath = path.join(directory, "package.json");
+    const changelogFilePath = path.join(directory, "CHANGELOG.md");
+    const artifactPath = path.join(directory, "latest.yml");
+
+    try {
+      await Promise.all([
+        writeFile(packageFilePath, JSON.stringify({ version: "1.4.0" })),
+        writeFile(
+          changelogFilePath,
+          "## [1.4.0] - 2026-09-23\n\n### Added\n\n- A new feature.\n\n## [1.3.9] - 2026-09-22\n\n- An older change.\n"
+        ),
+        writeFile(
+          artifactPath,
+          "version: 1.4.0\nreleaseNotes: |\n  ### Added\n\n  - A new feature.\n"
+        ),
+      ]);
+
+      await expect(
+        validateArtifact(artifactPath, { packageFilePath, changelogFilePath })
+      ).resolves.toBeUndefined();
+
+      await writeFile(
+        artifactPath,
+        "version: 1.3.9\nreleaseNotes: |\n  - An older change.\n"
+      );
+      await expect(
+        validateArtifact(artifactPath, { packageFilePath, changelogFilePath })
+      ).rejects.toThrow("does not match version 1.4.0");
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 });
