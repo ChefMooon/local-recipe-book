@@ -54,10 +54,14 @@ export function ModalShell({
 }: ModalShellProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const suspendedRef = useRef(suspended);
+  const closeDisabledRef = useRef(closeDisabled);
+  const onCloseRef = useRef(onClose);
   const titleId = useId();
   const descriptionId = useId();
 
   suspendedRef.current = suspended;
+  closeDisabledRef.current = closeDisabled;
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -88,7 +92,7 @@ export function ModalShell({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (suspendedRef.current) return;
       if (event.key === "Escape") {
-        if (!closeDisabled) onClose();
+        if (!closeDisabledRef.current) onCloseRef.current();
         return;
       }
       if (event.key !== "Tab") return;
@@ -116,7 +120,7 @@ export function ModalShell({
       window.removeEventListener("keydown", handleKeyDown);
       previousFocus?.focus();
     };
-  }, [closeDisabled, onClose, open]);
+  }, [open]);
 
   if (!open || typeof document === "undefined") return null;
 

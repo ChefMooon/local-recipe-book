@@ -75,6 +75,29 @@ describe("ModalShell", () => {
     expect(screen.getByRole("button", { name: "Close dialog" })).toBeDisabled();
   });
 
+  it("keeps the active field focused when parent callbacks change", () => {
+    const firstOnClose = vi.fn();
+    const nextOnClose = vi.fn();
+    const { rerender } = render(
+      <ModalShell open onClose={firstOnClose} title="Edit recipe">
+        <input aria-label="Recipe name" />
+      </ModalShell>
+    );
+    const input = screen.getByRole("textbox", { name: "Recipe name" });
+    input.focus();
+
+    rerender(
+      <ModalShell open onClose={nextOnClose} title="Edit recipe">
+        <input aria-label="Recipe name" />
+      </ModalShell>
+    );
+
+    expect(input).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(nextOnClose).toHaveBeenCalledOnce();
+    expect(firstOnClose).not.toHaveBeenCalled();
+  });
+
   it("supports hidden footers and explicit panel widths", () => {
     render(
       <ModalShell

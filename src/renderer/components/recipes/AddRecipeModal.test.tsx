@@ -7,6 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ToastProvider } from "@/components/providers/toast-provider";
@@ -163,6 +164,32 @@ describe("AddRecipeModal", () => {
         screen.getByPlaceholderText("Weeknight Lemon Pasta")
       ).toHaveFocus();
     });
+  });
+
+  it("keeps edited fields focused when draft context updates its parent", () => {
+    function RecipeEditorHost() {
+      const [, setDraftContext] = useState<unknown>(null);
+
+      return (
+        <ToastProvider>
+          <AddRecipeModal
+            onClose={() => {}}
+            onDraftContextChange={setDraftContext}
+            onSave={async () => {}}
+            open
+          />
+        </ToastProvider>
+      );
+    }
+
+    render(<RecipeEditorHost />);
+
+    const titleInput = screen.getByPlaceholderText("Weeknight Lemon Pasta");
+    titleInput.focus();
+    fireEvent.change(titleInput, { target: { value: "Updated Recipe" } });
+
+    expect(titleInput).toHaveValue("Updated Recipe");
+    expect(titleInput).toHaveFocus();
   });
 
   it("names instruction reorder controls and preserves disabled boundaries", () => {
