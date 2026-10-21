@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">Local Recipe Book — Recipe Leaf</title>
+  <desc id="desc">An open recipe book with a leaf bookmark on a forest green rounded-square tile.</desc>
+  <defs>
+    <linearGradient id="tile" x1="108" y1="84" x2="916" y2="940" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#64836A"/>
+      <stop offset="0.5" stop-color="#4B6F56"/>
+      <stop offset="1" stop-color="#35543F"/>
+    </linearGradient>
+  </defs>
+  <rect id="app-tile-background" x="32" y="32" width="960" height="960" rx="220" fill="url(#tile)"/>
+  <g id="recipe-book" fill="#FFF8E8">
+    <path d="M246 350C340 324 422 341 490 390V746C420 700 340 682 246 706Z"/>
+    <path d="M534 390C602 341 684 324 778 350V706C684 682 604 700 534 746Z"/>
+    <path d="M494 390Q512 378 530 390V748Q512 736 494 748Z"/>
+  </g>
+  <g id="recipe-lines" fill="none" stroke="#4B6F56" stroke-linecap="round" stroke-width="25">
+    <path d="M306 454C348 450 390 460 428 480"/>
+    <path d="M306 532C348 528 390 538 428 558"/>
+    <path d="M306 610C348 606 390 616 428 636"/>
+  </g>
+  <g id="leaf-bookmark" fill="#4B6F56">
+    <path d="M606 574C580 481 626 421 710 408C726 494 688 555 606 574Z"/>
+    <path d="M596 625C623 578 650 526 682 470" fill="none" stroke="#4B6F56" stroke-linecap="round" stroke-width="24"/>
+  </g>
+</svg>
