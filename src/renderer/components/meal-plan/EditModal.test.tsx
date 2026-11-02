@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render as testingRender, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render as testingRender, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { EditableMeal } from "@/lib/calendar";
@@ -355,6 +355,41 @@ describe("EditModal", () => {
     expect((await screen.findAllByText("Unable to link recipe")).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Confirm Link" })).toBeInTheDocument();
     expect(closeModal).not.toHaveBeenCalled();
+  });
+
+  it("links a recipe using its title when the new meal has no name", async () => {
+    const save = vi.fn(async () => undefined);
+    render(
+      <EditModal meal={{ ...newMeal, type: "DINNER" }} mealSubTypes={[]}
+        mealTypeProfiles={mealTypeProfiles} onClose={vi.fn()} onDelete={vi.fn()}
+        onSave={save} />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Link Recipe" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Link" }));
+
+    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
+      name: "Linked Pasta", type: "DINNER", recipeId: "recipe-link-1",
+    })));
+  });
+
+  it("retains the selected recipe until a new meal type is chosen", async () => {
+    const save = vi.fn(async () => undefined);
+    render(
+      <EditModal meal={newMeal} mealSubTypes={[]} mealTypeProfiles={mealTypeProfiles}
+        onClose={vi.fn()} onDelete={vi.fn()} onSave={save} />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Link Recipe" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Link" }));
+
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /save/i })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Meal Type"), { target: { value: "DINNER" } });
+    fireEvent.click(screen.getByRole("button", { name: /save/i }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
+      name: "Linked Pasta", type: "DINNER", recipeId: "recipe-link-1",
+    })));
   });
 
   it("keeps the meal photo section collapsed by default", () => {

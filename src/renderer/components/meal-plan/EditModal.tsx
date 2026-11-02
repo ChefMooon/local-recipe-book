@@ -559,7 +559,7 @@ export function EditModal({
             </Button>
             <button
               className={`${styles.btnSave} ${styles.footerActionButton}`}
-              disabled={isSaving || (!isLinked && !hasRequiredMealFields)}
+              disabled={isSaving || !hasRequiredMealFields}
               onClick={async () => {
                 setIsSaving(true);
                 try {
@@ -1232,11 +1232,6 @@ export function EditModal({
           setRecipeLinkError(null);
         }}
         onSelectRecipe={async (recipe, servings, personalNote) => {
-          if (!hasRequiredMealFields) {
-            setRecipeLinkError("Enter a meal name and select a meal type before linking a recipe.");
-            return;
-          }
-
           const linkedMeal = buildLinkedMeal(form, recipe, {
             servings,
             personalNote,
@@ -1244,6 +1239,10 @@ export function EditModal({
 
           setForm(linkedMeal);
           setRecipeLinkError(null);
+          if (!linkedMeal.type.trim()) {
+            setShowRecipeSearchModal(false);
+            return;
+          }
           setIsSaving(true);
           try {
             await onSave(linkedMeal);
