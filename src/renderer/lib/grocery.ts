@@ -89,31 +89,18 @@ export const formatListDate = (value: string | Date | null) => {
 };
 
 export const compareGroceryLists = (left: GroceryList, right: GroceryList) => {
-  const leftOngoing = left.date === null;
-  const rightOngoing = right.date === null;
+  const leftComplete =
+    left.items.length > 0 && left.items.every((item) => item.checked);
+  const rightComplete =
+    right.items.length > 0 && right.items.every((item) => item.checked);
 
-  if (leftOngoing && rightOngoing) {
-    return (
-      new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime()
-    );
+  if (leftComplete !== rightComplete) {
+    return leftComplete ? 1 : -1;
   }
 
-  if (leftOngoing) {
-    return -1;
-  }
-
-  if (rightOngoing) {
-    return 1;
-  }
-
-  const dateDiff =
-    new Date(left.date as string).getTime() -
-    new Date(right.date as string).getTime();
-  if (dateDiff !== 0) {
-    return dateDiff;
-  }
-
-  return new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime();
+  return (
+    new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime()
+  );
 };
 
 export const sortGroceryLists = (lists: GroceryList[]) =>
