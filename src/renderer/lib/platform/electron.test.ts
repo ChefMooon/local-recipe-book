@@ -7,13 +7,14 @@ import { createElectronPlatform } from "./electron";
 describe("electron platform archive dialogs", () => {
   const openDataArchive = vi.fn();
   const saveDataArchive = vi.fn();
+  const invoke = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
     Object.defineProperty(window, "api", {
       configurable: true,
       value: {
-        invoke: vi.fn(),
+        invoke,
         on: vi.fn(),
         off: vi.fn(),
         openDataArchive,
@@ -48,5 +49,25 @@ describe("electron platform archive dialogs", () => {
       filePath: "C:/Backups/backup.lrb",
     });
     expect(saveDataArchive).toHaveBeenCalledWith(payload);
+  });
+
+  it("invokes the release-notes channels with the expected arguments", async () => {
+    const payload = {
+      version: "1.3.2",
+      releaseDate: "2026-11-09",
+      sections: [{ heading: "Added", items: ["A feature"] }],
+    };
+    invoke.mockResolvedValueOnce(payload).mockResolvedValueOnce(undefined);
+    const platform = createElectronPlatform();
+
+    await expect(platform.getWhatsNew()).resolves.toEqual(payload);
+    await expect(platform.acknowledgeWhatsNew("1.3.2")).resolves.toBeUndefined();
+
+    expect(invoke).toHaveBeenNthCalledWith(1, "updates:get-whats-new");
+    expect(invoke).toHaveBeenNthCalledWith(
+      2,
+      "updates:acknowledge-whats-new",
+      "1.3.2"
+    );
   });
 });

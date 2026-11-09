@@ -7,6 +7,7 @@ import {
   extractChangelogSection,
   hasExpectedReleaseNotesInMetadata,
   hasUsableReleaseNotes,
+  prepareReleaseNotes,
   validateArtifact,
 } from "./check-release-notes.mjs";
 
@@ -131,6 +132,34 @@ describe("release note validation", () => {
       await expect(
         validateArtifact(artifactPath, { packageFilePath, changelogFilePath })
       ).rejects.toThrow("does not match version 1.4.0");
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects malformed entries from release preparation with file-relative line numbers", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "release-notes-malformed-test-"));
+    const packageFilePath = path.join(directory, "package.json");
+    const changelogFilePath = path.join(directory, "CHANGELOG.md");
+
+    try {
+      await Promise.all([
+        writeFile(packageFilePath, JSON.stringify({ version: "1.4.0" })),
+        writeFile(
+          changelogFilePath,
+          "## [1.3.9] - 2026-09-22\n\n- Older change.\n\n## [1.4.0] - 2026-09-23\n\n### Added\n\n- A **malformed** feature.\n"
+        ),
+      ]);
+
+      await expect(
+        prepareReleaseNotes({
+          outputPath: path.join(directory, "release-notes.md"),
+          packageFilePath,
+          changelogFilePath,
+        })
+      ).rejects.toThrow(
+        "CHANGELOG.md entry for version 1.4.0 violates the release notes format:\nCHANGELOG.md:9: Bold or italic not allowed"
+      );
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

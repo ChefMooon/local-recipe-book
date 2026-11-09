@@ -1,3 +1,5 @@
+import type { ChangelogNotes } from "./changelog-notes.mjs";
+
 export const IPC_CHANNELS = [
   "server:getConfig",
   "server:getStatus",
@@ -26,6 +28,8 @@ export const IPC_CHANNELS = [
   "updates:check",
   "updates:download",
   "updates:is-supported",
+  "updates:get-whats-new",
+  "updates:acknowledge-whats-new",
   "updates:get-state",
   "updates:install",
 ] as const;
@@ -56,6 +60,12 @@ export type DataArchiveSaveResult =
   | { status: "saved"; filePath: string }
   | { status: "canceled" }
   | { status: "error"; message: string };
+
+export type WhatsNewPayload = {
+  version: string;
+  releaseDate: string | null;
+  sections: ChangelogNotes["sections"];
+};
 
 export type IpcInvokeMap = {
   "server:getConfig": () => Promise<{
@@ -115,6 +125,8 @@ export type IpcInvokeMap = {
   "updates:check": (origin?: UpdateCheckOrigin) => Promise<UpdateCheckResult | null>;
   "updates:download": () => Promise<UpdateState>;
   "updates:is-supported": () => Promise<boolean>;
+  "updates:get-whats-new": () => Promise<WhatsNewPayload | null>;
+  "updates:acknowledge-whats-new": (version: string) => Promise<void>;
   "updates:get-state": () => Promise<UpdateState>;
   "updates:install": () => Promise<unknown>;
 };

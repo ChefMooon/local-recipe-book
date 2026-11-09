@@ -75,6 +75,9 @@ export function createElectronPlatform(): RendererPlatform {
       };
     },
     getUpdatesSupported: () => api.invoke("updates:is-supported"),
+    getWhatsNew: () => api.invoke("updates:get-whats-new"),
+    acknowledgeWhatsNew: (version) =>
+      api.invoke("updates:acknowledge-whats-new", version),
     checkForUpdates: () => api.invoke("updates:check", "manual"),
     downloadUpdate: () => api.invoke("updates:download"),
     getUpdateState: () => api.invoke("updates:get-state"),

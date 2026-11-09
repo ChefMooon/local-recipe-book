@@ -48,6 +48,8 @@ These channels use `ipcMain.handle(...)` in main and `window.api.invoke(...)` in
 | `data-management:saveArchive` | renderer -> main | `{ data, suggestedFileName }` | Opens a native archive save dialog and writes selected archive bytes | `src/main/ipc/index.ts` |
 | `updates:check` | renderer -> main | `origin?: "startup" \| "manual"` | Checks for app updates without downloading; startup checks honor the deferred version | `src/main/updates/service.ts` |
 | `updates:is-supported` | renderer -> main | none | Reports whether packaged desktop updates are available in the current runtime | `src/main/ipc/index.ts` |
+| `updates:get-whats-new` | renderer -> main | none | Returns the current version's release notes on supported desktop or `null` when unsupported; silently seeds a missing/unparsable last-seen version, shows notes for a newer version, and otherwise returns `null` | `src/main/ipc/index.ts` |
+| `updates:acknowledge-whats-new` | renderer -> main | `version: string` | Records dismissal of the first-launch notes only when the version matches the running app; desktop only | `src/main/ipc/index.ts` |
 | `updates:get-state` | renderer -> main | none | Returns the latest updater state for late renderer subscribers | `src/main/updates/service.ts` |
 | `updates:download` | renderer -> main | none | Explicitly downloads the discovered update; repeated calls while downloading are idempotent | `src/main/updates/service.ts` |
 | `updates:install` | renderer -> main | none | Installs downloaded update and restarts app | `src/main/updates/service.ts` |
@@ -81,3 +83,5 @@ Data-management IPC is desktop-only file handoff, not a general filesystem API. 
 Update discovery never downloads automatically (`autoDownload` is disabled), and quitting never installs an update (`autoInstallOnAppQuit` is disabled). The renderer must call `updates:download` after an `updates:available` event (or an `available` state replay). Installation is never triggered by quitting the app: only `updates:install` calls `quitAndInstall()`.
 
 Startup checks use `origin: "startup"` and suppress notification for the exact persisted `updates_deferred_version`. A manual check always surfaces the available version and clears that deferral. A newer version is never suppressed by an older deferred version. Update states are `idle`, `checking`, `not-available`, `available`, `deferred`, `downloading`, `downloaded`, or `error`; errors may retain update metadata for retry/download actions.
+
+On a supported desktop, the first What's new check silently seeds `updates_last_seen_version` when it is missing or invalid. A newer running version returns that version's bundled changelog entry; the main process records the version only after the dialog is dismissed. Same-version and downgrade launches show nothing. Unpackaged development builds can simulate update states with `LRB_SIMULATE_UPDATE` and a prior version with `LRB_SIMULATE_LAST_SEEN`; packaged builds ignore both variables.

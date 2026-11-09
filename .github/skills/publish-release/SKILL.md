@@ -30,7 +30,9 @@ If the version, release notes policy, target remote, or permission to create a G
    - Require that the entry contains meaningful release notes before the next `## [` release heading. A heading with no notes, placeholder text, or only empty subsections is invalid.
    - Treat an entry for another version, a malformed heading, or a missing entry as invalid. Do not infer or silently create release notes.
    - The release workflow extracts this validated version section into generated `release-notes-windows.md` before packaging. Do not manually create, commit, or stage that generated file.
+   - Before the release-prep commit in step 7, require `npm run check:changelog` to exit 0. Violations are printed as `CHANGELOG.md:<line>: <message>` using file line numbers. The supported subset is `### ` headings plus single-level plain `- ` bullets; inline formatting, links, HTML, nested lists, and wrapped lines are not allowed.
 6. If the `CHANGELOG.md` entry is missing or invalid, stop the release workflow and ask the user whether they want to use the `/update-changelog` skill to create or repair the entry. Do not commit, run lint/test/build, create a tag, or push anything until the user resolves this decision. If they decline, stop without publishing.
+   - A failing `npm run check:changelog` is also a missing/invalid entry: stop and ask whether to use `/update-changelog`.
 7. After the requested version and changelog entry are valid, inspect the release metadata diff. Ensure it contains the intended version updates and changelog entry, and that no unrelated changes are included. If release metadata is uncommitted, stage only `package.json`, `package-lock.json`, and `CHANGELOG.md`, then create a commit with this exact message:
 
    ```bash

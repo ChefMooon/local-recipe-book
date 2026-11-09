@@ -362,6 +362,8 @@ export function createBrowserPlatform(): RendererPlatform {
     },
     subscribeUpdates: () => () => {},
     getUpdatesSupported: async () => false,
+    getWhatsNew: async () => null,
+    acknowledgeWhatsNew: async () => {},
     checkForUpdates: async () => null,
     downloadUpdate: async () => ({ status: "idle" }),
     getUpdateState: async () => ({ status: "idle" }),

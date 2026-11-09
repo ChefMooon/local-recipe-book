@@ -25,6 +25,10 @@ type ToastItem = {
     label: string;
     onClick: () => void | Promise<void>;
   };
+  secondaryAction?: {
+    label: string;
+    onClick: () => void | Promise<void>;
+  };
 };
 
 type ToastContextValue = {
@@ -34,6 +38,10 @@ type ToastContextValue = {
     variant?: ToastVariant;
     duration?: number;
     action?: {
+      label: string;
+      onClick: () => void | Promise<void>;
+    };
+    secondaryAction?: {
       label: string;
       onClick: () => void | Promise<void>;
     };
@@ -78,6 +86,10 @@ export function ToastProvider({ children }: PropsWithChildren) {
         label: string;
         onClick: () => void | Promise<void>;
       };
+      secondaryAction?: {
+        label: string;
+        onClick: () => void | Promise<void>;
+      };
     }) => {
       const id = Date.now() + Math.floor(Math.random() * 1000);
       const duration = input.duration ?? 3200;
@@ -91,6 +103,7 @@ export function ToastProvider({ children }: PropsWithChildren) {
           variant: input.variant ?? "default",
           duration,
           action: input.action,
+          secondaryAction: input.secondaryAction,
         },
       ]);
 
@@ -158,24 +171,40 @@ export function ToastProvider({ children }: PropsWithChildren) {
             {item.description ? (
               <p className="text-sm text-text-muted">{item.description}</p>
             ) : null}
-            {item.action ? (
-              <button
-                className="relative mt-1 inline-flex h-8 min-w-20 items-center justify-center overflow-hidden rounded-md border border-green/35 bg-green-pale px-2.5 text-xs font-bold text-green transition-colors hover:bg-green hover:text-white"
-                onClick={() => {
-                  removeToast(item.id);
-                  void item.action?.onClick();
-                }}
-                type="button"
-              >
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute bottom-0 left-0 h-0.5 w-full origin-left scale-x-0 bg-green/45"
-                  style={{
-                    animation: `toast-progress-fill ${item.duration}ms linear forwards`,
-                  }}
-                />
-                <span className="relative z-10 text-center">{item.action.label}</span>
-              </button>
+            {item.action || item.secondaryAction ? (
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                {item.action ? (
+                  <button
+                    className="relative inline-flex h-8 min-w-20 items-center justify-center overflow-hidden rounded-md border border-green/35 bg-green-pale px-2.5 text-xs font-bold text-green transition-colors hover:bg-green hover:text-white"
+                    onClick={() => {
+                      removeToast(item.id);
+                      void item.action?.onClick();
+                    }}
+                    type="button"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute bottom-0 left-0 h-0.5 w-full origin-left scale-x-0 bg-green/45"
+                      style={{
+                        animation: `toast-progress-fill ${item.duration}ms linear forwards`,
+                      }}
+                    />
+                    <span className="relative z-10 text-center">{item.action.label}</span>
+                  </button>
+                ) : null}
+                {item.secondaryAction ? (
+                  <button
+                    className="inline-flex h-8 min-w-20 items-center justify-center rounded-md border border-cream-dark bg-transparent px-2.5 text-xs font-bold text-text-muted transition-colors hover:border-green hover:bg-green-pale hover:text-green"
+                    onClick={() => {
+                      removeToast(item.id);
+                      void item.secondaryAction?.onClick();
+                    }}
+                    type="button"
+                  >
+                    {item.secondaryAction.label}
+                  </button>
+                ) : null}
+              </div>
             ) : null}
           </div>
         ))}

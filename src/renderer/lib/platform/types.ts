@@ -31,6 +31,7 @@ import type {
   UpdateCheckResult,
   UpdateProgress,
   UpdateState,
+  WhatsNewPayload,
 } from "../../../shared/ipc";
 
 export type {
@@ -41,6 +42,7 @@ export type {
   UpdateCheckResult,
   UpdateProgress,
   UpdateState,
+  WhatsNewPayload,
 } from "../../../shared/ipc";
 
 export type MenuPdfExportPayload = {
@@ -115,6 +117,8 @@ export type RendererPlatform = {
   getAllSettings: () => Promise<Record<string, unknown>>;
   subscribeUpdates: (handlers: UpdateEventHandlers) => () => void;
   getUpdatesSupported: () => Promise<boolean>;
+  getWhatsNew: () => Promise<WhatsNewPayload | null>;
+  acknowledgeWhatsNew: (version: string) => Promise<void>;
   checkForUpdates: () => Promise<UpdateCheckResult | null>;
   downloadUpdate: () => Promise<UpdateState>;
   getUpdateState: () => Promise<UpdateState>;

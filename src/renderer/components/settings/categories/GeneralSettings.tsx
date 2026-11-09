@@ -1,15 +1,11 @@
-import { useId, useState } from "react";
+import { useId } from "react";
 
 import { CollapsibleSection } from "../CollapsibleSection";
 import styles from "../settings.module.css";
 import { ToggleSwitch } from "../ToggleSwitch";
 import { Button } from "@/components/ui/button";
-import { ModalShell } from "@/components/ui/ModalShell";
-import {
-  clampUpdateProgress,
-  normalizeReleaseNotes,
-} from "@/components/providers/update-provider";
-import type { UpdateState } from "@/lib/platform";
+import { clampUpdateProgress } from "@/components/providers/update-provider";
+import type { UpdateInfo, UpdateState } from "@/lib/platform";
 import type { PlatformCapabilities, RuntimeMode } from "@/lib/platform/types";
 import { CategorySettingsPanel } from "./CategorySettingsPanel";
 
@@ -49,6 +45,7 @@ export type GeneralSettingsProps = {
   onRememberWindowStateChange: (checked: boolean) => void;
   onResetWindowLayout: () => void;
   onUpdatesCheckOnStartupChange: (checked: boolean) => void;
+  onViewReleaseNotes: (info: UpdateInfo) => void;
 };
 
 function ToggleRow(props: {
@@ -106,8 +103,8 @@ export function GeneralSettings({
   changelogUrl,
   updatesCheckOnStartup,
   updatesSupported,
+  onViewReleaseNotes,
 }: GeneralSettingsProps) {
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const updateInfo = "info" in updateState ? updateState.info : undefined;
   const progress = "progress" in updateState
     ? clampUpdateProgress(updateState.progress?.percent)
@@ -234,7 +231,7 @@ export function GeneralSettings({
                 </Button>
                 {updateInfo && (
                   <Button
-                    onClick={() => setDetailsOpen(true)}
+                    onClick={() => onViewReleaseNotes(updateInfo)}
                     type="button"
                     variant="outline"
                   >
@@ -283,22 +280,6 @@ export function GeneralSettings({
           )}
         </div>
       </CollapsibleSection>
-      <ModalShell
-        open={detailsOpen}
-        onClose={() => setDetailsOpen(false)}
-        title={updateInfo?.version ? `What's new in ${updateInfo.version}` : "Update details"}
-        subtitle="Review these release notes before downloading or installing the update."
-        width="min(720px, calc(100vw - 2rem))"
-        footerRight={
-          <Button onClick={() => setDetailsOpen(false)} type="button">
-            Done
-          </Button>
-        }
-      >
-        <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.6 }}>
-          {normalizeReleaseNotes(updateInfo?.releaseNotes)}
-        </div>
-      </ModalShell>
       <CollapsibleSection id="diagnostics" label="Diagnostics">
         <div className={styles.card}>
           <div className={styles.cardHeader}>

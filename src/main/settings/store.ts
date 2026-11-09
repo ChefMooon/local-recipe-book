@@ -4,6 +4,10 @@ import { join } from "path";
 import { normalizeStoredAppSetting } from "../../shared/config/settings";
 
 const SETTINGS_FILE = "settings.json";
+const NORMALIZED_SETTING_KEYS = [
+  "updates_deferred_version",
+  "updates_last_seen_version",
+] as const;
 
 let settings: Record<string, unknown> = {};
 let settingsPath: string | null = null;
@@ -42,8 +46,9 @@ export function getSetting(key: string): unknown {
   if (Object.keys(settings).length === 0) {
     loadSettings();
   }
-  if (key === "updates_deferred_version") {
-    return normalizeStoredAppSetting("updates_deferred_version", settings[key]);
+  if ((NORMALIZED_SETTING_KEYS as readonly string[]).includes(key)) {
+    const normalizedKey = key as (typeof NORMALIZED_SETTING_KEYS)[number];
+    return normalizeStoredAppSetting(normalizedKey, settings[key]);
   }
   return settings[key];
 }
@@ -52,10 +57,9 @@ export function setSetting(key: string, value: unknown): void {
   if (Object.keys(settings).length === 0) {
     loadSettings();
   }
-  settings[key] =
-    key === "updates_deferred_version"
-      ? normalizeStoredAppSetting("updates_deferred_version", value)
-      : value;
+  settings[key] = (NORMALIZED_SETTING_KEYS as readonly string[]).includes(key)
+    ? normalizeStoredAppSetting(key as (typeof NORMALIZED_SETTING_KEYS)[number], value)
+    : value;
   saveSettings();
 }
 
@@ -71,9 +75,11 @@ export function getAllSettings(): Record<string, unknown> {
   }
   return {
     ...settings,
-    updates_deferred_version: normalizeStoredAppSetting(
-      "updates_deferred_version",
-      settings.updates_deferred_version
+    ...Object.fromEntries(
+      NORMALIZED_SETTING_KEYS.map((key) => [
+        key,
+        normalizeStoredAppSetting(key, settings[key]),
+      ])
     ),
   };
 }

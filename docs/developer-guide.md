@@ -136,6 +136,25 @@ npm run check:data-management:package
 
 The runtime check is used by `npm run dev` and confirms that the pure-JS archive dependency is installed as a production dependency. The build check confirms that electron-vite produced a main-process bundle containing or referencing the archive runtime. The package check requires a fresh `app.asar`, checks `out/main/index.js` and `node_modules/fflate/package.json`, and can inspect a specific artifact through `DATA_MANAGEMENT_PACKAGE_PATH`.
 
+### What's-new build checks
+
+```bash
+npm run check:whats-new:build
+npm run check:whats-new:package
+```
+
+The build check confirms that the running version's CHANGELOG entry is present and parseable in the main-process bundle. The package check performs the same check in a packaged `app.asar`; `npm run build` and the packaging commands run their corresponding checks automatically.
+
+### Simulating update notes in development
+
+Set `LRB_SIMULATE_UPDATE` to `available` or `downloaded` to simulate an update state. Set `LRB_SIMULATE_LAST_SEEN` to a prior `x.y.z` version to simulate first-launch release notes. The hook works only in unpackaged builds, and a simulated last-seen version is never written to settings.
+
+```powershell
+$env:LRB_SIMULATE_UPDATE = "downloaded"
+$env:LRB_SIMULATE_LAST_SEEN = "1.3.1"
+npm run dev
+```
+
 See [data-management.md](data-management.md) for archive scopes, validation limits, secret exclusion, merge decisions, replace recovery, browser limitations, and focused fixtures.
 
 See [pantry.md](pantry.md) for the Pantry domain contract, user workflows, grocery calculation rules, daily-usage forecasts, and legacy pantry-staple migration behavior.

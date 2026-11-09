@@ -36,6 +36,7 @@ export type {
   UpdateInfo,
   UpdateProgress,
   UpdateState,
+  WhatsNewPayload,
 } from "./types";
 
 export {

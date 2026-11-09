@@ -18,6 +18,8 @@ import {
 import { getSetting, setSetting, getAllSettings } from "../settings/store";
 import { createPairingCode } from "../server/lib/pairing";
 import { getLifecycleStatus, setLaunchAtLogin } from "../lifecycle";
+import { isUpdatesSupported } from "../updates/support";
+import { acknowledgeWhatsNew, getWhatsNew } from "../updates/whats-new";
 import {
   DEFAULT_WINDOW_STATE_OPTIONS,
   WINDOW_STATE_SETTING_KEY,
@@ -116,8 +118,12 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle("updates:is-supported", () => {
-    return app.isPackaged && process.platform === "win32";
+    return isUpdatesSupported();
   });
+  ipcMain.handle("updates:get-whats-new", () => getWhatsNew());
+  ipcMain.handle("updates:acknowledge-whats-new", (_event, version: unknown) =>
+    acknowledgeWhatsNew(version)
+  );
 
   ipcMain.handle("lifecycle:getStatus", () => getLifecycleStatus());
   ipcMain.handle("lifecycle:setLaunchAtLogin", (_event, enabled: boolean) =>

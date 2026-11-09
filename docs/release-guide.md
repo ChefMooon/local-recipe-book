@@ -17,6 +17,7 @@ The publish-release skill prepares the release commit, creates a draft against t
 - Ensure the release metadata is committed on `main` with a message such as `chore: prepare v1.1.1 release`, then push that commit to `origin` before creating the draft or tag.
 - Update `package.json` `version` to match the intended release.
 - Update `CHANGELOG.md` if you are maintaining release notes.
+- Release notes support `### ` headings and single-level plain `- ` bullets. Inline formatting, links, HTML, nested lists, and wrapped lines are rejected. Run `npm run check:changelog` to validate the current package version's entry; `npm run prepare:release-notes` also fails when the entry violates this subset.
 - Run `npm run prepare:release-notes` to extract the matching version section from `CHANGELOG.md`. The generated `release-notes-windows.md` file is disposable packaging input and is ignored by git.
 - Verify local validation passes:
 
@@ -79,7 +80,7 @@ The breaking Local Recipe Book identity uses package slug `local-recipe-book` an
 4. Download and install the build on Windows.
 5. Launch the app and confirm startup, local server boot, and settings persistence.
 6. Confirm the browser web bundle is included — open the static URL on a LAN device or check that browser assets are present in the packaged output.
-7. If auto-update is part of the release you are testing, confirm the updater can see the GitHub-hosted release feed and that **View release notes** shows the new notes.
+7. If auto-update is part of the release you are testing, confirm the updater can see the GitHub-hosted release feed and that the **Update available** and **Update ready** toasts and Settings show the structured notes. After installing the update from a prior version, confirm the first launch shows the What's new dialog once for the new version only.
 
 This change applies only to future releases prepared after it lands. Do not modify or republish existing release assets or `latest.yml` files. Older releases may continue to show the renderer fallback message when their metadata has no notes.
 

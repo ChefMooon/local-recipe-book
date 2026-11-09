@@ -34,6 +34,7 @@ These settings are stored in `{userData}/settings.json` through `src/main/settin
 | `app_remember_window_state` | `false` | Desktop-only preference to restore the main window's last valid position, size, and maximized state. Browser mode does not apply it. |
 | `updates_check_on_startup` | `true` | Checks for available app updates when the desktop app starts |
 | `updates_deferred_version` | `null` | Version-specific update deferral; manual checks override and clear it |
+| `updates_last_seen_version` | `null` | Last-seen release version (`x.y.z`); written when first-launch release notes are dismissed or silently seeded |
 | `ui_theme` | `"system"` | Selects the application theme: `light`, `dark`, or `system` |
 | `lan_web_enabled` | mirrors `lan_enabled` | Enables the browser web process independently |
 | `lan_web_port` | `4173` | Port used by the browser UI process |

@@ -203,6 +203,7 @@ export default function SettingsPage() {
     deferredVersion,
     changelogUrl,
     installUpdate,
+    openReleaseNotes,
   } = useUpdates();
   const preferencesQuery = useQuery({
     queryKey: preferenceQueryKey,
@@ -1366,6 +1367,7 @@ export default function SettingsPage() {
             }
             onResetWindowLayout={() => void handleResetWindowLayout()}
             onRetryUpdate={() => void handleRetryUpdate()}
+            onViewReleaseNotes={openReleaseNotes}
             onUpdatesCheckOnStartupChange={(checked) =>
               void handleToggleStartupUpdateCheck(checked)
             }

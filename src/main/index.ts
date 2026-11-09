@@ -15,6 +15,7 @@ import { registerIpcHandlers } from "./ipc/index";
 import { LocalRecipeBookRuntime } from "./runtime";
 import { getSetting, setSetting, ensureSetting } from "./settings/store";
 import { setupAutoUpdater } from "./updates/service";
+import { getActiveUpdateSimulation, setupSimulatedUpdates } from "./updates/simulation";
 import { createShutdownGate } from "./shutdown";
 import {
   DEFAULT_WINDOW_STATE_OPTIONS,
@@ -273,6 +274,9 @@ app.whenReady().then(async () => {
     setupAutoUpdater(() => mainWindow, {
       checkOnStartup: getSetting("updates_check_on_startup") !== false,
     });
+  } else {
+    const simulation = getActiveUpdateSimulation();
+    if (simulation) setupSimulatedUpdates(() => mainWindow, simulation);
   }
 });
 

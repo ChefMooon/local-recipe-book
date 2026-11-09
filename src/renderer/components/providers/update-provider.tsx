@@ -1,8 +1,20 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PropsWithChildren,
+} from "react";
 import { useNavigate } from "react-router";
 
 import { useToast } from "./toast-provider";
+import { WhatsNewDialog } from "@/components/whats-new/WhatsNewDialog";
 import { getPlatform, type UpdateInfo, type UpdateProgress, type UpdateState } from "@/lib/platform";
+import { releaseNotesToDocument } from "@/lib/release-notes";
+import type { ChangelogNotes } from "@shared/changelog-notes.mjs";
 
 const initialState: UpdateState = { status: "idle" };
 const CHANGELOG_URL = "https://github.com/ChefMooon/local-recipe-book/blob/main/CHANGELOG.md";
@@ -44,6 +56,7 @@ type UpdateContextValue = {
   deferUpdate: (info?: UpdateInfo) => Promise<void>;
   clearDeferredUpdate: () => Promise<void>;
   installUpdate: () => Promise<unknown>;
+  openReleaseNotes: (info?: UpdateInfo) => void;
 };
 
 const UpdateContext = createContext<UpdateContextValue | null>(null);
@@ -64,8 +77,46 @@ export function UpdateProvider({ children }: PropsWithChildren) {
   const [supported, setSupported] = useState(false);
   const [state, setState] = useState<UpdateState>(initialState);
   const [deferredVersion, setDeferredVersion] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<{
+    source: "update" | "launch";
+    version: string;
+    notes: ChangelogNotes | null;
+  } | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const toastKeysRef = useRef(new Set<string>());
   const eventVersionRef = useRef(0);
+  const dialogRef = useRef(dialog);
+  const dialogOpenRef = useRef(dialogOpen);
+  const acknowledgedRef = useRef(new Set<string>());
+  dialogRef.current = dialog;
+  dialogOpenRef.current = dialogOpen;
+
+  const openReleaseNotes = useCallback((info?: UpdateInfo) => {
+    if (dialogOpenRef.current && dialogRef.current?.source === "launch") return;
+    const nextDialog = {
+      source: "update" as const,
+      version: info?.version ?? "",
+      notes: releaseNotesToDocument(info?.releaseNotes),
+    };
+    dialogRef.current = nextDialog;
+    dialogOpenRef.current = true;
+    setDialog(nextDialog);
+    setDialogOpen(true);
+  }, []);
+
+  const closeDialog = useCallback(() => {
+    dialogOpenRef.current = false;
+    setDialogOpen(false);
+
+    const currentDialog = dialogRef.current;
+    if (
+      currentDialog?.source === "launch" &&
+      !acknowledgedRef.current.has(currentDialog.version)
+    ) {
+      acknowledgedRef.current.add(currentDialog.version);
+      void platform.acknowledgeWhatsNew(currentDialog.version).catch(() => {});
+    }
+  }, [platform]);
 
   useEffect(() => {
     if (typeof platform.getUpdatesSupported !== "function") return;
@@ -75,6 +126,19 @@ export function UpdateProvider({ children }: PropsWithChildren) {
     void platform.getUpdatesSupported().then((isSupported) => {
       if (!mounted || !isSupported) return;
       setSupported(true);
+
+      void platform.getWhatsNew().then((payload) => {
+        if (!mounted || !payload || dialogOpenRef.current) return;
+        const nextDialog = {
+          source: "launch" as const,
+          version: payload.version,
+          notes: { sections: payload.sections },
+        };
+        dialogRef.current = nextDialog;
+        dialogOpenRef.current = true;
+        setDialog(nextDialog);
+        setDialogOpen(true);
+      }).catch(() => {});
 
       // Subscribe before replaying state so no event can be lost between the two operations.
       cleanup = platform.subscribeUpdates({
@@ -131,6 +195,17 @@ export function UpdateProvider({ children }: PropsWithChildren) {
   }, [platform]);
 
   useEffect(() => {
+    if (
+      dialogOpen &&
+      dialog?.source === "update" &&
+      !("info" in state && state.info)
+    ) {
+      dialogOpenRef.current = false;
+      setDialogOpen(false);
+    }
+  }, [dialog, dialogOpen, state]);
+
+  useEffect(() => {
     if (!supported) return;
     const version = "info" in state ? state.info?.version ?? "" : "";
     const key = `${state.status}:${version}:${"error" in state ? state.error : ""}`;
@@ -142,10 +217,12 @@ export function UpdateProvider({ children }: PropsWithChildren) {
         description: `${describeVersion(state.info)} Review the release notes before downloading.`,
         duration: 9000,
         action: {
+          label: "View release notes",
+          onClick: () => openReleaseNotes(state.info),
+        },
+        secondaryAction: {
           label: "Open Settings",
-          onClick: () => {
-            navigate("/settings", { state: { focus: "updates" } });
-          },
+          onClick: () => navigate("/settings", { state: { focus: "updates" } }),
         },
       });
     } else if (state.status === "downloaded") {
@@ -168,6 +245,10 @@ export function UpdateProvider({ children }: PropsWithChildren) {
             }
           },
         },
+        secondaryAction: {
+          label: "View release notes",
+          onClick: () => openReleaseNotes(state.info),
+        },
       });
     } else if (state.status === "error") {
       toastKeysRef.current.add(key);
@@ -177,7 +258,7 @@ export function UpdateProvider({ children }: PropsWithChildren) {
         variant: "error",
       });
     }
-  }, [navigate, platform, state, supported, toast]);
+  }, [navigate, openReleaseNotes, platform, state, supported, toast]);
 
   const value = useMemo<UpdateContextValue>(
     () => ({
@@ -215,11 +296,24 @@ export function UpdateProvider({ children }: PropsWithChildren) {
         setDeferredVersion(null);
       },
       installUpdate: platform.installUpdate,
+      openReleaseNotes,
     }),
-    [deferredVersion, platform, state, supported]
+    [deferredVersion, openReleaseNotes, platform, state, supported]
   );
 
-  return <UpdateContext.Provider value={value}>{children}</UpdateContext.Provider>;
+  return (
+    <UpdateContext.Provider value={value}>
+      {children}
+      <WhatsNewDialog
+        open={dialogOpen}
+        onClose={closeDialog}
+        version={dialog?.version ?? ""}
+        notes={dialog?.notes ?? null}
+        source={dialog?.source ?? "update"}
+        changelogUrl={CHANGELOG_URL}
+      />
+    </UpdateContext.Provider>
+  );
 }
 
 export function useUpdates(): UpdateContextValue {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   clearBrowserConnection,
@@ -219,5 +219,23 @@ describe("browser platform connection storage", () => {
       status: "error",
       message: "Data backup and restore is available in the desktop app.",
     });
+  });
+
+  it("keeps release notes unavailable without accessing the Electron bridge", async () => {
+    const apiGetter = vi.fn(() => {
+      throw new Error("Browser platform must not access the Electron bridge.");
+    });
+    Object.defineProperty(window, "api", {
+      configurable: true,
+      get: apiGetter,
+    });
+
+    const platform = createBrowserPlatform();
+
+    await expect(platform.getWhatsNew()).resolves.toBeNull();
+    await expect(platform.acknowledgeWhatsNew("1.3.2")).resolves.toBeUndefined();
+    expect(apiGetter).not.toHaveBeenCalled();
+
+    Reflect.deleteProperty(window, "api");
   });
 });

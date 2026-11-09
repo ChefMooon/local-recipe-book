@@ -3,6 +3,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import yaml from "js-yaml";
+import { findVersionSection, validateChangelogSubset } from "../src/shared/changelog-notes.mjs";
 
 const projectRoot = process.cwd();
 const packagePath = path.join(projectRoot, "package.json");
@@ -36,44 +37,9 @@ export function hasExpectedReleaseNotesInMetadata(metadata, expectedVersion, exp
   );
 }
 
-function hasMeaningfulChangelogNotes(value) {
-  return value
-    .split(/\r?\n/)
-    .some((line) => line.trim() && !/^#{1,6}\s/.test(line.trim()));
-}
-
-function isValidIsoDate(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
-}
-
 export function extractChangelogSection(content, version) {
-  const normalized = content.replace(/\r\n?/g, "\n");
-  const headings = [...normalized.matchAll(/^## \[([^\]]+)\](?: - (.*))?\s*$/gm)];
-  const versionHeadings = headings.filter((heading) => heading[1] === version);
-
-  if (versionHeadings.length !== 1) {
-    throw new Error(
-      versionHeadings.length === 0
-        ? `CHANGELOG.md has no entry for version ${version}.`
-        : `CHANGELOG.md has duplicate entries for version ${version}.`
-    );
-  }
-
-  const heading = versionHeadings[0];
-  if (!heading[2] || !isValidIsoDate(heading[2].trim())) {
-    throw new Error(`CHANGELOG.md entry for version ${version} must include a valid ISO date.`);
-  }
-
-  const start = heading.index + heading[0].length;
-  const nextHeading = headings.find((candidate) => candidate.index > heading.index);
-  const notes = normalized.slice(start, nextHeading?.index ?? normalized.length).trim();
-  if (!hasUsableReleaseNotes(notes) || !hasMeaningfulChangelogNotes(notes)) {
-    throw new Error(`CHANGELOG.md entry for version ${version} has no meaningful release notes.`);
-  }
-
-  return `${notes}\n`;
+  const { body } = findVersionSection(content, version);
+  return `${body.trim()}\n`;
 }
 
 async function getExpectedReleaseNotes({
@@ -85,7 +51,16 @@ async function getExpectedReleaseNotes({
   if (!version) throw new Error("package.json does not contain a release version.");
 
   const changelog = await fs.readFile(changelogFilePath, "utf8");
-  const notes = extractChangelogSection(changelog, version);
+  const section = findVersionSection(changelog, version);
+  const violations = validateChangelogSubset(section.body, section.bodyStartLine);
+  if (violations.length > 0) {
+    throw new Error(
+      `CHANGELOG.md entry for version ${version} violates the release notes format:\n${violations
+        .map((violation) => `CHANGELOG.md:${violation.line}: ${violation.message}`)
+        .join("\n")}`
+    );
+  }
+  const notes = `${section.body.trim()}\n`;
   return { version, notes };
 }
 
@@ -134,8 +109,11 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === imp
     } else if (mode === "--artifact") {
       await validateArtifact();
       console.log(`Validated updater metadata: ${artifactPath}`);
+    } else if (mode === "--check") {
+      const { version } = await getExpectedReleaseNotes();
+      console.log(`CHANGELOG.md entry for ${version} passes the release notes format.`);
     } else {
-      throw new Error("Usage: node scripts/check-release-notes.mjs --prepare|--artifact");
+      throw new Error("Usage: node scripts/check-release-notes.mjs --prepare|--artifact|--check");
     }
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
