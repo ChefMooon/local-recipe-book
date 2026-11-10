@@ -4,7 +4,7 @@ type: brainstorm
 status: PLANNED
 ready_for_planning: yes
 created: 2026-11-10
-plans: [docs/plans/offline-mode/offline-mode-orchestrate-plan.md]
+plans: [docs/plans/offline-mode/offline-mode-orchestrate-plan.md, docs/plans/offline-mode/offline-mode-plan.md]
 ---
 # Brainstorm Scope: Offline mode
 
