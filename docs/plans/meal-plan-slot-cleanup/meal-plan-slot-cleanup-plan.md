@@ -93,8 +93,18 @@ last_updated: 2026-11-10
 | Role | Agent or session | Model | Responsibility |
 | --- | --- | --- | --- |
 | Planner | pace-helm (Claude Code) with the user | Not assigned for downstream use (draft authored by sonnet-5.5) | Plan authoring and scope ownership. Resolves open decisions with the user. |
-| Implementer | Implement child session | gpt-6-luna (reasoning_effort: medium) | Executes one phase at a time, updates that phase's checkboxes, ledger and Phase Record with real command output. |
-| Validator | Validate child session | gpt-6-luna (reasoning_effort: medium) | Re-runs each phase's Mandatory ledger commands independently and sets verification status. Never marks a user-performed check passed without user attestation. |
+| Orchestrator | The GitHub Copilot desktop session that runs `/orch-luna` on this plan | Session model (not delegated) | Sequencing, handoff review, plan acceptance, user decisions, phase status and counts, `verification_status`, final report. |
+| Implementer | Luna phase worker: a child project session (`Luna phase N`), or a `general-purpose` subagent as fallback | gpt-6-luna (reasoning_effort: medium) | Executes exactly one phase, ticks that phase's task checkboxes, fills its ledger Result/evidence cells and Phase Record with real command output. Does not set phase `Status`, the frontmatter, or the Overall Plan Completion Status. |
+| Validator | The Orchestrator, optionally a final read-only `Luna validate` worker (gpt-6-luna, medium) spawned by it | Session model / gpt-6-luna (reasoning_effort: medium) | After each phase, independently re-runs that phase's Mandatory ledger commands and compares `git diff` to the phase guardrails before accepting. After Phase 17, runs the full Standard Gate and sets `verification_status`. Never marks a user-performed check passed without user attestation. |
+
+**Execution route (`/orch-luna` in the GitHub Copilot desktop app):**
+- Start the Copilot session from the repository root and run `/orch-luna docs/plans/meal-plan-slot-cleanup/meal-plan-slot-cleanup-plan.md`.
+- One worker per phase, strictly in order. Create each worker only after the previous phase has been reviewed and accepted. No parallel workers and no worktrees (branch child sessions share the checkout; the orchestrator must not edit files while a worker is active).
+- Worker brief (self-contained): the plan path, "Specification & Overview" §1-§2 and Decisions & Change Log, the full phase section, and the instructions: follow the STOP rule; preserve unrelated changes; do not commit; do not touch other plans; report changed files, deviations, each Mandatory command with its real output, and blockers.
+- Handoff review per phase (required, from `orch-luna` step 4): inspect `git diff` against the phase's Scope & Diff Guardrails, re-run every Mandatory ledger command yourself, and only then set the phase `Status: COMPLETED`, update `Total Phases Completed` and `current_phase`. A worker's reported result is not evidence. Send gaps back to a worker for the same phase before advancing.
+- A phase whose STOP rule fires, or whose Phase 1 revalidation fails, sets plan `status: BLOCKED`; report the specific failed check to the user and do not start later phases.
+- Phases 5-8 and 13-17 change shared drag/undo logic; review their diffs in full, not just the ledger output.
+- After Phase 17: run `npm test`, `npm run lint`, `npm run build:web`, `npm run check:changelog` once more, set `verification_status` (`PASSED` only if every Mandatory row has real evidence; Optional and **Manual Validation:** rows stay PENDING with owner), and report. Do not commit unless the user asks.
 
 ### 4. Decisions & Change Log
 
@@ -119,6 +129,7 @@ last_updated: 2026-11-10
 | D17. Rejected: fixing bugs during the refactor. Do not fix C1-C5 in Phases 1-12; decided against because the user chose a separate final phase. | User/pace-scope-shaper/pace-helm, 2026-11-10 | None | Phases 1-12. |
 | D18. Skipped: extracting `isSameDay(x, new Date())`. Do not extract it; decided against because one expression per view does not duplicate meaningful logic and `today` is deliberately computed once per render. | Assumption, 2026-11-10 | None | Phase 3. |
 | D20. Keep Phase 10 (one meal payload builder for the six handlers). It stays test-first and skips any handler a test cannot reach. | User, 2026-11-10 | None | Phase 10 |
+| D21. Execution route: this plan is run by `/orch-luna` in the GitHub Copilot desktop app (one gpt-6-luna worker per phase, orchestrator reviews and re-runs every Mandatory check) instead of `/orchestrate-implementation`. The orchestrator, not the worker, owns phase `Status`, counts and `verification_status`. `orch-luna` has no built-in validation stage, so the orchestrator validates per phase and after Phase 17. | User, 2026-11-10 | Roles & Delegation | Roles table and Execution route in §3; Phase Record wording unchanged. |
 | D19. Skipped: moving `DuplicateMealAction` out of WeekView. Do not move it; decided against because only WeekView uses it (Day must not gain Duplicate), so extraction gives no benefit. | Assumption, 2026-11-10 | None | Phases 7-8. |
 
 ---

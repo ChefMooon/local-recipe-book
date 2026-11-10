@@ -25,6 +25,17 @@ Files touched (whole plan):
 - src/renderer/components/meal-plan/MealBankSidecar.test.tsx
 - src/renderer/pages/meal-plan.tsx (Phase 4 only)
 
+## Execution harness (Codex desktop: Terra orchestrator, Luna workers)
+Run this plan in the Codex desktop app with the `orch-luna` skill (`~/.codex/skills/orch-luna`).
+- **Orchestrator:** the invoking Codex session, started on model `gpt-6.1-terra`. It owns scope, sequencing, decisions with the user, handoff review, and the final report. It does not implement phases itself and does not delegate orchestration, plan acceptance, user decisions or the final status.
+- **Workers:** one `gpt-6-luna` subagent per phase, spawned with `collaboration.spawn_agent`, `fork_turns: "none"`, a self-contained brief and a unique task name (`luna_phase_1` ... `luna_phase_5`). Reasoning effort is the phase's `worker:` value (`medium`; `low` for Phase 5). Never select or spawn `gpt-6-astra`. If Luna is unavailable, stop and say so; do not substitute another model.
+- **Brief contents per phase:** the "Objective and scope", "Conventions and checks" and "Design decisions" sections verbatim, that phase's full section, and the instruction: preserve unrelated changes, touch only the phase's listed files, do not commit, do not edit this plan file, and report changed files, deviations, each check command with its real output, and blockers.
+- **Strictly sequential:** do not spawn a phase worker before the previous phase's handoff has been reviewed and accepted. No parallel workers, no worktrees.
+- **Handoff review (`review: handoff`):** after each phase the orchestrator inspects `git diff` against the phase's file list and acceptance bullets, and re-runs the phase's `checks` itself; worker-reported results are not evidence. Fix in-scope gaps by sending the same phase back to a worker with specific corrections before moving on.
+- **Deep review (`review: deep`, Phases 2 and 4):** in addition, the orchestrator reads the full changed code of the phase against every acceptance bullet and the cited design decisions (D6-D9 for Phase 2; C1-C3 findings for Phase 4) before accepting.
+- **Plan bookkeeping:** only the orchestrator edits this file. After accepting a phase it sets that phase's `status` to `DONE` and fills `result:` with the worker's report plus its own check output.
+- **Final review:** after Phase 5, the orchestrator runs `npm test`, `npm run lint` and `npm run build:web` once more, reviews the whole `git diff` against "Files touched (whole plan)", and reports with the manual verification list from "Risks and open questions". Do not commit unless the user asks.
+
 ## Conventions and checks
 - Test: `npm test` (single file: `npx vitest run src/renderer/components/meal-plan/MealBankSidecar.test.tsx`)
 - Lint/type-check: `npm run lint`; best-effort `npx tsc --noEmit -p tsconfig.web.json` (if it fails for reasons unrelated to the touched files, record the pre-existing errors in the phase result and continue)
@@ -77,8 +88,8 @@ D18. Reduced motion: one `@media (prefers-reduced-motion: reduce)` block, placed
 ### Phase 1: Icon-button card actions with tooltips
 - status: PENDING
 - depends_on: []
-- model: sonnet
-- review: batch-1
+- worker: gpt-6-luna, reasoning medium
+- review: handoff
 - goal: Replace the five text action buttons on each bank card with a compact icon-button row using the shared Tooltip. Keep aria-labels and handlers, keep schedule pills below, suppress tooltips during drags.
 - files:
   - src/renderer/components/meal-plan/MealBankSidecar.tsx
@@ -166,8 +177,8 @@ D18. Reduced motion: one `@media (prefers-reduced-motion: reduce)` block, placed
 ### Phase 2: Persistent handle + always-mounted sliding panel
 - status: PENDING
 - depends_on: [1]
-- model: sonnet
-- review: own
+- worker: gpt-6-luna, reasoning medium
+- review: deep
 - review_reason: Structural rewrite of the drawer root, animation, inert/focus and drag/drop target behaviour; highest regression risk (hover-open, drop on collapsed handle, initial-load animation).
 - goal: Restructure the drawer into a persistent handle plus an always-mounted panel that slides by CSS transform. Covers inert-when-collapsed, no initial animation, reduced motion, a11y attributes, focus return, add-menu closing, and pinned header with scrolling body.
 - files:
@@ -387,8 +398,8 @@ D18. Reduced motion: one `@media (prefers-reduced-motion: reduce)` block, placed
 ### Phase 3: Header hint + date chip, handle polish, drop-zone feedback
 - status: PENDING
 - depends_on: [2]
-- model: sonnet
-- review: batch-2
+- worker: gpt-6-luna, reasoning medium
+- review: handoff
 - goal: Short header with a "Scheduling to <date>" chip; chevron, muted/accent count and count pulse on the handle; handle grow/glow during calendar-meal drags; "Drop to move to Meal Bank" overlay.
 - files:
   - src/renderer/components/meal-plan/MealBankSidecar.tsx
@@ -481,8 +492,8 @@ D18. Reduced motion: one `@media (prefers-reduced-motion: reduce)` block, placed
 ### Phase 4: Undo action on Meal Bank remove (page level)
 - status: PENDING
 - depends_on: [3]
-- model: sonnet
-- review: own
+- worker: gpt-6-luna, reasoning medium
+- review: deep
 - review_reason: Touches a data-deletion and restore path in meal-plan.tsx with no page-level test coverage; includes a confirmation step whose outcome can stop the phase.
 - goal: `deleteBankMeal` shows the existing toast with an Undo action that restores the meal through the existing snapshot/restore path, mirroring the calendar-meal undo toast.
 - files:
@@ -540,9 +551,9 @@ D18. Reduced motion: one `@media (prefers-reduced-motion: reduce)` block, placed
 ### Phase 5: Dead CSS sweep and final verification
 - status: PENDING
 - depends_on: [4]
-- model: haiku
-- model_reason: Fully mechanical: list `.mealBank*` selectors, search usages, delete unused rules, run the checks. No logic or UI behaviour decisions.
-- review: batch-3
+- worker: gpt-6-luna, reasoning low
+- worker_reason: Fully mechanical: list `.mealBank*` selectors, search usages, delete unused rules, run the checks. No logic or UI behaviour decisions.
+- review: handoff
 - goal: Remove any leftover unused mealBank CSS and confirm the whole suite, lint and build are green.
 - files:
   - src/renderer/components/meal-plan/meal-plan.module.css
@@ -578,6 +589,7 @@ D18. Reduced motion: one `@media (prefers-reduced-motion: reduce)` block, placed
 - A local `--meal-bank-danger` colour is introduced instead of a global token, since no danger token was confirmed.
 - While collapsed, the drop message is not shown as text (the handle grows/glows and gets the hover ring); the text appears in the panel once it opens.
 - Class renames `mealBankTab*` to `mealBankHandle*`; tests 2, 4 and 5 are rewritten in Phase 2.
+- EXECUTION ROUTE CHANGE (2026-11-10, requested by user): the plan is run in the Codex desktop app by a `gpt-6.1-terra` orchestrator using `orch-luna`, with `gpt-6-luna` phase workers, instead of the Claude `/pace-orchestrate` flow (sonnet/haiku implementers, batched phase-verifier reviews). Phase `model:` and `review:` fields were replaced by `worker:` and `review: handoff|deep`; batch reviews became per-phase orchestrator handoff reviews. Scope, design decisions and phase steps are unchanged. The "Phase 4 STOP" outcome is returned to the Terra orchestrator, which decides with the user.
 
 ## Risks and open questions
 - RESOLVED (Gate 1): undo approach confirmed as immediate delete + Undo toast.
