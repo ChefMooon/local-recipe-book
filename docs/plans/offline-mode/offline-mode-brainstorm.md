@@ -1,10 +1,10 @@
 ---
 name: offline-mode
 type: brainstorm
-status: DRAFT
+status: PLANNED
 ready_for_planning: yes
 created: 2026-11-10
-plans: []
+plans: [docs/plans/offline-mode/offline-mode-orchestrate-plan.md]
 ---
 # Brainstorm Scope: Offline mode
 
