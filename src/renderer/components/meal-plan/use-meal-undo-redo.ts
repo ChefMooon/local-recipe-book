@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { fetchJson } from "@/lib/api";
@@ -27,6 +27,8 @@ export type MealSnapshot = {
   cookTime?: number | null;
   servingsOverride?: number | null;
   recipeId?: string | null;
+  photoDataUrl?: string | null;
+  photoFileName?: string | null;
 };
 
 type AddAction = {
@@ -41,6 +43,7 @@ type DeleteAction = {
   mealId: string;
   snapshot: MealSnapshot;
   summary: string;
+  onRestored?: () => void;
 };
 
 type MoveAction = {
@@ -168,7 +171,8 @@ function createMealApi(snapshot: MealSnapshot) {
       mealType: snapshot.mealType,
       mealTypeDefinitionId: snapshot.mealTypeDefinitionId ?? null,
       mealSubTypeDefinitionId: snapshot.mealSubTypeDefinitionId ?? null,
-      sortOrder: snapshot.sortOrder,
+      // The server appends bank restores using its current maximum sort order.
+      sortOrder: snapshot.date === null ? undefined : snapshot.sortOrder,
       notes: snapshot.notes,
       ingredients: snapshot.ingredients,
       description: snapshot.description,
@@ -179,6 +183,8 @@ function createMealApi(snapshot: MealSnapshot) {
       cookTime: snapshot.cookTime,
       servingsOverride: snapshot.servingsOverride,
       recipeId: snapshot.recipeId,
+      photoDataUrl: snapshot.photoDataUrl,
+      photoFileName: snapshot.photoFileName,
     }),
   });
 }
@@ -222,12 +228,23 @@ export function useMealUndoRedo() {
   const undoStackRef = useRef<MealUndoAction[]>([]);
   const redoStackRef = useRef<MealUndoAction[]>([]);
   const isProcessingRef = useRef(false);
+  const activeOperationRef = useRef<Promise<void>>(Promise.resolve());
+  const finishOperationRef = useRef<(() => void) | null>(null);
+  const beginOperation = () => {
+    activeOperationRef.current = new Promise<void>((resolve) => { finishOperationRef.current = resolve; });
+  };
+  const finishOperation = () => { finishOperationRef.current?.(); finishOperationRef.current = null; };
   const [, setRevision] = useState(0);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
-  const bump = useCallback(() => setRevision((r) => r + 1), []);
+  const bump = useCallback(() => { if (mountedRef.current) setRevision((r) => r + 1); }, []);
 
   const invalidateMeals = useCallback(
     () => queryClient.invalidateQueries({ queryKey: ["meals"], exact: false }),
@@ -246,6 +263,7 @@ export function useMealUndoRedo() {
       }
       redoStackRef.current.length = 0;
       bump();
+      return action;
     },
     [bump],
   );
@@ -263,6 +281,39 @@ export function useMealUndoRedo() {
     [bump],
   );
 
+  // Claim the exact action before awaiting so Ctrl+Z and toast Undo cannot race.
+  const restoreQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const restoreDelete = useCallback((action: DeleteAction, restore: () => Promise<string>) => {
+    const run = async () => {
+    while (isProcessingRef.current) await activeOperationRef.current;
+    const index = undoStackRef.current.indexOf(action);
+    if (index < 0) return false;
+    undoStackRef.current.splice(index, 1);
+    isProcessingRef.current = true;
+    beginOperation();
+    bump();
+    try {
+      const newId = await restore();
+      const oldId = action.mealId;
+      action.mealId = newId;
+      rebindMealId(redoStackRef.current, oldId, newId);
+      rebindMealId(undoStackRef.current, oldId, newId);
+      action.onRestored?.();
+      return true;
+    } catch (error) {
+      undoStackRef.current.splice(Math.min(index, undoStackRef.current.length), 0, action);
+      throw error;
+    } finally {
+      isProcessingRef.current = false;
+      finishOperation();
+      bump();
+    }
+    };
+    const queued = restoreQueueRef.current.then(run, run);
+    restoreQueueRef.current = queued.then(() => undefined, () => undefined);
+    return queued;
+  }, [bump]);
+
   // -------------------------------------------------------------------------
   // Undo
   // -------------------------------------------------------------------------
@@ -273,6 +324,7 @@ export function useMealUndoRedo() {
     if (!action) return;
 
     isProcessingRef.current = true;
+    beginOperation();
     bump();
 
     try {
@@ -284,6 +336,7 @@ export function useMealUndoRedo() {
         }
         case "delete": {
           const res = await createMealApi(action.snapshot);
+          action.onRestored?.();
           const oldId = action.mealId;
           const newId = res.data.id;
           action.mealId = newId;
@@ -347,6 +400,7 @@ export function useMealUndoRedo() {
       });
     } finally {
       isProcessingRef.current = false;
+      finishOperation();
       bump();
     }
   }, [bump, invalidateMeals, toast]);
@@ -361,6 +415,7 @@ export function useMealUndoRedo() {
     if (!action) return;
 
     isProcessingRef.current = true;
+    beginOperation();
     bump();
 
     try {
@@ -435,6 +490,7 @@ export function useMealUndoRedo() {
       });
     } finally {
       isProcessingRef.current = false;
+      finishOperation();
       bump();
     }
   }, [bump, invalidateMeals, toast]);
@@ -442,6 +498,7 @@ export function useMealUndoRedo() {
   return {
     recordAction,
     discardLast,
+    restoreDelete,
     undo,
     redo,
     canUndo: undoStackRef.current.length > 0 && !isProcessingRef.current,

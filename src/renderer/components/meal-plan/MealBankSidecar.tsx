@@ -1,5 +1,29 @@
-import { useEffect, useRef, useState, type DragEvent } from "react";
-import { Plus } from "@phosphor-icons/react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type ReactNode,
+} from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  CalendarBlank,
+  CaretLeft,
+  CaretRight,
+  CaretUp,
+  Copy,
+  PencilSimple,
+  Plus,
+  Trash,
+} from "@phosphor-icons/react";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 import {
   getMealPlanDragPayload,
@@ -7,11 +31,49 @@ import {
   type BankMeal,
   type CalendarMealType,
 } from "@/lib/calendar";
+import { cn } from "@/lib/utils";
 import type { MealTypeDefinitionPayload } from "@shared/types";
 
 import styles from "./meal-plan.module.css";
 
 export type MealBankPlacement = "left" | "right" | "bottom";
+
+type BankCardActionProps = {
+  ariaLabel: string;
+  danger?: boolean;
+  disabled?: boolean;
+  icon: ReactNode;
+  onClick: () => void;
+  suppressTooltip: boolean;
+  tooltip: string;
+};
+
+function BankCardAction({
+  ariaLabel,
+  danger = false,
+  disabled = false,
+  icon,
+  onClick,
+  suppressTooltip,
+  tooltip,
+}: BankCardActionProps) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          aria-label={ariaLabel}
+          className={`${styles.mealBankActionBtn} ${danger ? styles.mealBankActionBtnDanger : ""}`}
+          disabled={disabled}
+          onClick={onClick}
+          type="button"
+        >
+          {icon}
+        </button>
+      </TooltipTrigger>
+      {suppressTooltip ? null : <TooltipContent>{tooltip}</TooltipContent>}
+    </Tooltip>
+  );
+}
 
 type MealBankSidecarProps = {
   activeDate: Date;
@@ -62,19 +124,34 @@ export function MealBankSidecar({
   onToggleCollapsed,
 }: MealBankSidecarProps) {
   const [dropActive, setDropActive] = useState(false);
+  const [pulsing, setPulsing] = useState(false);
+  const previousCountRef = useRef({ count: meals.length, isLoading });
+  const [isBankCardDragging, setIsBankCardDragging] = useState(false);
   const [hoverOpening, setHoverOpening] = useState(false);
   const [showAddMenu, setShowAddMenu] = useState(false);
+  const panelId = useId();
+  const countDescriptionId = useId();
+  const [animate, setAnimate] = useState(false);
+  const handleRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const hoverOpenTimerRef = useRef<number | null>(null);
   const addMenuRef = useRef<HTMLDivElement | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+  const collapseUntilRef = useRef(0);
   const enabledMealTypes = mealTypes.filter((mealType) => mealType.enabled);
   const targetDateLabel = formatActiveDate(activeDate);
+  const suppressTooltips =
+    Boolean(isCalendarMealDragging) || isBankCardDragging;
   const placementClass =
     placement === "left"
       ? styles.mealBankLeft
       : placement === "bottom"
         ? styles.mealBankBottom
         : styles.mealBankRight;
-  const useVerticalTabLabel = collapsed && placement !== "bottom";
+  const isVerticalHandle = placement !== "bottom";
+  const ChevronIcon =
+    placement === "right" ? CaretLeft : placement === "left" ? CaretRight : CaretUp;
+  const countDescription = `${meals.length} banked ${meals.length === 1 ? "meal" : "meals"}`;
 
   const clearHoverOpenTimer = () => {
     if (hoverOpenTimerRef.current === null) {
@@ -89,7 +166,38 @@ export function MealBankSidecar({
   useEffect(() => clearHoverOpenTimer, []);
 
   useEffect(() => {
-    if (!showAddMenu) {
+    const previous = previousCountRef.current;
+    previousCountRef.current = { count: meals.length, isLoading };
+    if (!isLoading && !previous.isLoading && meals.length > previous.count) {
+      setPulsing(true);
+      const timer = window.setTimeout(() => setPulsing(false), 420);
+      return () => window.clearTimeout(timer);
+    }
+    setPulsing(false);
+  }, [isLoading, meals.length]);
+
+  useEffect(() => () => dragCleanupRef.current?.(), []);
+
+  const stopBankDrag = () => {
+    dragCleanupRef.current?.();
+    setIsBankCardDragging(false);
+  };
+
+  const startBankDrag = () => {
+    dragCleanupRef.current?.();
+    const reset = () => stopBankDrag();
+    window.addEventListener("dragend", reset, true);
+    window.addEventListener("drop", reset, true);
+    dragCleanupRef.current = () => {
+      window.removeEventListener("dragend", reset, true);
+      window.removeEventListener("drop", reset, true);
+      dragCleanupRef.current = null;
+    };
+    setIsBankCardDragging(true);
+  };
+
+  useEffect(() => {
+    if (!showAddMenu || collapsed) {
       return;
     }
 
@@ -112,7 +220,16 @@ export function MealBankSidecar({
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [showAddMenu]);
+  }, [showAddMenu, collapsed]);
+
+  useLayoutEffect(() => {
+    if (!collapsed) return;
+    const panel = panelRef.current;
+    const active = document.activeElement;
+    if (panel && active && panel.contains(active)) {
+      handleRef.current?.focus();
+    }
+  }, [collapsed]);
 
   useEffect(() => {
     if (!isCalendarMealDragging) {
@@ -151,7 +268,7 @@ export function MealBankSidecar({
     event.dataTransfer.dropEffect = "move";
     setDropActive(true);
 
-    if (!collapsed || hoverOpenTimerRef.current !== null) {
+    if (!collapsed || Date.now() < collapseUntilRef.current || hoverOpenTimerRef.current !== null) {
       return;
     }
 
@@ -159,6 +276,7 @@ export function MealBankSidecar({
     hoverOpenTimerRef.current = window.setTimeout(() => {
       hoverOpenTimerRef.current = null;
       setHoverOpening(false);
+      setAnimate(true);
       onToggleCollapsed(false);
     }, 450);
   };
@@ -178,7 +296,9 @@ export function MealBankSidecar({
 
   return (
     <aside
-      className={`${styles.mealBank} ${placementClass} ${collapsed ? styles.mealBankCollapsed : styles.mealBankOpen} ${dropActive ? styles.mealBankDropActive : ""} ${hoverOpening ? styles.mealBankHoverOpening : ""}`}
+      aria-label="Meal Bank"
+      className={`${styles.mealBank} ${placementClass} ${collapsed ? styles.mealBankCollapsed : styles.mealBankOpen} ${animate ? styles.mealBankAnimated : ""} ${dropActive ? styles.mealBankDropActive : ""} ${hoverOpening ? styles.mealBankHoverOpening : ""} ${isCalendarMealDragging && !dragDisabled ? styles.mealBankDragTarget : ""}`}
+      data-placement={placement}
       onDragEnd={() => {
         setDropActive(false);
         clearHoverOpenTimer();
@@ -197,28 +317,62 @@ export function MealBankSidecar({
       }}
     >
       <button
+        aria-controls={panelId}
+        aria-describedby={countDescriptionId}
+        aria-expanded={!collapsed}
         aria-label="Toggle Meal Bank drawer"
-        className={`${styles.mealBankTab} ${useVerticalTabLabel ? styles.mealBankTabVertical : ""}`}
-        onClick={() => onToggleCollapsed(!collapsed)}
+        className={`${styles.mealBankHandle} ${isVerticalHandle ? styles.mealBankHandleVertical : styles.mealBankHandleHorizontal}`}
+        onClick={() => {
+          setAnimate(true);
+          if (!collapsed) {
+            clearHoverOpenTimer();
+            collapseUntilRef.current = Date.now() + 260;
+          }
+          onToggleCollapsed(!collapsed);
+        }}
+        ref={handleRef}
         type="button"
       >
-        <span className={styles.mealBankTabLabel}>MEALS</span>
-        <strong className={styles.mealBankTabCount}>{meals.length}</strong>
+        <span
+          aria-hidden="true"
+          className={`${styles.mealBankHandleChevron} ${collapsed ? "" : styles.mealBankHandleChevronOpen}`}
+        >
+          <ChevronIcon aria-hidden="true" size={16} weight="regular" />
+        </span>
+        <span className={styles.mealBankHandleLabel}>MEALS</span>
+        <strong
+          className={cn(styles.mealBankHandleCount, meals.length === 0 && styles.mealBankHandleCountEmpty, pulsing && styles.mealBankHandleCountPulse)}
+        >
+          {meals.length}
+        </strong>
       </button>
-
-      {collapsed ? null : (
-        <div className={styles.mealBankPanel}>
+      <span
+        className={styles.mealBankVisuallyHidden}
+        id={countDescriptionId}
+      >
+        {countDescription}
+      </span>
+      <div
+        // Testing Library does not model inert in role queries.
+        aria-hidden={collapsed ? true : undefined}
+        className={styles.mealBankPanel}
+        id={panelId}
+        inert={collapsed}
+        ref={panelRef}
+      >
+        {dropActive && isCalendarMealDragging ? (
+          <div className={styles.mealBankDropHint} role="status">
+            Drop to move to Meal Bank
+          </div>
+        ) : null}
+        <div className={styles.mealBankPanelHeader}>
           <div className={styles.mealBankHeader}>
             <div>
               <h2 className={styles.mealBankTitle}>Meal Bank</h2>
-              <p className={styles.mealBankDescription}>
-                Hold meals off-calendar. Drop planned meals here or schedule
-                banked meals onto {targetDateLabel}.
-              </p>
             </div>
             <div className={styles.mealBankHeaderActions} ref={addMenuRef}>
               <button
-                aria-expanded={showAddMenu}
+                aria-expanded={showAddMenu && !collapsed}
                 aria-haspopup="menu"
                 aria-label="Add a meal to the Meal Bank"
                 className={styles.mealBankAddButton}
@@ -232,7 +386,7 @@ export function MealBankSidecar({
                   weight="regular"
                 />
               </button>
-              {showAddMenu ? (
+              {showAddMenu && !collapsed ? (
                 <div className={styles.mealBankAddMenu} role="menu">
                   <button
                     className={styles.mealBankAddMenuItem}
@@ -260,7 +414,13 @@ export function MealBankSidecar({
               ) : null}
             </div>
           </div>
-
+          <p className={styles.mealBankHint}>Hold meals off-calendar until you need them.</p>
+          <span className={styles.mealBankDateChip}>
+            <CalendarBlank aria-hidden="true" size={14} weight="regular" />
+            Scheduling to {targetDateLabel}
+          </span>
+        </div>
+        <div className={styles.mealBankPanelBody}>
           {isLoading ? (
             <div className={styles.mealBankEmpty}>Loading banked meals...</div>
           ) : error ? (
@@ -286,7 +446,9 @@ export function MealBankSidecar({
                         kind: "bank-meal",
                         mealId: meal.id,
                       });
+                      startBankDrag();
                     }}
+                    onDragEnd={stopBankDrag}
                     type="button"
                   >
                     <span className={styles.mealBankMealName}>{meal.name}</span>
@@ -302,52 +464,70 @@ export function MealBankSidecar({
                     ) : null}
                   </button>
                   <div className={styles.mealBankActions}>
-                    <button
-                      aria-label={`Move ${meal.name} up`}
-                      className={styles.mealBankIconButton}
+                    <BankCardAction
+                      ariaLabel={`Move ${meal.name} up`}
                       disabled={index === 0}
+                      icon={
+                        <ArrowUp
+                          aria-hidden="true"
+                          size={16}
+                          weight="regular"
+                        />
+                      }
                       onClick={() => {
                         void moveMeal(index, index - 1);
                       }}
-                      type="button"
-                    >
-                      Up
-                    </button>
-                    <button
-                      aria-label={`Move ${meal.name} down`}
-                      className={styles.mealBankIconButton}
+                      suppressTooltip={suppressTooltips}
+                      tooltip="Move up"
+                    />
+                    <BankCardAction
+                      ariaLabel={`Move ${meal.name} down`}
                       disabled={index === meals.length - 1}
+                      icon={
+                        <ArrowDown
+                          aria-hidden="true"
+                          size={16}
+                          weight="regular"
+                        />
+                      }
                       onClick={() => {
                         void moveMeal(index, index + 1);
                       }}
-                      type="button"
-                    >
-                      Down
-                    </button>
-                    <button
-                      aria-label={`Edit ${meal.name}`}
-                      className={styles.mealBankIconButton}
+                      suppressTooltip={suppressTooltips}
+                      tooltip="Move down"
+                    />
+                    <BankCardAction
+                      ariaLabel={`Edit ${meal.name}`}
+                      icon={
+                        <PencilSimple
+                          aria-hidden="true"
+                          size={16}
+                          weight="regular"
+                        />
+                      }
                       onClick={() => onEdit(meal)}
-                      type="button"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      aria-label={`Duplicate ${meal.name}`}
-                      className={styles.mealBankIconButton}
+                      suppressTooltip={suppressTooltips}
+                      tooltip="Edit"
+                    />
+                    <BankCardAction
+                      ariaLabel={`Duplicate ${meal.name}`}
+                      icon={
+                        <Copy aria-hidden="true" size={16} weight="regular" />
+                      }
                       onClick={() => onDuplicate(meal)}
-                      type="button"
-                    >
-                      Duplicate
-                    </button>
-                    <button
-                      aria-label={`Remove ${meal.name}`}
-                      className={styles.mealBankIconButton}
+                      suppressTooltip={suppressTooltips}
+                      tooltip="Duplicate"
+                    />
+                    <BankCardAction
+                      ariaLabel={`Remove ${meal.name}`}
+                      danger
+                      icon={
+                        <Trash aria-hidden="true" size={16} weight="regular" />
+                      }
                       onClick={() => onDelete(meal)}
-                      type="button"
-                    >
-                      Remove
-                    </button>
+                      suppressTooltip={suppressTooltips}
+                      tooltip="Remove"
+                    />
                   </div>
                   <div className={styles.mealBankScheduleRow}>
                     {enabledMealTypes.map((mealType) => (
@@ -373,7 +553,7 @@ export function MealBankSidecar({
             </div>
           )}
         </div>
-      )}
+      </div>
     </aside>
   );
 }

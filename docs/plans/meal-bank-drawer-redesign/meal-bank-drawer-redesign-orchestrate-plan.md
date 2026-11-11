@@ -1,7 +1,7 @@
 ---
 name: meal-bank-drawer-redesign
 status: APPROVED
-verification_status: NOT_RUN
+verification_status: AUTOMATED_PASSED_MANUAL_PENDING
 updated: 2026-11-10
 ---
 # Plan: Meal Bank drawer redesign (icon actions, persistent handle + sliding panel, undo on remove)
@@ -86,7 +86,7 @@ D18. Reduced motion: one `@media (prefers-reduced-motion: reduce)` block, placed
 ## Phases
 
 ### Phase 1: Icon-button card actions with tooltips
-- status: PENDING
+- status: DONE
 - depends_on: []
 - worker: gpt-6-luna, reasoning medium
 - review: handoff
@@ -172,10 +172,10 @@ D18. Reduced motion: one `@media (prefers-reduced-motion: reduce)` block, placed
   - `npm test`
   - `npm run lint`
   - `npx tsc --noEmit -p tsconfig.web.json` (best effort)
-- result:
+- result: Icon actions, shared tooltips, drag suppression, and focused coverage implemented in the three listed files. Worker and orchestrator independently ran local Node equivalents: focused Vitest 22/22, full Vitest 125 files/724 tests, ESLint passed. Web Vite build passed outside the sandbox after sandbox access denial. Best-effort TypeScript reported existing test fixture and other repository diagnostics; no new implementation diagnostics identified. npm/npx unavailable in the sandbox. Incidental unrelated CSS formatting was removed during handoff review; diff check passed.
 
 ### Phase 2: Persistent handle + always-mounted sliding panel
-- status: PENDING
+- status: DONE
 - depends_on: [1]
 - worker: gpt-6-luna, reasoning medium
 - review: deep
@@ -393,10 +393,10 @@ D18. Reduced motion: one `@media (prefers-reduced-motion: reduce)` block, placed
   - `npm run lint`
   - `npx tsc --noEmit -p tsconfig.web.json` (best effort)
   - `npm run build:web`
-- result:
+- result: Persistent handle and mounted sliding panel implemented with inert/aria-hidden, focus return, transition gating, pointer-event handling, and regression coverage. Worker and orchestrator independently verified focused Vitest 31/31, full Vitest 125 files/733 tests, and ESLint. Vite web build passed outside sandbox. Best-effort TypeScript reports existing repository fixture and platform diagnostics; no MealBankSidecar.tsx diagnostics. Deep review checked D6-D9 and phase acceptance; duplicate CSS rule removed and diff check passed. Visual/native checks remain for final manual verification.
 
 ### Phase 3: Header hint + date chip, handle polish, drop-zone feedback
-- status: PENDING
+- status: DONE
 - depends_on: [2]
 - worker: gpt-6-luna, reasoning medium
 - review: handoff
@@ -487,10 +487,10 @@ D18. Reduced motion: one `@media (prefers-reduced-motion: reduce)` block, placed
   - `npm run lint`
   - `npx tsc --noEmit -p tsconfig.web.json` (best effort)
   - `npm run build:web`
-- result:
+- result: Header hint, date chip, handle chevron and count feedback, and calendar-drag drop feedback implemented. Duplicate tests removed during review. Orchestrator focused Vitest: 37 passed; full Vitest: 125 files / 745 tests passed before duplicate removal; lint and web build passed. Best-effort TypeScript reports existing fixture and other repository errors, including pre-existing MealBankSidecar test fixtures. No implementation diagnostics identified. Visual verification remains outstanding.
 
 ### Phase 4: Undo action on Meal Bank remove (page level)
-- status: PENDING
+- status: DONE
 - depends_on: [3]
 - worker: gpt-6-luna, reasoning medium
 - review: deep
@@ -546,10 +546,10 @@ D18. Reduced motion: one `@media (prefers-reduced-motion: reduce)` block, placed
   - `npm run lint`
   - `npx tsc --noEmit -p tsconfig.web.json` (best effort)
   - `npm run build:web`
-- result:
+- result: Initial STOP at read-only gate; no Phase 4 edits. C1: Ctrl+Z delete branch calls createMealApi(action.snapshot), src/renderer/components/meal-plan/use-meal-undo-redo.ts:285-293. C2 fails: bank snapshot has date: null and mealType at meal-plan.tsx:1159-1164, whereas createMealFromSnapshot normalizes snapshot.date and reads snapshot.type at meal-plan.tsx:1685-1692; normalizeMealDate dereferences date at calendar.ts:649-650. C3: sortOrder appears in DeletedMealSnapshot, bank snapshot, and restore body (meal-plan.tsx:185-190, 1159-1166, 1688-1692). User authorized extending the restore helper for bank snapshots. Implemented immediate deletion and Undo toast; restore preserves null date, bank type, sortOrder and meal subtype, while retaining calendar date handling. Orchestrator reviewed the full change and reran npm test (125 files / 739 tests), npm run lint, and npm run build:web successfully. Best-effort TypeScript exits 1 on existing repository diagnostics; no meal-plan.tsx diagnostics. Manual remove/Undo, Ctrl+Z and failed-restore checks remain. Review fixes: delete actions are claimed by identity for toast Undo, Ctrl+Z dismisses the corresponding toast, bank restores use the server-assigned append position, and mounted-state updates are guarded.
 
 ### Phase 5: Dead CSS sweep and final verification
-- status: PENDING
+- status: DONE
 - depends_on: [4]
 - worker: gpt-6-luna, reasoning low
 - worker_reason: Fully mechanical: list `.mealBank*` selectors, search usages, delete unused rules, run the checks. No logic or UI behaviour decisions.
@@ -571,9 +571,10 @@ D18. Reduced motion: one `@media (prefers-reduced-motion: reduce)` block, placed
   - `npm test`
   - `npm run lint`
   - `npm run build:web`
-- result:
+- result: Audited Meal Bank CSS classes, usages, custom properties and reduced-motion placement; removed unused styles and consolidated the schedule-button rule. Orchestrator independently confirmed class and variable coverage, reviewed diff scope, and reran npm test (125 files / 739 tests), npm run lint, npm run build:web, and git diff --check successfully. Browser/native visual and undo/error-path checks remain manual.
 
 ## Decisions and deviations
+- RESOLVED (2026-11-10): user authorized extending createMealFromSnapshot for bank snapshots after Phase 4 C2 failed. Restore includes the existing subtype field for bank and calendar snapshots.
 - RESOLVED at Gate 1 (2026-11-10): the user chose "Immediate delete + Undo toast" over the deferred-delete fallback. Plan approved and saved only (implement later via resume).
 - DEVIATION (approved by user at Gate 1): Remove-with-undo is planned as "immediate delete + Undo action on the existing toast + restore through `createMealFromSnapshot`", NOT the earlier settled "deferred delete". Reason: the page already has this exact pattern for calendar meals (`showUndoDeleteToast`), `deleteBankMeal` already records an undoable action and tells the user to use undo, and the toast provider has no expiry callback, so a deferred delete would need its own page-level timer, hidden-card state and commit-on-unmount logic.
   - Documented fallback (if the user prefers it or Phase 4 step 1 fails): deferred delete at page level. Keep a `pendingBankDelete` state `{ meal, timeoutId }`; filter that meal out of `bankMeals` passed to the sidecar; show a toast with an Undo action that clears the timer and state; commit `deleteMealById` on timer expiry (own `window.setTimeout` matching the toast duration), on page unmount, and when a second remove starts. No toast-provider changes.

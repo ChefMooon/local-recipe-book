@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 
 import { app } from "electron";
 
@@ -69,7 +70,9 @@ export async function saveMealPhotoDataUrl(input: {
   const extension = getExtensionFromMime(mimeType);
   const safeName =
     safeBaseName(input.photoFileName) ?? `${input.mealId}-${Date.now().toString(36)}`;
-  const fileName = `${safeName}.${extension}`;
+  // Keep the original name as display metadata, while ensuring physical files
+  // never collide when a deleted meal is restored or an image is replaced.
+  const fileName = `${safeName}-${randomUUID()}.${extension}`;
 
   const root = getPhotoRootDir();
   mkdirSync(root, { recursive: true });

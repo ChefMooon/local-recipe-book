@@ -65,6 +65,7 @@ import {
   createRecipe,
   createMeal,
   fetchJson,
+  fetchBlob,
   listUnscheduledMeals,
   reorderUnscheduledMeals,
   reorderSlotMeals as reorderSlotMealsApi,
@@ -72,7 +73,7 @@ import {
 import { isServerConfigReady } from "@/lib/config";
 import { useServerConfig } from "@/lib/use-server-config";
 import { useToast } from "@/components/providers/toast-provider";
-import { useMealUndoRedo } from "@/components/meal-plan/use-meal-undo-redo";
+import { useMealUndoRedo, type MealUndoAction } from "@/components/meal-plan/use-meal-undo-redo";
 import { mealToRecipePayload } from "@/lib/meal-to-recipe";
 import { useMealTypeProfiles } from "@/lib/use-meal-types";
 import { useMealSubTypeDefinitions } from "@/lib/use-meal-types";
@@ -200,7 +201,20 @@ type DeletedMealSnapshot = Pick<
   | "cookTime"
   | "servingsOverride"
   | "recipeId"
+  | "photoUrl"
+  | "photoDataUrl"
+  | "photoFileName"
 >;
+
+type BankMealRestoreSnapshot = Omit<
+  DeletedMealSnapshot,
+  "date" | "type" | "notes" | "description"
+> & {
+  date: null;
+  mealType: typeof MEAL_BANK_TYPE;
+  notes: string | null;
+  description: string | null;
+};
 
 function toDeletedMealSnapshot(meal: EditableMeal): DeletedMealSnapshot {
   return {
@@ -220,7 +234,26 @@ function toDeletedMealSnapshot(meal: EditableMeal): DeletedMealSnapshot {
     cookTime: meal.cookTime,
     servingsOverride: meal.servingsOverride,
     recipeId: meal.recipeId,
+    photoDataUrl: meal.photoDataUrl ?? null,
+    photoFileName: meal.photoFileName ?? null,
+    photoUrl: meal.photoUrl ?? null,
   };
+}
+
+async function captureMealPhoto(meal: Pick<EditableMeal, "photoUrl" | "photoDataUrl" | "photoFileName">) {
+  const photoDataUrl = meal.photoDataUrl?.startsWith("data:")
+    ? meal.photoDataUrl
+    : meal.photoUrl?.startsWith("data:")
+      ? meal.photoUrl
+      : meal.photoUrl
+        ? await fetchBlob(meal.photoUrl).then((blob) => new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => reject(reader.error ?? new Error("Unable to read meal photo."));
+            reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Unable to read meal photo."));
+            reader.readAsDataURL(blob);
+          }))
+        : null;
+  return { photoDataUrl, photoFileName: meal.photoFileName ?? null };
 }
 
 function toIsoString(date: Date) {
@@ -276,10 +309,9 @@ export default function MealPlanPage() {
   const [trashDeleteError, setTrashDeleteError] = useState<
     string | undefined
   >();
-  const deletedMealRef = useRef<DeletedMealSnapshot | null>(null);
   const queryClient = useQueryClient();
-  const { toast, dismissAll, setDragging } = useToast();
-  const { recordAction, discardLast, undo, redo, canUndo, canRedo } =
+  const { toast, setDragging } = useToast();
+  const { recordAction, restoreDelete, undo, redo, canUndo, canRedo } =
     useMealUndoRedo();
   const [saveAsRecipeMeal, setSaveAsRecipeMeal] = useState<EditableMeal | null>(
     null
@@ -643,8 +675,6 @@ export default function MealPlanPage() {
 
       if (isUndo) {
         e.preventDefault();
-        deletedMealRef.current = null;
-        dismissAll();
         undo();
       } else if (isRedo) {
         e.preventDefault();
@@ -1152,35 +1182,72 @@ export default function MealPlanPage() {
   };
 
   const deleteBankMeal = async (meal: BankMeal) => {
-    await deleteMealById(meal.id);
-    recordAction({
+    let photo: { photoDataUrl: string | null; photoFileName: string | null };
+    try {
+      photo = await captureMealPhoto(meal);
+    } catch {
+      toast({ title: "Unable to remove meal", description: "The meal photo could not be saved for undo.", variant: "error" });
+      return;
+    }
+    const mealToRestore: BankMealRestoreSnapshot = {
+      name: meal.name,
+      date: null,
+      mealType: MEAL_BANK_TYPE,
+      mealTypeDefinitionId: null,
+      mealSubTypeDefinitionId: meal.mealSubTypeDefinitionId ?? null,
+      sortOrder: meal.sortOrder,
+      notes: meal.notes || null,
+      ingredients: [...meal.ingredients],
+      description: meal.description || null,
+      cuisine: meal.cuisine,
+      instructions: [...meal.instructions],
+      servings: meal.servings,
+      prepTime: meal.prepTime,
+      cookTime: meal.cookTime,
+      servingsOverride: meal.servingsOverride,
+      recipeId: meal.recipeId,
+      ...photo,
+    };
+
+    try {
+      await deleteMealById(meal.id);
+    } catch {
+      toast({
+        title: "Unable to remove meal",
+        description: "Please try again.",
+        variant: "error",
+      });
+      return;
+    }
+
+    const action = recordAction({
       type: "delete",
       mealId: meal.id,
-      snapshot: {
-        name: meal.name,
-        date: null,
-        mealType: MEAL_BANK_TYPE,
-        mealTypeDefinitionId: null,
-        mealSubTypeDefinitionId: meal.mealSubTypeDefinitionId ?? null,
-        sortOrder: meal.sortOrder,
-        notes: meal.notes || null,
-        ingredients: [...meal.ingredients],
-        description: meal.description || null,
-        cuisine: meal.cuisine,
-        instructions: [...meal.instructions],
-        servings: meal.servings,
-        prepTime: meal.prepTime,
-        cookTime: meal.cookTime,
-        servingsOverride: meal.servingsOverride,
-        recipeId: meal.recipeId,
-      },
+      snapshot: mealToRestore,
       summary: `Deleted ${meal.name} from Meal Bank`,
     });
-    toast({
+    const dismissDeleteToast = toast({
       title: `Deleted ${meal.name} from Meal Bank`,
-      description: "Use undo to restore it.",
-      duration: 5000,
+      description: "The meal was removed from your Meal Bank.",
+      duration: 30_000,
+      action: {
+        label: "Undo",
+        onClick: async () => {
+          try {
+            if (!(await restoreDelete(action as Extract<MealUndoAction, { type: "delete" }>, () => createMealFromSnapshot(mealToRestore)))) return;
+            await queryClient.invalidateQueries({ queryKey: ["meals"], exact: false });
+            toast({ title: `Restored ${meal.name} to Meal Bank`, duration: 5_000 });
+          } catch {
+            toast({
+              title: "Unable to restore meal",
+              description: "Please try adding the meal again.",
+              variant: "error",
+            });
+          }
+        },
+      },
     });
+    (action as Extract<MealUndoAction, { type: "delete" }>).onRestored = dismissDeleteToast;
   };
 
   const onSaveMeal = async (updatedMeal: EditableMeal) => {
@@ -1682,15 +1749,22 @@ export default function MealPlanPage() {
     await queryClient.invalidateQueries({ queryKey: ["meals"], exact: false });
   };
 
-  const createMealFromSnapshot = async (snapshot: DeletedMealSnapshot) => {
-    await fetchJson<{ data: CalendarMeal }>("/api/meals", {
+  const createMealFromSnapshot = async (
+    snapshot: DeletedMealSnapshot | BankMealRestoreSnapshot
+  ) => {
+    const isBankMeal = snapshot.date === null;
+    const response = await fetchJson<{ data: CalendarMeal }>("/api/meals", {
       method: "POST",
       body: JSON.stringify({
         name: snapshot.name,
-        date: normalizeMealDate(snapshot.date).toISOString(),
-        mealType: fromCalendarMealType(snapshot.type),
-        sortOrder: snapshot.sortOrder,
+        date: isBankMeal ? null : normalizeMealDate(snapshot.date).toISOString(),
+        mealType: isBankMeal
+          ? snapshot.mealType
+          : fromCalendarMealType(snapshot.type),
+        // The server assigns the next bank position based on its current contents.
+        sortOrder: isBankMeal ? undefined : snapshot.sortOrder,
         mealTypeDefinitionId: snapshot.mealTypeDefinitionId,
+        mealSubTypeDefinitionId: snapshot.mealSubTypeDefinitionId ?? null,
         notes: snapshot.notes ? snapshot.notes : null,
         ingredients: snapshot.ingredients,
         description: snapshot.description || null,
@@ -1701,53 +1775,50 @@ export default function MealPlanPage() {
         cookTime: snapshot.cookTime,
         servingsOverride: snapshot.servingsOverride,
         recipeId: snapshot.recipeId,
+        photoDataUrl: snapshot.photoDataUrl,
+        photoFileName: snapshot.photoFileName,
       }),
     });
 
-    await queryClient.invalidateQueries({ queryKey: ["meals"], exact: false });
+    return response.data.id;
   };
 
-  const showUndoDeleteToast = (snapshot: DeletedMealSnapshot) => {
-    deletedMealRef.current = snapshot;
-
-    toast({
+  const showUndoDeleteToast = (snapshot: DeletedMealSnapshot, action: Extract<MealUndoAction, { type: "delete" }>) => {
+    const dismissDeleteToast = toast({
       title: `Deleted ${snapshot.name}`,
       description: "The meal was removed from your plan.",
       duration: 30_000,
       action: {
         label: "Undo",
         onClick: async () => {
-          const mealToRestore = deletedMealRef.current;
-          if (!mealToRestore) {
-            return;
-          }
-
-          deletedMealRef.current = null;
           try {
-            await createMealFromSnapshot(mealToRestore);
-            discardLast("delete");
-            toast({
-              title: `Restored ${mealToRestore.name}`,
-              duration: 5_000,
-            });
+            if (!(await restoreDelete(action, () => createMealFromSnapshot(snapshot)))) return;
+            await queryClient.invalidateQueries({ queryKey: ["meals"], exact: false });
+            toast({ title: `Restored ${snapshot.name}`, duration: 5_000 });
           } catch {
-            toast({
-              title: "Unable to restore meal",
-              description: "Please try adding the meal again.",
-              variant: "error",
-            });
+            toast({ title: "Unable to restore meal", description: "Please try adding the meal again.", variant: "error" });
           }
         },
       },
     });
+    action.onRestored = dismissDeleteToast;
   };
 
   const onDeleteMeal = async (mealId: string) => {
     const mealToDelete = meals.find((entry) => entry.id === mealId);
+    let photo: { photoDataUrl: string | null; photoFileName: string | null } = { photoDataUrl: null, photoFileName: null };
+    if (mealToDelete) {
+      try {
+        photo = await captureMealPhoto(mealToDelete);
+      } catch {
+        toast({ title: "Unable to remove meal", description: "The meal photo could not be saved for undo.", variant: "error" });
+        return;
+      }
+    }
     await deleteMealById(mealId);
 
     if (mealToDelete) {
-      recordAction({
+      const action = recordAction({
         type: "delete",
         mealId,
         snapshot: {
@@ -1765,10 +1836,11 @@ export default function MealPlanPage() {
           cookTime: mealToDelete.cookTime,
           servingsOverride: mealToDelete.servingsOverride,
           recipeId: mealToDelete.recipeId,
+          ...photo,
         },
         summary: `Deleted ${mealToDelete.name}`,
       });
-      showUndoDeleteToast(toDeletedMealSnapshot(mealToDelete));
+      showUndoDeleteToast({ ...toDeletedMealSnapshot(mealToDelete), ...photo }, action as Extract<MealUndoAction, { type: "delete" }>);
     }
   };
 
@@ -1791,11 +1863,18 @@ export default function MealPlanPage() {
     setIsTrashDeleting(true);
     setTrashDeleteError(undefined);
 
-    const snapshot = toDeletedMealSnapshot(trashPendingMeal);
+    let snapshot: DeletedMealSnapshot;
+    try {
+      snapshot = { ...toDeletedMealSnapshot(trashPendingMeal), ...(await captureMealPhoto(trashPendingMeal)) };
+    } catch {
+      setTrashDeleteError("The meal photo could not be saved for undo.");
+      setIsTrashDeleting(false);
+      return;
+    }
 
     try {
       await deleteMealById(trashPendingMeal.id);
-      recordAction({
+      const action = recordAction({
         type: "delete",
         mealId: trashPendingMeal.id,
         snapshot: {
@@ -1813,11 +1892,13 @@ export default function MealPlanPage() {
           cookTime: snapshot.cookTime,
           servingsOverride: snapshot.servingsOverride,
           recipeId: snapshot.recipeId,
+          photoDataUrl: snapshot.photoDataUrl,
+          photoFileName: snapshot.photoFileName,
         },
         summary: `Deleted ${snapshot.name}`,
       });
       setTrashPendingMeal(null);
-      showUndoDeleteToast(snapshot);
+      showUndoDeleteToast(snapshot, action as Extract<MealUndoAction, { type: "delete" }>);
     } catch (error) {
       setTrashDeleteError(
         error instanceof Error

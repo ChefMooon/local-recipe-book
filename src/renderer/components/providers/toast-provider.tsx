@@ -45,7 +45,7 @@ type ToastContextValue = {
       label: string;
       onClick: () => void | Promise<void>;
     };
-  }) => void;
+  }) => () => void;
   dismissAll: () => void;
   setDragging: (isDragging: boolean) => void;
 };
@@ -113,6 +113,7 @@ export function ToastProvider({ children }: PropsWithChildren) {
         }, duration);
         timersRef.current.set(id, timer);
       }
+      return () => removeToast(id);
     },
     [removeToast]
   );

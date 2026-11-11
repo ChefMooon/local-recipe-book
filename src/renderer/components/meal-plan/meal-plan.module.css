@@ -173,221 +173,98 @@
 }
 
 .mealBank {
-  --meal-bank-top: calc(var(--app-header-height) + 0.8rem);
-  --meal-bank-side-top: calc(var(--meal-bank-top) + 2.7rem);
+  --meal-bank-side-top: calc(var(--app-header-height) + 0.8rem + 2.7rem);
   --meal-bank-chat-clearance: 6rem;
-  --meal-bank-side-offset: -0.42rem;
-  --meal-bank-collapsed-peek: 42px;
+  --meal-bank-handle-size: 32px;
+  --meal-bank-handle-length: 124px;
+  --meal-bank-panel-width: 276px;
+  --meal-bank-side-max-height: min(74vh, calc(100vh - var(--meal-bank-side-top) - var(--meal-bank-chat-clearance)));
+  --meal-bank-bottom-height: min(52vh, 420px);
+  --meal-bank-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --meal-bank-slide-duration: 260ms;
+  --meal-bank-fade-duration: 180ms;
+  --meal-bank-danger: #b4443a;
   position: fixed;
   z-index: 420;
-  width: min(276px, calc(100vw - 1rem));
-  max-height: min(74vh, calc(100vh - var(--meal-bank-top) - var(--meal-bank-chat-clearance)));
-  border: 1px solid rgba(59, 94, 69, 0.12);
-  border-radius: 12px;
-  background: var(--card);
-  box-shadow: var(--shadow-lg);
+  display: flex;
   min-width: 0;
-  overflow: hidden;
-  transition:
-    transform 0.22s ease,
-    box-shadow 0.18s ease,
-    outline-color 0.18s ease;
-}
-
-.mealBankOpen {
+  pointer-events: none;
   transform: translate3d(0, 0, 0);
 }
+:root[data-theme="dark"] .mealBank { --meal-bank-danger: #e58f84; }
 
-.mealBankLeft {
+.mealBankAnimated { transition: transform var(--meal-bank-slide-duration) var(--meal-bank-ease); }
+.mealBankOpen { transform: translate3d(0, 0, 0); }
+.mealBankLeft, .mealBankRight {
   top: var(--meal-bank-side-top);
-  left: var(--meal-bank-side-offset);
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-  border-top-right-radius: 10px;
-  border-bottom-right-radius: 10px;
-  max-height: min(74vh, calc(100vh - var(--meal-bank-side-top) - var(--meal-bank-chat-clearance)));
-}
-
-.mealBankRight {
-  top: var(--meal-bank-side-top);
-  right: var(--meal-bank-side-offset);
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-  border-top-left-radius: 10px;
-  border-bottom-left-radius: 10px;
-  max-height: min(74vh, calc(100vh - var(--meal-bank-side-top) - var(--meal-bank-chat-clearance)));
-}
-
-.mealBankBottom {
-  left: 0;
-  right: 0;
-  margin-inline: auto;
-  bottom: 0;
-  width: min(34vw, calc(100vw - 2.5rem));
-  max-height: min(52vh, 420px);
-  border-radius: 12px 12px 10px 10px;
-}
-
-.mealBankCollapsed.mealBankLeft {
-  transform: translate3d(calc(-100% + var(--meal-bank-collapsed-peek)), 0, 0);
-}
-
-.mealBankCollapsed.mealBankRight {
-  transform: translate3d(calc(100% - var(--meal-bank-collapsed-peek)), 0, 0);
-}
-
-.mealBankCollapsed.mealBankLeft,
-.mealBankCollapsed.mealBankRight {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-  overflow: visible;
-}
-
-.mealBankCollapsed.mealBankLeft {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.mealBankCollapsed.mealBankRight {
-  display: flex;
-  justify-content: flex-start;
-}
-
-.mealBankCollapsed.mealBankBottom {
-  transform: translate3d(0, calc(100% - 52px), 0);
-}
-
-.mealBankDropActive {
-  outline: 3px solid rgba(59, 94, 69, 0.22);
-  outline-offset: 2px;
-  box-shadow: 0 18px 42px rgba(59, 94, 69, 0.2);
-}
-
-.mealBankHoverOpening {
-  outline-color: rgba(232, 136, 90, 0.48);
-}
-
-.mealBankTab {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  border: none;
-  background: rgba(59, 94, 69, 0.08);
-  color: var(--green);
-  padding: 0.75rem 0.9rem;
-  cursor: pointer;
-  font-size: 0.78rem;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  min-height: 38px;
-  touch-action: manipulation;
-}
-
-.mealBankTabLabel {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.mealBankTabCount {
-  min-width: 1.7rem;
-  height: 1.7rem;
-  border-radius: 999px;
-  box-sizing: border-box;
-  padding-left: 0.1rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--green);
-  color: #fffdf8;
-}
-
-.mealBankTabVertical {
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 0.3rem;
-  min-height: 108px;
-  width: 36px;
-  border-radius: 14px;
-  border: 1px solid rgba(59, 94, 69, 0.26);
-  background: var(--card);
-  box-shadow: var(--shadow);
-  padding: 0.28rem 0.16rem 0.22rem;
-}
-
-.mealBankTabVertical .mealBankTabLabel {
-  writing-mode: vertical-rl;
-  --meal-bank-label-offset-x: 0rem;
-  --meal-bank-label-offset-y: 0rem;
-  transform: rotate(180deg) translate(var(--meal-bank-label-offset-x), var(--meal-bank-label-offset-y));
-  letter-spacing: 0.04em;
-  line-height: 1;
-  font-size: 0.74rem;
-  font-weight: 900;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  padding: 0;
-}
-
-.mealBankCollapsed.mealBankLeft .mealBankTabVertical {
-  align-items: flex-end;
-  padding-right: 0.1rem;
-}
-
-.mealBankCollapsed.mealBankRight .mealBankTabVertical {
   align-items: flex-start;
-  padding-left: 0.3rem;
+  width: min(calc(var(--meal-bank-panel-width) + var(--meal-bank-handle-size)), calc(100vw - 1rem));
+  max-height: var(--meal-bank-side-max-height);
 }
-
-.mealBankCollapsed.mealBankLeft .mealBankTabLabel {
-  --meal-bank-label-offset-x: 0.55rem;
-  --meal-bank-label-offset-y: -1rem;
-  margin-right: 0rem;
+.mealBankRight { right: 0; flex-direction: row; }
+.mealBankLeft { left: 0; flex-direction: row-reverse; }
+.mealBankBottom {
+  left: 0; right: 0; bottom: 0; margin-inline: auto;
+  flex-direction: column; align-items: stretch;
+  width: min(34rem, calc(100vw - 2.5rem));
+  height: var(--meal-bank-bottom-height);
 }
+.mealBankCollapsed.mealBankRight { transform: translate3d(calc(100% - var(--meal-bank-handle-size)), 0, 0); }
+.mealBankCollapsed.mealBankLeft { transform: translate3d(calc(-100% + var(--meal-bank-handle-size)), 0, 0); }
+.mealBankCollapsed.mealBankBottom { transform: translate3d(0, calc(100% - var(--meal-bank-handle-size)), 0); }
 
-.mealBankCollapsed.mealBankRight .mealBankTabLabel {
-  --meal-bank-label-offset-x: -0.4rem;
-  --meal-bank-label-offset-y: -1rem;
-  margin-left: 0;
+.mealBankHandle {
+  pointer-events: auto; position: relative; z-index: 2; flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: space-between; gap: 0.35rem;
+  box-sizing: border-box; padding: 0;
+  border: 1px solid rgba(59, 94, 69, 0.26); background: var(--card); color: var(--green);
+  box-shadow: var(--shadow); cursor: pointer;
+  font-size: 0.72rem; font-weight: 900; letter-spacing: 0.06em; line-height: 1; text-transform: uppercase;
+  touch-action: manipulation;
+  transition: transform 160ms ease, box-shadow 160ms ease, background-color 160ms ease, border-color 160ms ease;
 }
-
-.mealBankCollapsed.mealBankLeft .mealBankTabCount,
-.mealBankCollapsed.mealBankRight .mealBankTabCount {
-  min-width: 1.45rem;
-  height: 1.45rem;
-  box-shadow: inset 0 0 0 1px rgba(255, 253, 248, 0.28);
-}
-
-.mealBankCollapsed.mealBankLeft .mealBankTabCount {
-  margin-right: 0.25rem;
-}
-
 .mealBankPanel {
-  padding: 0.9rem;
-  max-height: calc(min(74vh, calc(100vh - var(--meal-bank-top) - var(--meal-bank-chat-clearance))) - 52px);
-  overflow-y: auto;
+  pointer-events: auto; position: relative; z-index: 1; flex: 1 1 auto; min-width: 0; min-height: 0;
+  display: flex; flex-direction: column; box-sizing: border-box;
+  border: 1px solid rgba(59, 94, 69, 0.12); background: var(--card); box-shadow: var(--shadow-lg);
+  overflow: hidden; opacity: 1; visibility: visible;
 }
-
-.mealBankLeft .mealBankPanel,
-.mealBankRight .mealBankPanel {
-  max-height: calc(min(74vh, calc(100vh - var(--meal-bank-side-top) - var(--meal-bank-chat-clearance))) - 52px);
-}
-
-.mealBankBottom .mealBankPanel {
-  max-height: calc(min(52vh, 420px) - 52px);
-}
+.mealBankLeft .mealBankPanel, .mealBankRight .mealBankPanel { max-height: var(--meal-bank-side-max-height); min-height: var(--meal-bank-handle-length); }
+.mealBankRight .mealBankPanel { border-right: none; border-radius: 0 0 0 12px; }
+.mealBankLeft .mealBankPanel { border-left: none; border-radius: 0 0 12px 0; }
+.mealBankBottom .mealBankPanel { border-bottom: none; border-radius: 12px 12px 0 0; }
+.mealBankCollapsed .mealBankPanel { opacity: 0; visibility: hidden; pointer-events: none; }
+.mealBankAnimated .mealBankPanel { transition: opacity var(--meal-bank-fade-duration) ease, visibility 0s linear 0s; }
+.mealBankAnimated.mealBankCollapsed .mealBankPanel { transition: opacity var(--meal-bank-fade-duration) ease, visibility 0s linear var(--meal-bank-slide-duration); }
+.mealBankPanelHeader { flex: 0 0 auto; padding: 0.8rem 0.9rem 0.6rem; }
+.mealBankPanelBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 0.9rem 0.9rem; }
+.mealBankDropActive .mealBankPanel { outline: 3px solid rgba(59, 94, 69, 0.22); outline-offset: -3px; box-shadow: 0 18px 42px rgba(59, 94, 69, 0.2); }
+.mealBankDragTarget .mealBankHandle { transform: scale(1.12); border-color: var(--green); box-shadow: 0 0 0 3px rgba(59, 94, 69, 0.18), var(--shadow); }
+.mealBankDropActive .mealBankHandle { border-color: var(--green); box-shadow: 0 0 0 3px rgba(59, 94, 69, 0.22), var(--shadow); }
+.mealBankHoverOpening .mealBankHandle { box-shadow: 0 0 0 3px rgba(232, 136, 90, 0.48), var(--shadow); }
+.mealBankHandle:hover { background: color-mix(in srgb, var(--green) 8%, var(--card)); }
+.mealBankHandle:focus-visible { outline: 2px solid rgba(59, 94, 69, 0.5); outline-offset: 2px; }
+.mealBankHandleVertical { flex-direction: column; width: var(--meal-bank-handle-size); height: var(--meal-bank-handle-length); padding: 0.45rem 0; }
+.mealBankRight .mealBankHandle { border-right: none; border-radius: 10px 0 0 10px; margin-right: -1px; transform-origin: right center; }
+.mealBankLeft .mealBankHandle { border-left: none; border-radius: 0 10px 10px 0; margin-left: -1px; transform-origin: left center; }
+.mealBankHandleHorizontal { flex-direction: row; align-self: center; height: var(--meal-bank-handle-size); min-width: 9.5rem; padding: 0 0.7rem; border-bottom: none; border-radius: 10px 10px 0 0; margin-bottom: -1px; transform-origin: center bottom; }
+.mealBankHandleChevron { display: inline-flex; align-items: center; justify-content: center; }
+.mealBankHandleChevronOpen { transform: rotate(180deg); }
+.mealBankAnimated .mealBankHandleChevron { transition: transform var(--meal-bank-slide-duration) var(--meal-bank-ease); }
+.mealBankHandleLabel { display: inline-flex; align-items: center; justify-content: center; }
+.mealBankHandleVertical .mealBankHandleLabel { writing-mode: vertical-rl; transform: rotate(180deg); }
+.mealBankHandleCount { min-width: 1.35rem; height: 1.35rem; padding: 0 0.3rem; box-sizing: border-box; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; background: var(--green); color: #fffdf8; font-size: 0.68rem; letter-spacing: 0; }
+.mealBankHandleCountEmpty { background: rgba(59, 94, 69, 0.1); color: var(--text-muted); }
+.mealBankHandleCountPulse { animation: mealBankCountPulse 420ms ease-out; }
+@keyframes mealBankCountPulse { 0% { transform: scale(1); } 40% { transform: scale(1.28); } 100% { transform: scale(1); } }
+.mealBankVisuallyHidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 .mealBankHeader {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 0.8rem;
+  margin-bottom: 0;
 }
 
 .mealBankHeaderActions {
@@ -465,14 +342,12 @@
   font-family: var(--font-lora), Georgia, serif;
   font-size: 1.15rem;
   color: var(--text);
-  margin-bottom: 0.25rem;
+  margin-bottom: 0;
 }
 
-.mealBankDescription {
-  font-size: 0.78rem;
-  color: var(--text-muted);
-  line-height: 1.45;
-}
+.mealBankHint { margin: 0.3rem 0 0; font-size: 0.76rem; line-height: 1.35; color: var(--text-muted); }
+.mealBankDateChip { display: inline-flex; align-items: center; gap: 0.3rem; margin-top: 0.45rem; padding: 0.2rem 0.55rem; border-radius: 999px; background: rgba(59, 94, 69, 0.08); color: var(--green); font-size: 0.72rem; font-weight: 800; white-space: nowrap; }
+.mealBankDropHint { position: absolute; inset: 0.4rem; z-index: 4; display: grid; place-items: center; padding: 0.75rem; text-align: center; border: 2px dashed rgba(59, 94, 69, 0.45); border-radius: 10px; background: color-mix(in srgb, var(--card) 88%, transparent); color: var(--green); font-size: 0.84rem; font-weight: 800; pointer-events: none; animation: fadeIn 0.14s ease; }
 
 .mealBankEmpty {
   border: 1px dashed rgba(59, 94, 69, 0.24);
@@ -522,7 +397,6 @@
   line-height: 1.35;
 }
 
-.mealBankActions,
 .mealBankScheduleRow {
   display: flex;
   flex-wrap: wrap;
@@ -530,7 +404,53 @@
   margin-top: 0.65rem;
 }
 
-.mealBankIconButton,
+.mealBankActions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.15rem;
+  margin-top: 0.5rem;
+}
+
+.mealBankActionBtn {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.mealBankActionBtn:hover:not(:disabled) {
+  color: var(--green);
+  background: rgba(59, 94, 69, 0.08);
+}
+
+.mealBankActionBtn:focus-visible {
+  outline: 2px solid rgba(59, 94, 69, 0.5);
+  outline-offset: 1px;
+}
+
+.mealBankActionBtn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.mealBankActionBtnDanger {
+  margin-left: auto;
+}
+
+.mealBankActionBtnDanger:hover:not(:disabled) {
+  color: var(--meal-bank-danger);
+  background: color-mix(in srgb, var(--meal-bank-danger) 10%, transparent);
+}
+
 .mealBankScheduleButton {
   border-radius: 999px;
   border: 1px solid var(--cream-dark);
@@ -542,13 +462,14 @@
   padding: 0.28rem 0.55rem;
 }
 
-.mealBankIconButton:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-
-.mealBankScheduleButton {
-  background: var(--white);
+@media (prefers-reduced-motion: reduce) {
+  .mealBankAnimated,
+  .mealBankAnimated .mealBankPanel,
+  .mealBankAnimated.mealBankCollapsed .mealBankPanel,
+  .mealBankAnimated .mealBankHandleChevron,
+  .mealBankHandle,
+  .mealBankActionBtn { transition: none; }
+  .mealBankHandleCountPulse, .mealBankDropHint { animation: none; }
 }
 
 .cardFocusBar {
@@ -1756,18 +1677,9 @@
     min-width: 0;
   }
 
-  .mealBankLeft,
-  .mealBankRight {
-    width: min(240px, calc(100vw - 1rem));
-    top: calc(var(--app-header-height) + 0.55rem);
-  }
-
-  .mealBankBottom {
-    width: min(34vw, calc(100vw - 2.5rem));
-    left: 0;
-    right: 0;
-    margin-inline: auto;
-    bottom: 0;
+  .mealBank {
+    --meal-bank-panel-width: 240px;
+    --meal-bank-side-top: calc(var(--app-header-height) + 0.55rem);
   }
 
   .pageHeaderRight {
