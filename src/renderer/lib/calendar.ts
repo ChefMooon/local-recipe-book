@@ -88,7 +88,16 @@ export type MealPlanDropAnchor = {
   y: number;
 };
 
-const MEAL_PLAN_DRAG_MIME_TYPE = "application/x-local-recipe-book-meal-plan-drag";
+export const MEAL_PLAN_DRAG_MIME_TYPE =
+  "application/x-local-recipe-book-meal-plan-drag";
+
+export function hasMealPlanDragTypes(dataTransfer: DataTransfer): boolean {
+  const dragTypes = Array.from(dataTransfer.types ?? []);
+  return (
+    dragTypes.includes(MEAL_PLAN_DRAG_MIME_TYPE) ||
+    dragTypes.includes("text/plain")
+  );
+}
 
 export function setMealPlanDragPayload(
   dataTransfer: DataTransfer,
@@ -159,6 +168,8 @@ export function formatMealIngredient(ingredient: MealIngredient) {
   return parts.join(" ").trim() || ingredient.name;
 }
 
+// FUTURE(meal-event): a multi-meal "major event" (for example Christmas Dinner) would group dishes as a node graph: each dish a node whose steps are checkbox items, arrows connecting dishes to show order, and show/hide of dish details such as notes.
+//   A slot would hold the event group; a slot is still identified only by (date, mealType) via isSameSlot. Do not add a slot entity without updating every consumer of createMealSlots.
 export type MealSlot = {
   type: CalendarMealType;
   meals: EditableMeal[];
@@ -649,6 +660,122 @@ export const isSameDay = (a: Date, b: Date) =>
 export const normalizeMealDate = (date: Date) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12, 0, 0, 0);
 
+export const compareSlotMeals = (left: EditableMeal, right: EditableMeal) =>
+  left.sortOrder - right.sortOrder ||
+  (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+
+export const isSameSlot = (
+  leftDate: Date,
+  leftType: CalendarMealType,
+  rightDate: Date,
+  rightType: CalendarMealType
+) => leftType === rightType && isSameDay(leftDate, rightDate);
+
+export const isMealInSlot = (
+  meal: EditableMeal,
+  slotDate: Date,
+  slotType: CalendarMealType
+) => isSameSlot(meal.date, meal.type, slotDate, slotType);
+
+export const filterSlotMeals = (
+  sourceMeals: EditableMeal[],
+  slotDate: Date,
+  slotType: CalendarMealType
+) => sourceMeals.filter((meal) => isMealInSlot(meal, slotDate, slotType));
+
+export const getNextSlotSortOrder = (
+  sourceMeals: EditableMeal[],
+  slotDate: Date,
+  slotType: CalendarMealType
+) => {
+  const slotMeals = filterSlotMeals(sourceMeals, slotDate, slotType);
+  return slotMeals.length === 0
+    ? 10
+    : Math.max(...slotMeals.map((meal) => meal.sortOrder)) + 10;
+};
+
+export const getSortedSlotMeals = (
+  sourceMeals: EditableMeal[],
+  slotDate: Date,
+  slotType: CalendarMealType
+) => filterSlotMeals(sourceMeals, slotDate, slotType).sort(compareSlotMeals);
+
+export const applySlotOrder = (
+  sourceMeals: EditableMeal[],
+  slotDate: Date,
+  slotType: CalendarMealType,
+  orderedIds: string[]
+) => {
+  const orderedSlotMeals = orderedIds
+    .map((mealId) =>
+      sourceMeals.find(
+        (meal) => meal.id === mealId && isMealInSlot(meal, slotDate, slotType)
+      )
+    )
+    .filter((meal): meal is EditableMeal => Boolean(meal));
+
+  let orderIndex = 0;
+
+  return sourceMeals.map((meal) => {
+    if (!isMealInSlot(meal, slotDate, slotType)) {
+      return meal;
+    }
+
+    const nextMeal = orderedSlotMeals[orderIndex];
+    orderIndex += 1;
+
+    if (!nextMeal) {
+      return meal;
+    }
+
+    return {
+      ...nextMeal,
+      sortOrder: orderIndex * 10,
+    };
+  });
+};
+
+export const resolveDropTargetSlot = (
+  target: MealPlanDropTarget,
+  sourceMeals: EditableMeal[]
+) => {
+  if (target.kind === "slot") {
+    return {
+      date: normalizeMealDate(new Date(target.slotDate)),
+      type: target.slotType,
+    };
+  }
+
+  const targetMeal = sourceMeals.find((meal) => meal.id === target.mealId);
+  if (!targetMeal) {
+    return null;
+  }
+
+  return {
+    date: normalizeMealDate(targetMeal.date),
+    type: targetMeal.type,
+  };
+};
+
+export const insertMealIdRelative = (
+  orderedIds: string[],
+  draggedId: string,
+  targetId: string,
+  insertAfter: boolean
+) => {
+  const nextOrderedIds = orderedIds.filter((mealId) => mealId !== draggedId);
+  const targetIndex = nextOrderedIds.indexOf(targetId);
+
+  if (targetIndex < 0) {
+    return null;
+  }
+
+  const insertionIndex = insertAfter ? targetIndex + 1 : targetIndex;
+  nextOrderedIds.splice(insertionIndex, 0, draggedId);
+
+  return nextOrderedIds;
+};
+
 export const mealsForDay = (
   meals: EditableMeal[],
   date: Date,
@@ -663,11 +790,13 @@ export const mealsForDay = (
       (left, right) =>
         (orderIndex.get(left.type) ?? Number.MAX_SAFE_INTEGER) -
           (orderIndex.get(right.type) ?? Number.MAX_SAFE_INTEGER) ||
-        left.sortOrder - right.sortOrder ||
-        left.id.localeCompare(right.id)
+        compareSlotMeals(left, right)
     );
 };
 
+// FUTURE(recurring-meals): recurring meals would expand a stored rule into per-date occurrences before slots are built here.
+//   Constraints: each occurrence needs a stable meal id (undo MealSnapshot in use-meal-undo-redo.ts, grocery/prep source meal ids, SlotManagerModal and drag payloads all key on meal id); keep ordering through compareSlotMeals.
+// FUTURE(repeat-for-duration): repeating a meal for a set duration would add N dated copies of one meal; it needs the same stable ids per copy and must keep slot order via sortOrder.
 export const createMealSlots = (
   meals: EditableMeal[],
   date: Date,
@@ -770,4 +899,40 @@ export function createEmptyMeal(
     photoMimeType: null,
     photoFileName: null,
   };
+}
+
+export function createEmptyMealForSlot(
+  day: Date,
+  type: CalendarMealType,
+  mealTypes: MealTypeDefinitionPayload[]
+): EditableMeal {
+  return createEmptyMeal(
+    new Date(day),
+    type,
+    mealTypes.find((definition) => definition.slug === type) ?? null
+  );
+}
+
+export function isProfileMuted(
+  highlightedProfileId: string | null | undefined,
+  profileId: string
+): boolean {
+  return highlightedProfileId != null && profileId !== highlightedProfileId;
+}
+
+export function getMealRenderKey(meal: EditableMeal): string {
+  return meal.id || `${meal.type}-${meal.date.toISOString()}-${meal.name}`;
+}
+
+export function shiftCalendarDays(date: Date, days: number): Date {
+  const shifted = new Date(date);
+  shifted.setDate(shifted.getDate() + days);
+  return shifted;
+}
+
+export function shiftCalendarMonths(date: Date, months: number): Date {
+  const shifted = new Date(date);
+  shifted.setDate(1);
+  shifted.setMonth(shifted.getMonth() + months);
+  return shifted;
 }

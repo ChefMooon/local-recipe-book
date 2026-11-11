@@ -1,5 +1,7 @@
 import { EventEmitter } from "node:events";
 
+// FUTURE(recurring-meals): a new series entity needs a ChangeEntity member here, emits through the same bus, and renderer invalidation in src/renderer/lib/query-invalidation.ts.
+// FUTURE(meal-event): dish-graph edits need a ChangeEntity member (or reuse "meal" with action "bulk").
 export type ChangeEntity =
   | "meal"
   | "mealType"

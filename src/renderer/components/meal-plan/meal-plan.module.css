@@ -582,6 +582,11 @@
   padding: 0;
 }
 
+.monthView,
+.weekView {
+  padding: 0;
+}
+
 .dayProfileMuted {
   opacity: 0.5;
   filter: saturate(0.7);

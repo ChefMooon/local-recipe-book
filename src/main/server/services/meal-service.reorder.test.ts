@@ -295,6 +295,52 @@ describe("MealService.applySlotBatchAction", () => {
     });
 
     expect(result.movedCount).toBe(2);
+    expect(result.affectedBefore).toEqual([
+      {
+        mealId: "source-1",
+        date: sourceSlot.date,
+        mealType: sourceSlot.type,
+        mealTypeDefinitionId: null,
+        sortOrder: 10,
+      },
+      {
+        mealId: "source-2",
+        date: sourceSlot.date,
+        mealType: sourceSlot.type,
+        mealTypeDefinitionId: null,
+        sortOrder: 20,
+      },
+      {
+        mealId: "target-1",
+        date: targetSlot.date,
+        mealType: targetSlot.type,
+        mealTypeDefinitionId: null,
+        sortOrder: 10,
+      },
+    ]);
+    expect(result.affectedAfter).toEqual([
+      {
+        mealId: "target-1",
+        date: targetSlot.date,
+        mealType: targetSlot.type,
+        mealTypeDefinitionId: null,
+        sortOrder: 10,
+      },
+      {
+        mealId: "source-1",
+        date: targetSlot.date,
+        mealType: targetSlot.type,
+        mealTypeDefinitionId: null,
+        sortOrder: 20,
+      },
+      {
+        mealId: "source-2",
+        date: targetSlot.date,
+        mealType: targetSlot.type,
+        mealTypeDefinitionId: null,
+        sortOrder: 30,
+      },
+    ]);
     expect(tx.meal.update).toHaveBeenNthCalledWith(1, {
       where: { id: "source-1" },
       data: {
@@ -350,6 +396,38 @@ describe("MealService.applySlotBatchAction", () => {
     });
 
     expect(result.movedCount).toBe(1);
+    expect(result.affectedBefore).toEqual([
+      {
+        mealId: "source-1",
+        date: sourceSlot.date,
+        mealType: sourceSlot.type,
+        mealTypeDefinitionId: null,
+        sortOrder: 10,
+      },
+      {
+        mealId: "target-1",
+        date: targetSlot.date,
+        mealType: targetSlot.type,
+        mealTypeDefinitionId: null,
+        sortOrder: 10,
+      },
+    ]);
+    expect(result.affectedAfter).toEqual([
+      {
+        mealId: "target-1",
+        date: sourceSlot.date,
+        mealType: sourceSlot.type,
+        mealTypeDefinitionId: null,
+        sortOrder: 10,
+      },
+      {
+        mealId: "source-1",
+        date: targetSlot.date,
+        mealType: targetSlot.type,
+        mealTypeDefinitionId: null,
+        sortOrder: 10,
+      },
+    ]);
     expect(tx.meal.update).toHaveBeenNthCalledWith(1, {
       where: { id: "source-1" },
       data: {
@@ -369,4 +447,111 @@ describe("MealService.applySlotBatchAction", () => {
       },
     });
   });
+
+  it("returns empty affected states for a same-slot action", async () => {
+    const service = new MealService();
+
+    const result = await service.applySlotBatchAction({
+      action: "move",
+      sourceDate: "2026-04-03T12:00:00.000Z",
+      sourceMealType: "DINNER",
+      targetDate: "2026-04-03T12:00:00.000Z",
+      targetMealType: "DINNER",
+    });
+
+    expect(result).toMatchObject({
+      sourceMeals: [],
+      targetMeals: [],
+      movedCount: 0,
+      affectedBefore: [],
+      affectedAfter: [],
+    });
+    expect(prismaMock.$transaction).not.toHaveBeenCalled();
+  });
+
+});
+
+describe("MealService.updateMeal slot moves", () => {
+    const currentMeal = {
+      id: "meal-1",
+      photoPath: null,
+      photoDataUrl: null,
+      recipeId: null,
+      date: new Date("2026-04-03T00:00:00.000Z"),
+      mealType: "DINNER",
+    };
+
+    beforeEach(() => {
+      bootstrapDatabaseMock.mockClear();
+      prismaMock.meal.findUnique.mockReset();
+      prismaMock.meal.findUnique.mockResolvedValue(currentMeal);
+      prismaMock.meal.update.mockReset();
+      prismaMock.meal.update.mockResolvedValue(createMealRow("meal-1", 10));
+      prismaMock.meal.aggregate.mockReset();
+      prismaMock.meal.aggregate.mockResolvedValue({ _max: { sortOrder: 30 } });
+    });
+
+    it("appends to the target slot when the date changes", async () => {
+      const service = new MealService();
+
+      await service.updateMeal("meal-1", { date: "2026-04-04T00:00:00.000Z" });
+
+      expect(prismaMock.meal.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ sortOrder: 40 }),
+        })
+      );
+      expect(prismaMock.meal.aggregate).toHaveBeenCalled();
+    });
+
+    it("appends to the target slot when the meal type changes on the same day", async () => {
+      const service = new MealService();
+
+      await service.updateMeal("meal-1", { mealType: "LUNCH" });
+
+      expect(prismaMock.meal.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ sortOrder: 40 }),
+        })
+      );
+      expect(prismaMock.meal.aggregate).toHaveBeenCalled();
+    });
+
+    it("does not assign a sortOrder when the slot is unchanged", async () => {
+      const service = new MealService();
+
+      await service.updateMeal("meal-1", { name: "Updated" });
+
+      expect(prismaMock.meal.update.mock.calls[0]?.[0]?.data).not.toHaveProperty(
+        "sortOrder"
+      );
+      expect(prismaMock.meal.aggregate).not.toHaveBeenCalled();
+    });
+
+    it("uses an explicit sortOrder without querying the target slot", async () => {
+      const service = new MealService();
+
+      await service.updateMeal("meal-1", {
+        date: "2026-04-04T00:00:00.000Z",
+        sortOrder: 80,
+      });
+
+      expect(prismaMock.meal.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ sortOrder: 80 }),
+        })
+      );
+      expect(prismaMock.meal.aggregate).not.toHaveBeenCalled();
+    });
+
+    it("does not assign a sortOrder or query the slot when moving to the bank", async () => {
+      const service = new MealService();
+
+      await service.updateMeal("meal-1", { date: null });
+
+      expect(prismaMock.meal.update.mock.calls[0]?.[0]?.data).not.toHaveProperty(
+        "sortOrder"
+      );
+      expect(prismaMock.meal.aggregate).not.toHaveBeenCalled();
+    });
 });

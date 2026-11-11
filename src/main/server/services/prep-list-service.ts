@@ -17,6 +17,8 @@ import {
 } from "./change-event-bus";
 import { MealService } from "./meal-service";
 
+// FUTURE(repeat-for-duration): prep lists key on meal ids (sourceMealIds); N copies of one meal would multiply prep quantities unless intended.
+// FUTURE(meal-event): event dishes with ordered steps would map onto prep steps; keep sourceMode semantics intact.
 type PrepItemRecord = {
   id: string;
   kind: string;

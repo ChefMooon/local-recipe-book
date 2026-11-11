@@ -24,6 +24,24 @@ describe("mealsRoutes slot-batch", () => {
       sourceMeals: [],
       targetMeals: [{ id: "meal-1" }],
       movedCount: 2,
+      affectedBefore: [
+        {
+          mealId: "meal-1",
+          date: "2026-04-03T12:00:00.000Z",
+          mealType: "DINNER",
+          mealTypeDefinitionId: null,
+          sortOrder: 10,
+        },
+      ],
+      affectedAfter: [
+        {
+          mealId: "meal-1",
+          date: "2026-04-04T12:00:00.000Z",
+          mealType: "LUNCH",
+          mealTypeDefinitionId: "target-def",
+          sortOrder: 10,
+        },
+      ],
     } as never);
   });
 
@@ -64,6 +82,24 @@ describe("mealsRoutes slot-batch", () => {
         sourceCount: 0,
         targetCount: 1,
         movedCount: 2,
+        affectedBefore: [
+          {
+            mealId: "meal-1",
+            date: "2026-04-03T12:00:00.000Z",
+            mealType: "DINNER",
+            mealTypeDefinitionId: null,
+            sortOrder: 10,
+          },
+        ],
+        affectedAfter: [
+          {
+            mealId: "meal-1",
+            date: "2026-04-04T12:00:00.000Z",
+            mealType: "LUNCH",
+            mealTypeDefinitionId: "target-def",
+            sortOrder: 10,
+          },
+        ],
       },
     });
   });

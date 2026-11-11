@@ -37,19 +37,25 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import styles from "@/components/meal-plan/meal-plan.module.css";
 
 import {
+  applySlotOrder,
   createEmptyMeal,
   eachDayInRange,
   formatMealTypeProfileRange,
   fromCalendarMealType,
   getDefaultMealTypeProfile,
+  getNextSlotSortOrder,
   getMealTypeProfileContext,
   getMealTypeProfileContexts,
   getMealTypeDefinitionsForDate,
+  getSortedSlotMeals,
   getTypeConfig,
+  insertMealIdRelative,
+  isSameSlot,
   toBankMeal,
   type MealPlanDropAnchor,
   type MealPlanDropTarget,
   type MealPlanDragPayload,
+  resolveDropTargetSlot,
   MONTHS,
   normalizeMealDate,
   toEditableMeal,
@@ -74,6 +80,7 @@ import { isServerConfigReady } from "@/lib/config";
 import { useServerConfig } from "@/lib/use-server-config";
 import { useToast } from "@/components/providers/toast-provider";
 import { useMealUndoRedo, type MealUndoAction } from "@/components/meal-plan/use-meal-undo-redo";
+import { pickMealContentFields, toMealSnapshot } from "@/lib/meal-payload";
 import { mealToRecipePayload } from "@/lib/meal-to-recipe";
 import { useMealTypeProfiles } from "@/lib/use-meal-types";
 import { useMealSubTypeDefinitions } from "@/lib/use-meal-types";
@@ -707,109 +714,26 @@ export default function MealPlanPage() {
     return previousMeals;
   };
 
-  const isMealInSlot = (
-    meal: EditableMeal,
-    slotDate: Date,
-    slotType: CalendarMealType
-  ) => {
-    const normalizedSlotDate = normalizeMealDate(slotDate);
-    const mealDate = normalizeMealDate(meal.date);
-
-    return (
-      meal.type === slotType &&
-      mealDate.getFullYear() === normalizedSlotDate.getFullYear() &&
-      mealDate.getMonth() === normalizedSlotDate.getMonth() &&
-      mealDate.getDate() === normalizedSlotDate.getDate()
-    );
-  };
-
   const getOrderedSlotMeals = (
     sourceMeals: EditableMeal[],
     slotDate: Date,
     slotType: CalendarMealType
-  ) => sourceMeals.filter((meal) => isMealInSlot(meal, slotDate, slotType));
-
-  const applySlotOrderToMeals = (
-    sourceMeals: EditableMeal[],
-    slotDate: Date,
-    slotType: CalendarMealType,
-    orderedIds: string[]
-  ) => {
-    const orderedSlotMeals = orderedIds
-      .map((mealId) =>
-        sourceMeals.find(
-          (meal) => meal.id === mealId && isMealInSlot(meal, slotDate, slotType)
-        )
-      )
-      .filter((meal): meal is EditableMeal => Boolean(meal));
-
-    let orderIndex = 0;
-
-    return sourceMeals.map((meal) => {
-      if (!isMealInSlot(meal, slotDate, slotType)) {
-        return meal;
-      }
-
-      const nextMeal = orderedSlotMeals[orderIndex];
-      orderIndex += 1;
-
-      if (!nextMeal) {
-        return meal;
-      }
-
-      return {
-        ...nextMeal,
-        sortOrder: orderIndex * 10,
-      };
-    });
-  };
-
-  const isSameSlotIdentity = (
-    leftDate: Date,
-    leftType: CalendarMealType,
-    rightDate: Date,
-    rightType: CalendarMealType
-  ) => {
-    const normalizedLeft = normalizeMealDate(leftDate);
-    const normalizedRight = normalizeMealDate(rightDate);
-
-    return (
-      leftType === rightType &&
-      normalizedLeft.getFullYear() === normalizedRight.getFullYear() &&
-      normalizedLeft.getMonth() === normalizedRight.getMonth() &&
-      normalizedLeft.getDate() === normalizedRight.getDate()
-    );
-  };
-
-  const resolveDropTargetSlot = (
-    target: MealPlanDropTarget,
-    sourceMeals: EditableMeal[]
-  ) => {
-    if (target.kind === "slot") {
-      return {
-        date: normalizeMealDate(new Date(target.slotDate)),
-        type: target.slotType,
-      };
-    }
-
-    const targetMeal = sourceMeals.find((meal) => meal.id === target.mealId);
-    if (!targetMeal) {
-      return null;
-    }
-
-    return {
-      date: normalizeMealDate(targetMeal.date),
-      type: targetMeal.type,
-    };
-  };
+  ) => getSortedSlotMeals(sourceMeals, slotDate, slotType);
 
   const reorderMealsInSlot = async (
     slotDate: Date,
     slotType: CalendarMealType,
     orderedIds: string[],
-    summary: string
+    summary: string,
+    options: { record?: boolean } = {}
   ) => {
-    const currentSlotMeals = getOrderedSlotMeals(meals, slotDate, slotType);
+    const currentMeals =
+      queryClient.getQueryData<EditableMeal[]>(mealsQueryKey) ?? meals;
+    const currentSlotMeals = getOrderedSlotMeals(
+      currentMeals,
+      slotDate,
+      slotType
+    );
     const previousOrderedIds = currentSlotMeals
       .map((meal) => meal.id)
       .filter((mealId): mealId is string => Boolean(mealId));
@@ -819,11 +743,11 @@ export default function MealPlanPage() {
       previousOrderedIds.length !== orderedIds.length ||
       previousOrderedIds.every((mealId, index) => mealId === orderedIds[index])
     ) {
-      return;
+      return null;
     }
 
     const previousMeals = updateMealsCache((current) =>
-      applySlotOrderToMeals(current, slotDate, slotType, orderedIds)
+      applySlotOrder(current, slotDate, slotType, orderedIds)
     );
 
     try {
@@ -832,14 +756,19 @@ export default function MealPlanPage() {
         fromCalendarMealType(slotType),
         orderedIds
       );
-      recordAction({
+      const action = {
         type: "reorder",
         slotDate: normalizeMealDate(slotDate).toISOString(),
         slotMealType: fromCalendarMealType(slotType),
         previousOrderedIds,
         nextOrderedIds: orderedIds,
         summary,
-      });
+      } as const;
+      if (options.record === false) {
+        return action;
+      }
+      recordAction(action);
+      return null;
     } catch (error) {
       queryClient.setQueryData(mealsQueryKey, previousMeals);
       throw error;
@@ -853,13 +782,16 @@ export default function MealPlanPage() {
 
   const patchMeal = async (
     mealId: string,
-    changes: Partial<Pick<EditableMeal, "date" | "type">>
+    changes: Partial<Pick<EditableMeal, "date" | "type">> & {
+      sortOrder?: number;
+    }
   ) => {
     const payload: {
       date?: string;
       mealType?: ReturnType<typeof fromCalendarMealType>;
       mealTypeDefinitionId?: string | null;
       mealSubTypeDefinitionId?: string | null;
+      sortOrder?: number;
     } = {};
 
     if (changes.date) {
@@ -874,10 +806,18 @@ export default function MealPlanPage() {
         findMealTypeDefinition(changes.type, effectiveDate)?.id ?? null;
     }
 
-    await fetchJson<{ data: CalendarMeal }>(`/api/meals/${mealId}`, {
-      method: "PATCH",
-      body: JSON.stringify(payload),
-    });
+    if (changes.sortOrder !== undefined) {
+      payload.sortOrder = changes.sortOrder;
+    }
+
+    const response = await fetchJson<{ data: CalendarMeal }>(
+      `/api/meals/${mealId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      }
+    );
+    return response.data;
   };
 
   const moveMealToBank = async (mealId: string) => {
@@ -986,49 +926,34 @@ export default function MealPlanPage() {
           : (updatedMeal.photoFileName ?? null),
     };
 
+    const content = pickMealContentFields(updatedMeal);
+
     if (!bankEditMeal.id) {
-      const created = await createMeal({
-        name: updatedMeal.name,
+      const draft = {
+        name: content.name,
         date: null,
         mealType: MEAL_BANK_TYPE,
         sortOrder: (bankMeals.length + 1) * 10,
         mealTypeDefinitionId: null,
-        mealSubTypeDefinitionId: updatedMeal.mealSubTypeDefinitionId ?? null,
+        mealSubTypeDefinitionId: content.mealSubTypeDefinitionId,
         notes: updatedMeal.notes || null,
-        ingredients: updatedMeal.ingredients,
+        ingredients: content.ingredients,
         description: updatedMeal.description || null,
-        cuisine: updatedMeal.cuisine,
-        instructions: updatedMeal.instructions,
-        servings: updatedMeal.servings,
-        prepTime: updatedMeal.prepTime,
-        cookTime: updatedMeal.cookTime,
-        servingsOverride: updatedMeal.servingsOverride,
-        recipeId: updatedMeal.recipeId,
-        ...photoMutationFields,
-      });
+        cuisine: content.cuisine,
+        instructions: content.instructions,
+        servings: content.servings,
+        prepTime: content.prepTime,
+        cookTime: content.cookTime,
+        servingsOverride: content.servingsOverride,
+        recipeId: content.recipeId,
+      };
+      const created = await createMeal({ ...draft, ...photoMutationFields });
 
       recordAction({
         type: "add",
         mealId: created.id,
-        snapshot: {
-          name: updatedMeal.name,
-          date: null,
-          mealType: MEAL_BANK_TYPE,
-          mealTypeDefinitionId: null,
-          mealSubTypeDefinitionId: updatedMeal.mealSubTypeDefinitionId ?? null,
-          sortOrder: (bankMeals.length + 1) * 10,
-          notes: updatedMeal.notes || null,
-          ingredients: updatedMeal.ingredients,
-          description: updatedMeal.description || null,
-          cuisine: updatedMeal.cuisine,
-          instructions: updatedMeal.instructions,
-          servings: updatedMeal.servings,
-          prepTime: updatedMeal.prepTime,
-          cookTime: updatedMeal.cookTime,
-          servingsOverride: updatedMeal.servingsOverride,
-          recipeId: updatedMeal.recipeId,
-        },
-        summary: `Added ${updatedMeal.name} to Meal Bank`,
+        snapshot: toMealSnapshot(draft),
+        summary: `Added ${content.name} to Meal Bank`,
       });
 
       setBankEditMeal(null);
@@ -1036,26 +961,27 @@ export default function MealPlanPage() {
       return;
     }
 
+    const draft = {
+      name: content.name,
+      date: null,
+      mealType: MEAL_BANK_TYPE,
+      mealTypeDefinitionId: null,
+      mealSubTypeDefinitionId: content.mealSubTypeDefinitionId,
+      notes: updatedMeal.notes,
+      ingredients: content.ingredients,
+      description: updatedMeal.description || null,
+      cuisine: content.cuisine,
+      instructions: content.instructions,
+      servings: content.servings,
+      prepTime: content.prepTime,
+      cookTime: content.cookTime,
+      servingsOverride: content.servingsOverride,
+      recipeId: content.recipeId,
+    };
+
     await fetchJson<{ data: CalendarMeal }>(`/api/meals/${bankEditMeal.id}`, {
       method: "PATCH",
-      body: JSON.stringify({
-        name: updatedMeal.name,
-        date: null,
-        mealType: MEAL_BANK_TYPE,
-        mealTypeDefinitionId: null,
-        mealSubTypeDefinitionId: updatedMeal.mealSubTypeDefinitionId ?? null,
-        notes: updatedMeal.notes,
-        ingredients: updatedMeal.ingredients,
-        description: updatedMeal.description || null,
-        cuisine: updatedMeal.cuisine,
-        instructions: updatedMeal.instructions,
-        servings: updatedMeal.servings,
-        prepTime: updatedMeal.prepTime,
-        cookTime: updatedMeal.cookTime,
-        servingsOverride: updatedMeal.servingsOverride,
-        recipeId: updatedMeal.recipeId,
-        ...photoMutationFields,
-      }),
+      body: JSON.stringify({ ...draft, ...photoMutationFields }),
     });
 
     setBankEditMeal(null);
@@ -1110,24 +1036,7 @@ export default function MealPlanPage() {
     recordAction({
       type: "add",
       mealId: created.id,
-      snapshot: {
-        name: payload.name,
-        date: null,
-        mealType: MEAL_BANK_TYPE,
-        mealTypeDefinitionId: null,
-        mealSubTypeDefinitionId: null,
-        sortOrder: payload.sortOrder,
-        notes: payload.notes,
-        ingredients: payload.ingredients,
-        description: payload.description,
-        cuisine: payload.cuisine,
-        instructions: payload.instructions,
-        servings: payload.servings,
-        prepTime: payload.prepTime,
-        cookTime: payload.cookTime,
-        servingsOverride: payload.servingsOverride,
-        recipeId: payload.recipeId,
-      },
+      snapshot: toMealSnapshot(payload),
       summary: `Added ${payload.name} to Meal Bank`,
     });
 
@@ -1135,53 +1044,39 @@ export default function MealPlanPage() {
   };
 
   const duplicateBankMeal = async (meal: BankMeal) => {
-    const created = await createMeal({
-      name: meal.name,
+    const content = pickMealContentFields(meal);
+    const draft = {
+      name: content.name,
       date: null,
       mealType: MEAL_BANK_TYPE,
       sortOrder: (bankMeals.length + 1) * 10,
       mealTypeDefinitionId: null,
-      mealSubTypeDefinitionId: meal.mealSubTypeDefinitionId ?? null,
+      mealSubTypeDefinitionId: content.mealSubTypeDefinitionId,
       notes: meal.notes || null,
-      ingredients: meal.ingredients,
+      ingredients: content.ingredients,
       description: meal.description || null,
-      cuisine: meal.cuisine,
-      instructions: meal.instructions,
-      servings: meal.servings,
-      prepTime: meal.prepTime,
-      cookTime: meal.cookTime,
-      servingsOverride: meal.servingsOverride,
-      recipeId: meal.recipeId,
-    });
+      cuisine: content.cuisine,
+      instructions: content.instructions,
+      servings: content.servings,
+      prepTime: content.prepTime,
+      cookTime: content.cookTime,
+      servingsOverride: content.servingsOverride,
+      recipeId: content.recipeId,
+    };
+    const created = await createMeal(draft);
 
     recordAction({
       type: "add",
       mealId: created.id,
-      snapshot: {
-        name: meal.name,
-        date: null,
-        mealType: MEAL_BANK_TYPE,
-        mealTypeDefinitionId: null,
-        mealSubTypeDefinitionId: meal.mealSubTypeDefinitionId ?? null,
-        sortOrder: (bankMeals.length + 1) * 10,
-        notes: meal.notes || null,
-        ingredients: meal.ingredients,
-        description: meal.description || null,
-        cuisine: meal.cuisine,
-        instructions: meal.instructions,
-        servings: meal.servings,
-        prepTime: meal.prepTime,
-        cookTime: meal.cookTime,
-        servingsOverride: meal.servingsOverride,
-        recipeId: meal.recipeId,
-      },
-      summary: `Duplicated ${meal.name} in Meal Bank`,
+      snapshot: toMealSnapshot(draft),
+      summary: `Duplicated ${content.name} in Meal Bank`,
     });
 
     await queryClient.invalidateQueries({ queryKey: ["meals"], exact: false });
   };
 
   const deleteBankMeal = async (meal: BankMeal) => {
+    const content = pickMealContentFields(meal);
     let photo: { photoDataUrl: string | null; photoFileName: string | null };
     try {
       photo = await captureMealPhoto(meal);
@@ -1189,23 +1084,28 @@ export default function MealPlanPage() {
       toast({ title: "Unable to remove meal", description: "The meal photo could not be saved for undo.", variant: "error" });
       return;
     }
-    const mealToRestore: BankMealRestoreSnapshot = {
-      name: meal.name,
+    const draft = {
+      name: content.name,
       date: null,
       mealType: MEAL_BANK_TYPE,
       mealTypeDefinitionId: null,
-      mealSubTypeDefinitionId: meal.mealSubTypeDefinitionId ?? null,
+      mealSubTypeDefinitionId: content.mealSubTypeDefinitionId,
       sortOrder: meal.sortOrder,
       notes: meal.notes || null,
-      ingredients: [...meal.ingredients],
+      ingredients: [...content.ingredients],
       description: meal.description || null,
-      cuisine: meal.cuisine,
-      instructions: [...meal.instructions],
-      servings: meal.servings,
-      prepTime: meal.prepTime,
-      cookTime: meal.cookTime,
-      servingsOverride: meal.servingsOverride,
-      recipeId: meal.recipeId,
+      cuisine: content.cuisine,
+      instructions: [...content.instructions],
+      servings: content.servings,
+      prepTime: content.prepTime,
+      cookTime: content.cookTime,
+      servingsOverride: content.servingsOverride,
+      recipeId: content.recipeId,
+    };
+    const mealToRestore: BankMealRestoreSnapshot = {
+      ...draft,
+      mealType: MEAL_BANK_TYPE,
+      sortOrder: meal.sortOrder,
       ...photo,
     };
 
@@ -1259,59 +1159,49 @@ export default function MealPlanPage() {
           ? undefined
           : (updatedMeal.photoFileName ?? null),
     };
-    const payload = {
-      name: updatedMeal.name,
+    const content = pickMealContentFields(updatedMeal);
+    const draft = {
+      name: content.name,
       date: normalizedDate.toISOString(),
       mealType: fromCalendarMealType(updatedMeal.type),
       mealTypeDefinitionId:
         updatedMeal.mealTypeDefinitionId ??
         findMealTypeDefinition(updatedMeal.type, normalizedDate)?.id ??
         null,
-        mealSubTypeDefinitionId: updatedMeal.mealSubTypeDefinitionId ?? null,
+      mealSubTypeDefinitionId: content.mealSubTypeDefinitionId,
       notes: updatedMeal.notes,
-      ingredients: updatedMeal.ingredients,
+      ingredients: content.ingredients,
       description: updatedMeal.description || null,
-      cuisine: updatedMeal.cuisine,
-      instructions: updatedMeal.instructions,
-      servings: updatedMeal.servings,
-      prepTime: updatedMeal.prepTime,
-      cookTime: updatedMeal.cookTime,
-      servingsOverride: updatedMeal.servingsOverride,
-      recipeId: updatedMeal.recipeId,
-      ...photoMutationFields,
+      cuisine: content.cuisine,
+      instructions: content.instructions,
+      servings: content.servings,
+      prepTime: content.prepTime,
+      cookTime: content.cookTime,
+      servingsOverride: content.servingsOverride,
+      recipeId: content.recipeId,
     };
 
     if (updatedMeal.id) {
       await fetchJson<{ data: CalendarMeal }>(`/api/meals/${updatedMeal.id}`, {
         method: "PATCH",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...draft, ...photoMutationFields }),
       });
     } else {
       const response = await fetchJson<{ data: CalendarMeal }>("/api/meals", {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...draft, ...photoMutationFields }),
       });
+      const { mealTypeDefinitionId: _mealTypeDefinitionId, ...snapshotDraft } =
+        draft;
       recordAction({
         type: "add",
         mealId: response.data.id,
-        snapshot: {
-          name: payload.name,
-          date: payload.date,
-          mealType: payload.mealType,
+        snapshot: toMealSnapshot({
+          ...snapshotDraft,
           sortOrder: response.data.sortOrder,
-          mealSubTypeDefinitionId: payload.mealSubTypeDefinitionId,
-          notes: payload.notes || null,
-          ingredients: payload.ingredients ?? [],
-          description: payload.description,
-          cuisine: payload.cuisine,
-          instructions: payload.instructions,
-          servings: payload.servings,
-          prepTime: payload.prepTime,
-          cookTime: payload.cookTime,
-          servingsOverride: payload.servingsOverride,
-          recipeId: payload.recipeId,
-        },
-        summary: `Added ${payload.name}`,
+          notes: draft.notes || null,
+        }),
+        summary: `Added ${draft.name}`,
       });
     }
 
@@ -1321,21 +1211,23 @@ export default function MealPlanPage() {
   const onMoveMeal = async (
     meal: EditableMeal,
     targetDate: Date,
-    targetType: CalendarMealType
+    targetType: CalendarMealType,
+    options: { record?: boolean } = {}
   ) => {
     if (!meal.id) {
-      return;
+      return null;
     }
 
     const normalizedTargetDate = normalizeMealDate(targetDate);
-    const isSameSlot =
-      meal.type === targetType &&
-      meal.date.getFullYear() === normalizedTargetDate.getFullYear() &&
-      meal.date.getMonth() === normalizedTargetDate.getMonth() &&
-      meal.date.getDate() === normalizedTargetDate.getDate();
+    const sameSlot = isSameSlot(
+      meal.date,
+      meal.type,
+      normalizedTargetDate,
+      targetType
+    );
 
-    if (isSameSlot) {
-      return;
+    if (sameSlot) {
+      return null;
     }
 
     const targetDefinition = findMealTypeDefinition(
@@ -1343,34 +1235,51 @@ export default function MealPlanPage() {
       normalizedTargetDate
     );
 
-    const previousMeals = updateMealsCache((current) =>
-      current.map((currentMeal) =>
+    const previousMeals = updateMealsCache((current) => {
+      const sortOrder = getNextSlotSortOrder(
+        current,
+        normalizedTargetDate,
+        targetType
+      );
+      return current.map((currentMeal) =>
         currentMeal.id === meal.id
           ? {
               ...currentMeal,
               date: normalizedTargetDate,
               type: targetType,
+              sortOrder,
               mealTypeDefinitionId: targetDefinition?.id ?? null,
               mealTypeDefinition: targetDefinition,
             }
           : currentMeal
-      )
-    );
+      );
+    });
 
     try {
-      await patchMeal(meal.id, {
+      const updated = await patchMeal(meal.id, {
         date: normalizedTargetDate,
         type: targetType,
       });
-      recordAction({
+      const action = {
         type: "move",
         mealId: meal.id,
         fromDate: normalizeMealDate(meal.date).toISOString(),
         fromType: fromCalendarMealType(meal.type),
+        fromMealTypeDefinitionId: meal.mealTypeDefinitionId,
+        fromSortOrder: meal.sortOrder,
         toDate: normalizedTargetDate.toISOString(),
         toType: fromCalendarMealType(targetType),
+        toMealTypeDefinitionId: targetDefinition?.id ?? null,
+        ...(typeof updated.sortOrder === "number"
+          ? { toSortOrder: updated.sortOrder }
+          : {}),
         summary: `Moved ${meal.name}`,
-      });
+      } as const;
+      if (options.record === false) {
+        return action;
+      }
+      recordAction(action);
+      return null;
     } catch (error) {
       queryClient.setQueryData(mealsQueryKey, previousMeals);
       throw error;
@@ -1382,6 +1291,7 @@ export default function MealPlanPage() {
     }
   };
 
+  // Despite the name: for two meals in the SAME slot this reorders (drops the dragged meal before/after the target); for meals in DIFFERENT slots it exchanges their slots.
   const onSwapMeals = async (
     draggedMeal: EditableMeal,
     targetMeal: EditableMeal,
@@ -1393,11 +1303,12 @@ export default function MealPlanPage() {
 
     const draggedSourceDate = normalizeMealDate(draggedMeal.date);
     const targetSourceDate = normalizeMealDate(targetMeal.date);
-    const sameSlot =
-      draggedMeal.type === targetMeal.type &&
-      draggedSourceDate.getFullYear() === targetSourceDate.getFullYear() &&
-      draggedSourceDate.getMonth() === targetSourceDate.getMonth() &&
-      draggedSourceDate.getDate() === targetSourceDate.getDate();
+    const sameSlot = isSameSlot(
+      draggedSourceDate,
+      draggedMeal.type,
+      targetSourceDate,
+      targetMeal.type
+    );
 
     if (sameSlot) {
       const slotMeals = getOrderedSlotMeals(meals, draggedSourceDate, draggedMeal.type);
@@ -1411,11 +1322,16 @@ export default function MealPlanPage() {
         return;
       }
 
-      const nextOrderedIds = orderedIds.filter((mealId) => mealId !== draggedMeal.id);
-      const baseTargetIndex = nextOrderedIds.indexOf(targetMeal.id);
-      const insertionIndex = insertAfter ? baseTargetIndex + 1 : baseTargetIndex;
+      const nextOrderedIds = insertMealIdRelative(
+        orderedIds,
+        draggedMeal.id,
+        targetMeal.id,
+        insertAfter
+      );
 
-      nextOrderedIds.splice(insertionIndex, 0, draggedMeal.id);
+      if (!nextOrderedIds) {
+        return;
+      }
 
       await reorderMealsInSlot(
         draggedSourceDate,
@@ -1437,6 +1353,7 @@ export default function MealPlanPage() {
             ...currentMeal,
             date: targetSourceDate,
             type: targetMeal.type,
+            sortOrder: targetMeal.sortOrder,
             mealTypeDefinitionId: nextDefinition?.id ?? null,
             mealTypeDefinition: nextDefinition,
           };
@@ -1451,6 +1368,7 @@ export default function MealPlanPage() {
             ...currentMeal,
             date: draggedSourceDate,
             type: draggedMeal.type,
+            sortOrder: draggedMeal.sortOrder,
             mealTypeDefinitionId: nextDefinition?.id ?? null,
             mealTypeDefinition: nextDefinition,
           };
@@ -1465,10 +1383,12 @@ export default function MealPlanPage() {
         patchMeal(draggedMeal.id, {
           date: targetSourceDate,
           type: targetMeal.type,
+          sortOrder: targetMeal.sortOrder,
         }),
         patchMeal(targetMeal.id, {
           date: draggedSourceDate,
           type: draggedMeal.type,
+          sortOrder: draggedMeal.sortOrder,
         }),
       ]);
       recordAction({
@@ -1476,9 +1396,13 @@ export default function MealPlanPage() {
         meal1Id: draggedMeal.id,
         meal1Date: draggedSourceDate.toISOString(),
         meal1Type: fromCalendarMealType(draggedMeal.type),
+        meal1MealTypeDefinitionId: draggedMeal.mealTypeDefinitionId,
+        meal1SortOrder: draggedMeal.sortOrder,
         meal2Id: targetMeal.id,
         meal2Date: targetSourceDate.toISOString(),
         meal2Type: fromCalendarMealType(targetMeal.type),
+        meal2MealTypeDefinitionId: targetMeal.mealTypeDefinitionId,
+        meal2SortOrder: targetMeal.sortOrder,
         summary: `Swapped ${draggedMeal.name} and ${targetMeal.name}`,
       });
     } catch (error) {
@@ -1498,7 +1422,7 @@ export default function MealPlanPage() {
     targetSlot: { date: Date; type: CalendarMealType }
   ) => {
     if (
-      isSameSlotIdentity(
+      isSameSlot(
         sourceSlot.date,
         sourceSlot.type,
         targetSlot.date,
@@ -1508,7 +1432,7 @@ export default function MealPlanPage() {
       return;
     }
 
-    await applySlotBatchAction({
+    const result = await applySlotBatchAction({
       action,
       source: {
         date: normalizeMealDate(sourceSlot.date).toISOString(),
@@ -1523,6 +1447,18 @@ export default function MealPlanPage() {
           findMealTypeDefinition(targetSlot.type, targetSlot.date)?.id ?? null,
       },
     });
+
+    if (result.affectedBefore.length > 0) {
+      recordAction({
+        type: "slot-batch",
+        before: result.affectedBefore,
+        after: result.affectedAfter,
+        summary:
+          action === "move"
+            ? `Moved ${result.movedCount} meal${result.movedCount === 1 ? "" : "s"}`
+            : "Swapped slots",
+      });
+    }
 
     await queryClient.invalidateQueries({ queryKey: ["meals"], exact: false });
   };
@@ -1539,7 +1475,9 @@ export default function MealPlanPage() {
     const targetSlotDate = normalizeMealDate(targetMeal.date);
     const targetSlotType = targetMeal.type;
 
-    await onMoveMeal(draggedMeal, targetSlotDate, targetSlotType);
+    const moveAction = await onMoveMeal(draggedMeal, targetSlotDate, targetSlotType, {
+      record: false,
+    });
 
     const latestMeals =
       queryClient.getQueryData<EditableMeal[]>(mealsQueryKey) ?? meals;
@@ -1548,22 +1486,80 @@ export default function MealPlanPage() {
       .map((meal) => meal.id)
       .filter((mealId): mealId is string => Boolean(mealId));
 
-    const nextOrderedIds = orderedIds.filter((mealId) => mealId !== draggedMeal.id);
-    const targetIndex = nextOrderedIds.indexOf(targetMeal.id);
+    const nextOrderedIds = insertMealIdRelative(
+      orderedIds,
+      draggedMeal.id,
+      targetMeal.id,
+      insertAfter
+    );
 
-    if (targetIndex < 0) {
+    if (!nextOrderedIds) {
+      if (moveAction) {
+        recordAction(moveAction);
+      }
       return;
     }
 
-    const insertionIndex = insertAfter ? targetIndex + 1 : targetIndex;
-    nextOrderedIds.splice(insertionIndex, 0, draggedMeal.id);
+    let reorderAction;
+    try {
+      reorderAction = await reorderMealsInSlot(
+        targetSlotDate,
+        targetSlotType,
+        nextOrderedIds,
+        `Inserted ${draggedMeal.name}`,
+        { record: false }
+      );
+    } catch (error) {
+      if (moveAction) {
+        recordAction(moveAction);
+      }
+      throw error;
+    }
 
-    await reorderMealsInSlot(
-      targetSlotDate,
-      targetSlotType,
-      nextOrderedIds,
-      `Inserted ${draggedMeal.name}`
-    );
+    if (moveAction && reorderAction) {
+      recordAction({
+        type: "composite",
+        actions: [moveAction, reorderAction],
+        summary: `Inserted ${draggedMeal.name}`,
+      });
+    } else if (moveAction) {
+      recordAction(moveAction);
+    } else if (reorderAction) {
+      recordAction(reorderAction);
+    }
+  };
+
+  const dropBankMeal = async (
+    payload: Extract<MealPlanDragPayload, { kind: "bank-meal" }>,
+    target: MealPlanDropTarget
+  ) => {
+    const draggedMeal = bankMeals.find((meal) => meal.id === payload.mealId);
+    if (!draggedMeal) {
+      return;
+    }
+
+    const targetSlot = resolveDropTargetSlot(target, meals);
+    if (!targetSlot) {
+      return;
+    }
+
+    await scheduleBankMeal(draggedMeal, targetSlot.date, targetSlot.type);
+  };
+
+  const resolveDraggedMeal = (mealId: string, retained?: EditableMeal) =>
+    retained ?? draggedMealRef.current ?? meals.find((meal) => meal.id === mealId);
+
+  const resolveSlotDrop = (
+    payload: Extract<MealPlanDragPayload, { kind: "slot" }>,
+    target: MealPlanDropTarget
+  ) => {
+    const sourceSlot = {
+      date: normalizeMealDate(new Date(payload.slotDate)),
+      type: payload.slotType,
+    };
+    const targetSlot = resolveDropTargetSlot(target, meals);
+
+    return targetSlot ? { sourceSlot, targetSlot } : null;
   };
 
   const applyDropIntentAction = async (
@@ -1573,25 +1569,12 @@ export default function MealPlanPage() {
     retainedDraggedMeal?: EditableMeal
   ) => {
     if (payload.kind === "bank-meal") {
-      const draggedMeal = bankMeals.find((meal) => meal.id === payload.mealId);
-      if (!draggedMeal) {
-        return;
-      }
-
-      const targetSlot = resolveDropTargetSlot(target, meals);
-      if (!targetSlot) {
-        return;
-      }
-
-      await scheduleBankMeal(draggedMeal, targetSlot.date, targetSlot.type);
+      await dropBankMeal(payload, target);
       return;
     }
 
     if (payload.kind === "meal") {
-      const draggedMeal =
-        retainedDraggedMeal ??
-        draggedMealRef.current ??
-        meals.find((meal) => meal.id === payload.mealId);
+      const draggedMeal = resolveDraggedMeal(payload.mealId, retainedDraggedMeal);
       if (!draggedMeal) {
         return;
       }
@@ -1616,17 +1599,16 @@ export default function MealPlanPage() {
       return;
     }
 
-    const sourceSlot = {
-      date: normalizeMealDate(new Date(payload.slotDate)),
-      type: payload.slotType,
-    };
-    const targetSlot = resolveDropTargetSlot(target, meals);
-
-    if (!targetSlot) {
+    const slotDrop = resolveSlotDrop(payload, target);
+    if (!slotDrop) {
       return;
     }
 
-    await applySlotAction(action === "swap" ? "swap" : "move", sourceSlot, targetSlot);
+    await applySlotAction(
+      action === "swap" ? "swap" : "move",
+      slotDrop.sourceSlot,
+      slotDrop.targetSlot
+    );
   };
 
   const onDropPayload = async (
@@ -1635,23 +1617,12 @@ export default function MealPlanPage() {
     anchor: MealPlanDropAnchor
   ) => {
     if (payload.kind === "bank-meal") {
-      const draggedMeal = bankMeals.find((meal) => meal.id === payload.mealId);
-      if (!draggedMeal) {
-        return;
-      }
-
-      const targetSlot = resolveDropTargetSlot(target, meals);
-      if (!targetSlot) {
-        return;
-      }
-
-      await scheduleBankMeal(draggedMeal, targetSlot.date, targetSlot.type);
+      await dropBankMeal(payload, target);
       return;
     }
 
     if (payload.kind === "meal") {
-      const draggedMeal =
-        draggedMealRef.current ?? meals.find((meal) => meal.id === payload.mealId);
+      const draggedMeal = resolveDraggedMeal(payload.mealId);
       if (!draggedMeal) {
         return;
       }
@@ -1659,7 +1630,7 @@ export default function MealPlanPage() {
       if (target.kind === "slot") {
         const targetDate = normalizeMealDate(new Date(target.slotDate));
 
-        if (isSameSlotIdentity(draggedMeal.date, draggedMeal.type, targetDate, target.slotType)) {
+        if (isSameSlot(draggedMeal.date, draggedMeal.type, targetDate, target.slotType)) {
           return;
         }
 
@@ -1672,7 +1643,7 @@ export default function MealPlanPage() {
         return;
       }
 
-      const sameSlot = isSameSlotIdentity(
+      const sameSlot = isSameSlot(
         draggedMeal.date,
         draggedMeal.type,
         targetMeal.date,
@@ -1688,31 +1659,30 @@ export default function MealPlanPage() {
       return;
     }
 
-    const sourceSlot = {
-      date: normalizeMealDate(new Date(payload.slotDate)),
-      type: payload.slotType,
-    };
-    const targetSlot = resolveDropTargetSlot(target, meals);
-
-    if (!targetSlot) {
+    const slotDrop = resolveSlotDrop(payload, target);
+    if (!slotDrop) {
       return;
     }
 
     if (
-      isSameSlotIdentity(
-        sourceSlot.date,
-        sourceSlot.type,
-        targetSlot.date,
-        targetSlot.type
+      isSameSlot(
+        slotDrop.sourceSlot.date,
+        slotDrop.sourceSlot.type,
+        slotDrop.targetSlot.date,
+        slotDrop.targetSlot.type
       )
     ) {
       return;
     }
 
-    const targetSlotMeals = getOrderedSlotMeals(meals, targetSlot.date, targetSlot.type);
+    const targetSlotMeals = getOrderedSlotMeals(
+      meals,
+      slotDrop.targetSlot.date,
+      slotDrop.targetSlot.type
+    );
 
     if (targetSlotMeals.length === 0) {
-      await applySlotAction("move", sourceSlot, targetSlot);
+      await applySlotAction("move", slotDrop.sourceSlot, slotDrop.targetSlot);
       return;
     }
 
@@ -1753,31 +1723,33 @@ export default function MealPlanPage() {
     snapshot: DeletedMealSnapshot | BankMealRestoreSnapshot
   ) => {
     const isBankMeal = snapshot.date === null;
+    const content = pickMealContentFields(snapshot);
+    const draft = {
+      name: snapshot.name,
+      date: isBankMeal ? null : normalizeMealDate(snapshot.date).toISOString(),
+      mealType: isBankMeal
+        ? snapshot.mealType
+        : fromCalendarMealType(snapshot.type),
+      // The server assigns the next bank position based on its current contents.
+      sortOrder: isBankMeal ? undefined : snapshot.sortOrder,
+      mealTypeDefinitionId: snapshot.mealTypeDefinitionId,
+      mealSubTypeDefinitionId: content.mealSubTypeDefinitionId,
+      notes: snapshot.notes ? snapshot.notes : null,
+      ingredients: content.ingredients,
+      description: snapshot.description || null,
+      cuisine: content.cuisine,
+      instructions: content.instructions,
+      servings: content.servings,
+      prepTime: content.prepTime,
+      cookTime: content.cookTime,
+      servingsOverride: content.servingsOverride,
+      recipeId: content.recipeId,
+      photoDataUrl: snapshot.photoDataUrl,
+      photoFileName: snapshot.photoFileName,
+    };
     const response = await fetchJson<{ data: CalendarMeal }>("/api/meals", {
       method: "POST",
-      body: JSON.stringify({
-        name: snapshot.name,
-        date: isBankMeal ? null : normalizeMealDate(snapshot.date).toISOString(),
-        mealType: isBankMeal
-          ? snapshot.mealType
-          : fromCalendarMealType(snapshot.type),
-        // The server assigns the next bank position based on its current contents.
-        sortOrder: isBankMeal ? undefined : snapshot.sortOrder,
-        mealTypeDefinitionId: snapshot.mealTypeDefinitionId,
-        mealSubTypeDefinitionId: snapshot.mealSubTypeDefinitionId ?? null,
-        notes: snapshot.notes ? snapshot.notes : null,
-        ingredients: snapshot.ingredients,
-        description: snapshot.description || null,
-        cuisine: snapshot.cuisine,
-        instructions: snapshot.instructions,
-        servings: snapshot.servings,
-        prepTime: snapshot.prepTime,
-        cookTime: snapshot.cookTime,
-        servingsOverride: snapshot.servingsOverride,
-        recipeId: snapshot.recipeId,
-        photoDataUrl: snapshot.photoDataUrl,
-        photoFileName: snapshot.photoFileName,
-      }),
+      body: JSON.stringify(draft),
     });
 
     return response.data.id;
@@ -1818,27 +1790,28 @@ export default function MealPlanPage() {
     await deleteMealById(mealId);
 
     if (mealToDelete) {
+      const content = pickMealContentFields(mealToDelete);
+      const draft = {
+        name: content.name,
+        date: normalizeMealDate(mealToDelete.date).toISOString(),
+        mealType: fromCalendarMealType(mealToDelete.type),
+        sortOrder: mealToDelete.sortOrder,
+        notes: mealToDelete.notes || null,
+        ingredients: [...content.ingredients],
+        description: mealToDelete.description || null,
+        cuisine: content.cuisine,
+        instructions: [...content.instructions],
+        servings: content.servings,
+        prepTime: content.prepTime,
+        cookTime: content.cookTime,
+        servingsOverride: content.servingsOverride,
+        recipeId: content.recipeId,
+      };
       const action = recordAction({
         type: "delete",
         mealId,
-        snapshot: {
-          name: mealToDelete.name,
-          date: normalizeMealDate(mealToDelete.date).toISOString(),
-          mealType: fromCalendarMealType(mealToDelete.type),
-          sortOrder: mealToDelete.sortOrder,
-          notes: mealToDelete.notes || null,
-          ingredients: [...mealToDelete.ingredients],
-          description: mealToDelete.description || null,
-          cuisine: mealToDelete.cuisine,
-          instructions: [...mealToDelete.instructions],
-          servings: mealToDelete.servings,
-          prepTime: mealToDelete.prepTime,
-          cookTime: mealToDelete.cookTime,
-          servingsOverride: mealToDelete.servingsOverride,
-          recipeId: mealToDelete.recipeId,
-          ...photo,
-        },
-        summary: `Deleted ${mealToDelete.name}`,
+        snapshot: { ...toMealSnapshot(draft), ...photo },
+        summary: `Deleted ${content.name}`,
       });
       showUndoDeleteToast({ ...toDeletedMealSnapshot(mealToDelete), ...photo }, action as Extract<MealUndoAction, { type: "delete" }>);
     }
@@ -1874,24 +1847,28 @@ export default function MealPlanPage() {
 
     try {
       await deleteMealById(trashPendingMeal.id);
+      const content = pickMealContentFields(snapshot);
+      const draft = {
+        name: content.name,
+        date: normalizeMealDate(snapshot.date).toISOString(),
+        mealType: fromCalendarMealType(snapshot.type),
+        sortOrder: snapshot.sortOrder,
+        notes: snapshot.notes || null,
+        ingredients: [...content.ingredients],
+        description: snapshot.description || null,
+        cuisine: content.cuisine,
+        instructions: [...content.instructions],
+        servings: content.servings,
+        prepTime: content.prepTime,
+        cookTime: content.cookTime,
+        servingsOverride: content.servingsOverride,
+        recipeId: content.recipeId,
+      };
       const action = recordAction({
         type: "delete",
         mealId: trashPendingMeal.id,
         snapshot: {
-          name: snapshot.name,
-          date: normalizeMealDate(snapshot.date).toISOString(),
-          mealType: fromCalendarMealType(snapshot.type),
-          sortOrder: snapshot.sortOrder,
-          notes: snapshot.notes || null,
-          ingredients: [...snapshot.ingredients],
-          description: snapshot.description || null,
-          cuisine: snapshot.cuisine,
-          instructions: [...snapshot.instructions],
-          servings: snapshot.servings,
-          prepTime: snapshot.prepTime,
-          cookTime: snapshot.cookTime,
-          servingsOverride: snapshot.servingsOverride,
-          recipeId: snapshot.recipeId,
+          ...toMealSnapshot(draft),
           photoDataUrl: snapshot.photoDataUrl,
           photoFileName: snapshot.photoFileName,
         },
@@ -2084,6 +2061,8 @@ export default function MealPlanPage() {
     navigate(`/recipes/${recipeId}`);
   };
 
+  // FUTURE(repeat-for-duration): repeating a meal for N days would call createMeal once per date; it must record ONE undo step (use a composite action in use-meal-undo-redo.ts) and invalidate ["meals"] once.
+  // FUTURE(recurring-meals): occurrences created from a rule must not be duplicated by this handler as independent series.
   const handleDuplicateMeal = async ({
     date,
     mealType,
@@ -2101,44 +2080,33 @@ export default function MealPlanPage() {
     setDuplicateMealError(null);
 
     try {
-      const created = await createMeal({
-        name: duplicateMeal.name,
+      const content = pickMealContentFields(duplicateMeal);
+      const draft = {
+        name: content.name,
         date: date.toISOString(),
         mealType,
         mealTypeDefinitionId,
-        mealSubTypeDefinitionId: duplicateMeal.mealSubTypeDefinitionId ?? null,
+        mealSubTypeDefinitionId: content.mealSubTypeDefinitionId,
         notes: duplicateMeal.notes || null,
-        ingredients: duplicateMeal.ingredients,
+        ingredients: content.ingredients,
         description: duplicateMeal.description,
-        cuisine: duplicateMeal.cuisine,
-        instructions: duplicateMeal.instructions,
-        servings: duplicateMeal.servings,
-        prepTime: duplicateMeal.prepTime,
-        cookTime: duplicateMeal.cookTime,
-        servingsOverride: duplicateMeal.servingsOverride,
-        recipeId: duplicateMeal.recipeId,
-      });
+        cuisine: content.cuisine,
+        instructions: content.instructions,
+        servings: content.servings,
+        prepTime: content.prepTime,
+        cookTime: content.cookTime,
+        servingsOverride: content.servingsOverride,
+        recipeId: content.recipeId,
+      };
+      const created = await createMeal(draft);
+      const { mealTypeDefinitionId: _mealTypeDefinitionId, ...snapshotDraft } =
+        draft;
 
       recordAction({
         type: "add",
         mealId: created.id,
-        snapshot: {
-          name: duplicateMeal.name,
-          date: date.toISOString(),
-          mealType,
-          mealSubTypeDefinitionId: duplicateMeal.mealSubTypeDefinitionId ?? null,
-          notes: duplicateMeal.notes || null,
-          ingredients: duplicateMeal.ingredients,
-          description: duplicateMeal.description,
-          cuisine: duplicateMeal.cuisine,
-          instructions: duplicateMeal.instructions,
-          servings: duplicateMeal.servings,
-          prepTime: duplicateMeal.prepTime,
-          cookTime: duplicateMeal.cookTime,
-          servingsOverride: duplicateMeal.servingsOverride,
-          recipeId: duplicateMeal.recipeId,
-        },
-        summary: `Duplicated ${duplicateMeal.name}`,
+        snapshot: toMealSnapshot(snapshotDraft),
+        summary: `Duplicated ${content.name}`,
       });
 
       setDuplicateMeal(null);
@@ -2350,7 +2318,6 @@ export default function MealPlanPage() {
               <Suspense fallback={<DeferredContentFallback />}>
                 <DayView
                   date={date}
-                  dragDisabled={false}
                   meals={meals}
                   mealTypeProfiles={mealTypeProfiles}
                   highlightedProfileId={highlightedProfileId}
@@ -2366,7 +2333,6 @@ export default function MealPlanPage() {
           {view === "week" ? (
             <WeekView
               date={date}
-              dragDisabled={false}
               isDuplicateMealOpen={duplicateMeal !== null}
               meals={meals}
               mealTypeProfiles={mealTypeProfiles}
@@ -2458,14 +2424,13 @@ export default function MealPlanPage() {
         ) : null}
       </div>
 
+      {/* DropIntentPopover "swap" means: meal->meal exchanges the two meals' slots; slot->slot exchanges the two whole slots. "insert" means: move the dragged meal into the target slot at the drop position. */}
       <DropIntentPopover
         anchor={pendingDropIntent?.anchor ?? null}
         isApplying={isApplyingPendingDrop}
         isOpen={Boolean(pendingDropIntent)}
         onCancel={() => setPendingDropIntent(null)}
-        onSelect={(action) => {
-          void onApplyPendingDropIntent(action);
-        }}
+        onSelect={(action) => onApplyPendingDropIntent(action)}
       />
 
       <TrashDropZone visible={isDraggingMeal} onDropMeal={onTrashDropMeal} />

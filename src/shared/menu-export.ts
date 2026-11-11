@@ -1,6 +1,8 @@
 import type { MealPayload } from "./types";
 import type { MenuLayout } from "./schemas/menu-export-schemas";
 
+// FUTURE(recurring-meals): menu/print export lists meals per day; decide whether occurrences appear as separate entries (each needs a unique id) before adding recurrence.
+// FUTURE(meal-event): an event menu would list dishes in graph order; MenuMeal has no ordering beyond mealTypeSortOrder.
 export type MenuMeal = {
   id: string;
   name: string;

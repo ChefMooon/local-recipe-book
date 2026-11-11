@@ -10,6 +10,17 @@ import type { MealIngredient } from "@shared/types";
 // Types
 // ---------------------------------------------------------------------------
 
+export type SlotMealState = {
+  mealId: string;
+  date: string | null;
+  mealType: string;
+  mealTypeDefinitionId: string | null;
+  sortOrder: number;
+};
+
+// FUTURE(recurring-meals): any series or event fields added to a meal must be added here as OPTIONAL fields so existing undo/redo stack entries stay valid; rebindMealId must also remap any new meal-id references.
+// FUTURE(repeat-for-duration): creating or deleting N copies must be a single undo step (composite action).
+// FUTURE(meal-event): dish nodes, their step checkbox state and arrows are not in MealSnapshot; deleting and restoring an event meal would lose them unless they are snapshotted here.
 export type MealSnapshot = {
   name: string;
   date: string | null;
@@ -51,8 +62,12 @@ type MoveAction = {
   mealId: string;
   fromDate: string;
   fromType: string;
+  fromMealTypeDefinitionId?: string | null;
+  fromSortOrder?: number;
   toDate: string;
   toType: string;
+  toMealTypeDefinitionId?: string | null;
+  toSortOrder?: number;
   summary: string;
 };
 
@@ -61,9 +76,13 @@ type SwapAction = {
   meal1Id: string;
   meal1Date: string;
   meal1Type: string;
+  meal1MealTypeDefinitionId?: string | null;
+  meal1SortOrder?: number;
   meal2Id: string;
   meal2Date: string;
   meal2Type: string;
+  meal2MealTypeDefinitionId?: string | null;
+  meal2SortOrder?: number;
   summary: string;
 };
 
@@ -91,13 +110,31 @@ type BankTransferAction = {
   summary: string;
 };
 
-export type MealUndoAction =
-  | AddAction
-  | DeleteAction
+type SlotBatchAction = {
+  type: "slot-batch";
+  before: SlotMealState[];
+  after: SlotMealState[];
+  summary: string;
+};
+
+type ReversibleMemberAction =
   | MoveAction
   | SwapAction
   | ReorderAction
-  | BankTransferAction;
+  | BankTransferAction
+  | SlotBatchAction;
+
+type CompositeAction = {
+  type: "composite";
+  actions: ReversibleMemberAction[];
+  summary: string;
+};
+
+export type MealUndoAction =
+  | AddAction
+  | DeleteAction
+  | ReversibleMemberAction
+  | CompositeAction;
 
 // ---------------------------------------------------------------------------
 // Pure helpers (exported for testing)
@@ -135,6 +172,19 @@ export function rebindMealId(
         action.nextOrderedIds = action.nextOrderedIds.map((id) =>
           id === oldId ? newId : id,
         );
+        break;
+      case "slot-batch":
+        action.before = action.before.map((state) => ({
+          ...state,
+          mealId: state.mealId === oldId ? newId : state.mealId,
+        }));
+        action.after = action.after.map((state) => ({
+          ...state,
+          mealId: state.mealId === oldId ? newId : state.mealId,
+        }));
+        break;
+      case "composite":
+        rebindMealId(action.actions, oldId, newId);
         break;
     }
   }
@@ -218,6 +268,126 @@ function reorderSlotMealsApi(
     method: "PATCH",
     body: JSON.stringify({ date, mealType, orderedIds }),
   });
+}
+
+type ReversibleAction = ReversibleMemberAction | CompositeAction;
+
+export async function undoReversibleAction(action: ReversibleAction) {
+  switch (action.type) {
+    case "move":
+      await patchMealApi(action.mealId, {
+        date: action.fromDate,
+        mealType: action.fromType,
+        mealTypeDefinitionId: action.fromMealTypeDefinitionId,
+        sortOrder: action.fromSortOrder,
+      });
+      break;
+    case "swap":
+      await Promise.all([
+        patchMealApi(action.meal1Id, {
+          date: action.meal1Date,
+          mealType: action.meal1Type,
+          mealTypeDefinitionId: action.meal1MealTypeDefinitionId,
+          sortOrder: action.meal1SortOrder,
+        }),
+        patchMealApi(action.meal2Id, {
+          date: action.meal2Date,
+          mealType: action.meal2Type,
+          mealTypeDefinitionId: action.meal2MealTypeDefinitionId,
+          sortOrder: action.meal2SortOrder,
+        }),
+      ]);
+      break;
+    case "reorder":
+      await reorderSlotMealsApi(
+        action.slotDate,
+        action.slotMealType,
+        action.previousOrderedIds,
+      );
+      break;
+    case "bank-transfer":
+      await patchMealApi(action.mealId, {
+        date: action.from.date,
+        mealType: action.from.mealType,
+        mealTypeDefinitionId: action.from.mealTypeDefinitionId ?? null,
+        mealSubTypeDefinitionId: action.from.mealSubTypeDefinitionId ?? null,
+      });
+      break;
+    case "slot-batch":
+      for (const state of action.before) {
+        await patchMealApi(state.mealId, {
+          date: state.date,
+          mealType: state.mealType,
+          mealTypeDefinitionId: state.mealTypeDefinitionId,
+          sortOrder: state.sortOrder,
+        });
+      }
+      break;
+    case "composite":
+      for (let index = action.actions.length - 1; index >= 0; index--) {
+        await undoReversibleAction(action.actions[index]);
+      }
+      break;
+  }
+}
+
+export async function redoReversibleAction(action: ReversibleAction) {
+  switch (action.type) {
+    case "move":
+      await patchMealApi(action.mealId, {
+        date: action.toDate,
+        mealType: action.toType,
+        mealTypeDefinitionId: action.toMealTypeDefinitionId,
+        sortOrder: action.toSortOrder,
+      });
+      break;
+    case "swap":
+      await Promise.all([
+        patchMealApi(action.meal1Id, {
+          date: action.meal2Date,
+          mealType: action.meal2Type,
+          mealTypeDefinitionId: action.meal2MealTypeDefinitionId,
+          sortOrder: action.meal2SortOrder,
+        }),
+        patchMealApi(action.meal2Id, {
+          date: action.meal1Date,
+          mealType: action.meal1Type,
+          mealTypeDefinitionId: action.meal1MealTypeDefinitionId,
+          sortOrder: action.meal1SortOrder,
+        }),
+      ]);
+      break;
+    case "reorder":
+      await reorderSlotMealsApi(
+        action.slotDate,
+        action.slotMealType,
+        action.nextOrderedIds,
+      );
+      break;
+    case "bank-transfer":
+      await patchMealApi(action.mealId, {
+        date: action.to.date,
+        mealType: action.to.mealType,
+        mealTypeDefinitionId: action.to.mealTypeDefinitionId ?? null,
+        mealSubTypeDefinitionId: action.to.mealSubTypeDefinitionId ?? null,
+      });
+      break;
+    case "slot-batch":
+      for (const state of action.after) {
+        await patchMealApi(state.mealId, {
+          date: state.date,
+          mealType: state.mealType,
+          mealTypeDefinitionId: state.mealTypeDefinitionId,
+          sortOrder: state.sortOrder,
+        });
+      }
+      break;
+    case "composite":
+      for (const member of action.actions) {
+        await redoReversibleAction(member);
+      }
+      break;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -345,44 +515,13 @@ export function useMealUndoRedo() {
           rebindMealId(undoStackRef.current, oldId, newId);
           break;
         }
-        case "move": {
-          await patchMealApi(action.mealId, {
-            date: action.fromDate,
-            mealType: action.fromType,
-          });
-          redoStackRef.current.push(action);
-          break;
-        }
-        case "swap": {
-          await Promise.all([
-            patchMealApi(action.meal1Id, {
-              date: action.meal1Date,
-              mealType: action.meal1Type,
-            }),
-            patchMealApi(action.meal2Id, {
-              date: action.meal2Date,
-              mealType: action.meal2Type,
-            }),
-          ]);
-          redoStackRef.current.push(action);
-          break;
-        }
-        case "reorder": {
-          await reorderSlotMealsApi(
-            action.slotDate,
-            action.slotMealType,
-            action.previousOrderedIds,
-          );
-          redoStackRef.current.push(action);
-          break;
-        }
-        case "bank-transfer": {
-          await patchMealApi(action.mealId, {
-            date: action.from.date,
-            mealType: action.from.mealType,
-            mealTypeDefinitionId: action.from.mealTypeDefinitionId ?? null,
-            mealSubTypeDefinitionId: action.from.mealSubTypeDefinitionId ?? null,
-          });
+        case "move":
+        case "swap":
+        case "reorder":
+        case "bank-transfer":
+        case "slot-batch":
+        case "composite": {
+          await undoReversibleAction(action);
           redoStackRef.current.push(action);
           break;
         }
@@ -435,44 +574,13 @@ export function useMealUndoRedo() {
           undoStackRef.current.push(action);
           break;
         }
-        case "move": {
-          await patchMealApi(action.mealId, {
-            date: action.toDate,
-            mealType: action.toType,
-          });
-          undoStackRef.current.push(action);
-          break;
-        }
-        case "swap": {
-          await Promise.all([
-            patchMealApi(action.meal1Id, {
-              date: action.meal2Date,
-              mealType: action.meal2Type,
-            }),
-            patchMealApi(action.meal2Id, {
-              date: action.meal1Date,
-              mealType: action.meal1Type,
-            }),
-          ]);
-          undoStackRef.current.push(action);
-          break;
-        }
-        case "reorder": {
-          await reorderSlotMealsApi(
-            action.slotDate,
-            action.slotMealType,
-            action.nextOrderedIds,
-          );
-          undoStackRef.current.push(action);
-          break;
-        }
-        case "bank-transfer": {
-          await patchMealApi(action.mealId, {
-            date: action.to.date,
-            mealType: action.to.mealType,
-            mealTypeDefinitionId: action.to.mealTypeDefinitionId ?? null,
-            mealSubTypeDefinitionId: action.to.mealSubTypeDefinitionId ?? null,
-          });
+        case "move":
+        case "swap":
+        case "reorder":
+        case "bank-transfer":
+        case "slot-batch":
+        case "composite": {
+          await redoReversibleAction(action);
           undoStackRef.current.push(action);
           break;
         }

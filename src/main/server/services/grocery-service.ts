@@ -133,6 +133,8 @@ type UpdateItemInput = {
   operationIdentity?: string;
 };
 
+// FUTURE(recurring-meals): grocery items link to a meal only through the free-text 'meal' label, not by id; occurrences expanded from a rule would need a real meal id link before grocery lists can attribute items to them.
+// FUTURE(meal-event): dish step checkboxes are not ingredients; do not double count ingredients shared between dishes.
 type GroceryListSnapshot = {
   id: string;
   name: string;

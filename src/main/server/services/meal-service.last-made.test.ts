@@ -152,6 +152,8 @@ describe("MealService recipe last-made sync", () => {
       photoPath: null,
       photoDataUrl: null,
       recipeId: "recipe-old",
+      date: new Date("2026-05-24T12:00:00.000Z"),
+      mealType: "DINNER",
     };
     const updatedMeal = createMealRow({
       id: "meal-1",

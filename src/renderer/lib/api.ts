@@ -41,6 +41,7 @@ import type {
   ImportMode,
   ImportSummary,
 } from "@shared/schemas/data-management-schemas";
+import type { SlotMealState } from "@/components/meal-plan/use-meal-undo-redo";
 
 import {
   ConfigNotReadyError,
@@ -436,6 +437,8 @@ export async function applySlotBatchAction(input: SlotBatchActionInput) {
       sourceCount: number;
       targetCount: number;
       movedCount: number;
+      affectedBefore: SlotMealState[];
+      affectedAfter: SlotMealState[];
     };
   }>("/api/meals/slot-batch", {
     method: "PATCH",

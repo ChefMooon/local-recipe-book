@@ -802,6 +802,8 @@ export class MealService {
         sourceMeals: [] as MealPayload[],
         targetMeals: [] as MealPayload[],
         movedCount: 0,
+        affectedBefore: [],
+        affectedAfter: [],
       };
     }
 
@@ -827,6 +829,15 @@ export class MealService {
         orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
         include: this.mealInclude,
       });
+
+      const getAffectedState = (meal: (typeof sourceMeals)[number]) => ({
+        mealId: meal.id,
+        date: meal.date?.toISOString() ?? null,
+        mealType: meal.mealType,
+        mealTypeDefinitionId: meal.mealTypeDefinitionId ?? null,
+        sortOrder: meal.sortOrder,
+      });
+      const affectedBefore = [...sourceMeals, ...targetMeals].map(getAffectedState);
 
       if (input.action === "move") {
         for (let index = 0; index < sourceMeals.length; index += 1) {
@@ -891,6 +902,8 @@ export class MealService {
         sourceMeals: nextSourceMeals.map(serializeMeal),
         targetMeals: nextTargetMeals.map(serializeMeal),
         movedCount: sourceMeals.length,
+        affectedBefore,
+        affectedAfter: [...nextSourceMeals, ...nextTargetMeals].map(getAffectedState),
         change: await reserveCommittedChange(tx, "meal", "bulk"),
       };
     });
@@ -1022,6 +1035,10 @@ export class MealService {
       : upcomingMeals.filter((meal) => meal.date?.slice(0, 10) !== todayKey);
   }
 
+  // FUTURE(recurring-meals): a recurrence rule would be stored or materialized here.
+  //   Constraints: any new Meal column needs prisma/schema.prisma, the raw-SQL bootstrap in src/main/server/lib/schema.ts (and possibly rebuildMealTable); new fields must be optional or defaulted so MealArchiveRecordSchema (strict) can still import older .lrb archives; publish changes through publishCommittedChange (change-event-bus.ts).
+  // FUTURE(repeat-for-duration): creating N dated copies should happen in one transaction with one bulk change event.
+  // FUTURE(meal-event): dish nodes, steps and arrows need new tables plus bootstrap SQL in schema.ts; they are also not exported by menu-export.ts or imported by MealArchiveRecordSchema until added there.
   async createMeal(input: {
     id?: string;
     name: string;
@@ -1138,6 +1155,8 @@ export class MealService {
         photoPath: true,
         photoDataUrl: true,
         recipeId: true,
+        date: true,
+        mealType: true,
       },
     });
 
@@ -1155,6 +1174,18 @@ export class MealService {
       mealType: input.mealType,
       mealTypeDefinitionId: input.mealTypeDefinitionId,
     });
+    const nextDate =
+      normalizedDate !== undefined ? normalizedDate : currentMeal.date;
+    const nextType = mealTypeFields.mealType ?? currentMeal.mealType;
+    const slotChanged =
+      nextDate !== null &&
+      (currentMeal.date === null ||
+        nextDate.getTime() !== currentMeal.date.getTime() ||
+        nextType !== currentMeal.mealType);
+    const appendedSortOrder =
+      input.sortOrder === undefined && slotChanged
+        ? await this.getNextSortOrder(prisma, nextDate, nextType)
+        : undefined;
     const mealSubTypeFields = await this.resolveMealSubTypeInput({
       mealSubTypeDefinitionId: input.mealSubTypeDefinitionId,
     });
@@ -1170,7 +1201,11 @@ export class MealService {
         ...(normalizedDate !== undefined ? { date: normalizedDate } : {}),
         ...mealTypeFields,
         ...mealSubTypeFields,
-        ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
+        ...(input.sortOrder !== undefined
+          ? { sortOrder: input.sortOrder }
+          : appendedSortOrder !== undefined
+            ? { sortOrder: appendedSortOrder }
+            : {}),
         ...(input.notes !== undefined ? { notes: input.notes } : {}),
         ...(input.ingredients !== undefined
           ? { ingredientsJson: stringifyMealIngredients(input.ingredients) }
@@ -1487,6 +1522,8 @@ export class MealService {
     return order.map((index) => ({ day: DAY_NAMES[index], count: counts[index] }));
   }
 
+  // FUTURE(recurring-meals): stats count meal rows in the window; materialized occurrences count once per date, but an unmaterialized rule would be missed here.
+  // FUTURE(repeat-for-duration): N copies of one meal are N rows and N counts.
   async getPlanningWindowStats(days = 30) {
     await bootstrapDatabase();
 

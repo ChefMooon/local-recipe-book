@@ -242,6 +242,8 @@ mealsRoutes.patch("/meals/slot-batch", async (c) => {
         sourceCount: data.sourceMeals.length,
         targetCount: data.targetMeals.length,
         movedCount: data.movedCount,
+        affectedBefore: data.affectedBefore,
+        affectedAfter: data.affectedAfter,
       },
     });
   } catch (error) {

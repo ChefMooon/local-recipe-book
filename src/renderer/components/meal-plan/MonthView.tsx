@@ -3,15 +3,18 @@ import { X } from "@phosphor-icons/react";
 
 import {
   buildMonthCellAriaLabel,
-  createEmptyMeal,
+  createEmptyMealForSlot,
   createMealSlots,
   formatMealTypeProfileRange,
+  getMealRenderKey,
   getMealTypeProfileContext,
   getMealTypeOrder,
   getTypeConfig,
+  isProfileMuted,
   isSameDay,
   mealsForDay,
   MONTHS,
+  shiftCalendarMonths,
   type EditableMeal,
 } from "@/lib/calendar";
 import type { MealTypeProfilePayload } from "@shared/types";
@@ -70,19 +73,9 @@ export function MonthView({
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
 
-  const prevMonth = () => {
-    const nextDate = new Date(date);
-    nextDate.setDate(1);
-    nextDate.setMonth(nextDate.getMonth() - 1);
-    setDate(nextDate);
-  };
+  const prevMonth = () => setDate(shiftCalendarMonths(date, -1));
 
-  const nextMonth = () => {
-    const nextDate = new Date(date);
-    nextDate.setDate(1);
-    nextDate.setMonth(nextDate.getMonth() + 1);
-    setDate(nextDate);
-  };
+  const nextMonth = () => setDate(shiftCalendarMonths(date, 1));
 
   const handleDayClick = (event: MouseEvent<HTMLButtonElement>, day: Date) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -170,13 +163,10 @@ export function MonthView({
   }, []);
 
   const today = new Date();
-  const popoverMealTypes = popover
-    ? getMealTypeProfileContext(popover.date, mealTypeProfiles).mealTypes
-    : [];
   const popoverProfileContext = popover
     ? getMealTypeProfileContext(popover.date, mealTypeProfiles)
     : null;
-  const popoverMeals = popover ? mealsForDay(meals, popover.date, popoverMealTypes) : [];
+  const popoverMealTypes = popoverProfileContext?.mealTypes ?? [];
   const popoverSlots = popover
     ? createMealSlots(meals, popover.date, popoverMealTypes)
     : [];
@@ -241,9 +231,10 @@ export function MonthView({
           const cellMeals = mealsForDay(meals, cellDate, mealTypes);
           const todayMatch = isSameDay(cellDate, today);
           const selectedMatch = popover != null && isSameDay(cellDate, popover.date);
-          const isMuted =
-            highlightedProfileId != null &&
-            profileContext.profile.id !== highlightedProfileId;
+          const isMuted = isProfileMuted(
+            highlightedProfileId,
+            profileContext.profile.id
+          );
 
           return (
             <button
@@ -369,7 +360,7 @@ export function MonthView({
               </div>
             </div>
             <div className={styles.popoverMeals}>
-              {popoverMeals.length === 0 ? (
+              {popoverSlots.every((slot) => slot.meals.length === 0) ? (
                 <div className={styles.popoverEmptyState}>No meals planned.</div>
               ) : null}
               {popoverSlots.map((slot) => {
@@ -388,12 +379,10 @@ export function MonthView({
                         className={styles.slotAddMoreBtn}
                         onClick={() => {
                           onAddMeal(
-                            createEmptyMeal(
-                              new Date(popover.date),
+                            createEmptyMealForSlot(
+                              popover.date,
                               slot.type,
-                              popoverMealTypes.find(
-                                (definition) => definition.slug === slot.type
-                              ) ?? null
+                              popoverMealTypes
                             )
                           );
                         }}
@@ -408,10 +397,7 @@ export function MonthView({
                       slot.meals.map((meal) => (
                         <button
                           className={styles.popoverMealRow}
-                          key={
-                            meal.id ||
-                            `${meal.type}-${meal.date.toISOString()}-${meal.name}`
-                          }
+                          key={getMealRenderKey(meal)}
                           onClick={() => {
                             onEdit(meal);
                           }}

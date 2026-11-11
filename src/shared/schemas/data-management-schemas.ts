@@ -433,6 +433,9 @@ export const MealTypeProfileArchiveSchema = z
   })
   .strict();
 
+// FUTURE(recurring-meals): this schema is .strict(). Any new Meal field must be optional or defaulted here so older .lrb archives still import, and exports must include it.
+// FUTURE(repeat-for-duration): same constraint for a series id or end date.
+// FUTURE(meal-event): dish-graph records need their own optional archive sections; do not make them required.
 export const MealArchiveRecordSchema = z
   .object({
     id: archiveIdSchema,

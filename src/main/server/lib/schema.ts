@@ -560,6 +560,9 @@ async function mealSortOrderColumnNeedsRepair() {
   return rows[0]?.sortOrder === "sortOrder";
 }
 
+// FUTURE(recurring-meals): new Meal columns (recurrence rule, series id) must be added to prisma/schema.prisma AND to the CREATE/ALTER SQL in this file, and rebuildMealTable must carry them across the rebuild or the data is lost.
+// FUTURE(repeat-for-duration): a duration end date or series id is also a new Meal column with the same requirement.
+// FUTURE(meal-event): dish-graph tables (dishes, steps, arrows) are new tables created by bootstrap SQL here, not Meal columns.
 async function rebuildMealTable() {
   await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS "Meal__legacy_sort_order_fix"`);
   await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS "Meal__rebuild"`);

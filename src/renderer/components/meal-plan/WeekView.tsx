@@ -1,36 +1,33 @@
 import {
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
   type DragEvent,
 } from "react";
-import { createPortal } from "react-dom";
 import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
   Copy,
-  DotsSixVertical,
-  DotsThreeVertical,
-  PencilSimple,
-  Plus,
 } from "@phosphor-icons/react";
 
 import {
-  createEmptyMeal,
+  createEmptyMealForSlot,
   createMealSlots,
   DAYS,
+  getMealRenderKey,
   getMealPlanDragPayload,
   getMonday,
+  hasMealPlanDragTypes,
   getMealTypeProfileContext,
   getMealTypeProfileContexts,
-  setMealPlanDragPayload,
+  isProfileMuted,
   getTypeConfig,
   mergeMealTypeDefinitions,
+  shiftCalendarDays,
   type CalendarMealType,
   isSameDay,
   type EditableMeal,
@@ -49,11 +46,9 @@ import {
 } from "@/components/ui/tooltip";
 
 import { PeriodNavigation } from "./PeriodNavigation";
-import {
-  isInsertAfterPointer,
-  showMealDragPreview,
-  showSlotDragPreview,
-} from "./dragPreview";
+import { SlotActionMenu, useSlotActionMenu } from "./SlotActionMenu";
+import { SlotActionsRow, SlotEmpty, SlotMealCard } from "./SlotParts";
+import { useSlotDrag } from "./use-slot-drag";
 import styles from "./meal-plan.module.css";
 
 type WeekViewProps = {
@@ -87,13 +82,6 @@ type WeekScrollState = {
   canScrollBottom: boolean;
   isOverflowingX: boolean;
   isOverflowingY: boolean;
-};
-
-type SlotActionMenuState = {
-  slotKey: string;
-  day: Date;
-  type: CalendarMealType;
-  anchor: DOMRect;
 };
 
 type DuplicateMealActionProps = {
@@ -179,8 +167,6 @@ const noActiveBands: BandActivity = {
 
 const AUTO_SCROLL_BANDS: AutoScrollBand[] = ["left", "right", "top", "bottom"];
 
-const MEAL_PLAN_DRAG_MIME = "application/x-local-recipe-book-meal-plan-drag";
-
 const WALL_PUSH_FLIP_DELAY_MS = 500;
 const EDGE_SCROLL_BAND_PX = 72;
 const EDGE_SCROLL_BAND_Y_PX = 64;
@@ -230,11 +216,6 @@ export function WeekView({
   onDropPayload,
 }: WeekViewProps) {
   const weekStart = getMonday(date);
-  const [draggedPayload, setDraggedPayload] =
-    useState<MealPlanDragPayload | null>(null);
-  const [dropTargetKey, setDropTargetKey] = useState<string | null>(null);
-  const [dropInsertAfter, setDropInsertAfter] = useState<boolean | null>(null);
-  const [isApplyingDrop, setIsApplyingDrop] = useState(false);
   const [edgeHoverDirection, setEdgeHoverDirection] =
     useState<EdgeDirection | null>(null);
   const [scrollState, setScrollState] = useState<WeekScrollState>(
@@ -242,12 +223,14 @@ export function WeekView({
   );
   const [autoScrollBands, setAutoScrollBands] =
     useState<BandActivity>(noActiveBands);
-  const [slotActionMenu, setSlotActionMenu] =
-    useState<SlotActionMenuState | null>(null);
-  const [slotActionMenuPosition, setSlotActionMenuPosition] = useState<{
-    left: number;
-    top: number;
-  } | null>(null);
+  const {
+    menu: slotActionMenu,
+    position: slotActionMenuPosition,
+    menuRef,
+    firstItemRef,
+    toggle: toggleSlotActionMenu,
+    close: closeSlotActionMenu,
+  } = useSlotActionMenu();
   const boardRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const scrollStateRef = useRef<WeekScrollState>(initialWeekScrollState);
@@ -256,8 +239,6 @@ export function WeekView({
   const isAutoScrollLoopActiveRef = useRef(false);
   const autoScrollFrameRef = useRef<() => void>(() => {});
   const bandActiveRef = useRef<BandActivity>(noActiveBands);
-  const slotActionMenuRef = useRef<HTMLDivElement | null>(null);
-  const slotActionMenuFirstItemRef = useRef<HTMLButtonElement | null>(null);
   const edgeNavigationTimersRef = useRef<Record<EdgeDirection, number | null>>({
     previous: null,
     next: null,
@@ -305,11 +286,7 @@ export function WeekView({
   const today = new Date();
 
   const changeWeek = (offset: number) => {
-    const nextDate = new Date(date);
-    nextDate.setDate(nextDate.getDate() + offset);
-
-    setDate(nextDate);
-    return true;
+    setDate(shiftCalendarDays(date, offset));
   };
 
   const nextWeek = () => {
@@ -395,11 +372,6 @@ export function WeekView({
     rowMealTypes,
     slotsByDay,
   ]);
-  const draggedMealId =
-    draggedPayload?.kind === "meal" ? draggedPayload.mealId : null;
-  const draggedSlotMealIds =
-    draggedPayload?.kind === "slot" ? new Set(draggedPayload.mealIds) : null;
-
   const clearEdgeTimers = () => {
     for (const direction of ["previous", "next"] as const) {
       const timer = edgeNavigationTimersRef.current[direction];
@@ -440,6 +412,34 @@ export function WeekView({
     isAutoScrollLoopActiveRef.current = false;
     setBandActivity(noActiveBands);
   };
+
+  const drag = useSlotDrag({
+    dragDisabled,
+    onDropPayload,
+    dropPayloadSource: "transfer-then-state",
+    showMealDragPreview: true,
+    trackInsertAfter: true,
+    onClear: () => {
+      stopAutoScrollLoop();
+      clearEdgeNavigationState();
+      closeSlotActionMenu();
+    },
+    onBeforeApply: () => {
+      stopAutoScrollLoop();
+    },
+    onSlotDragStart: () => {
+      closeSlotActionMenu();
+    },
+  });
+  const {
+    draggedPayload,
+    dropTargetKey,
+    dropInsertAfter,
+    isApplyingDrop,
+    canHandleDragOver,
+    setDraggedPayload,
+    getSlotContainerDropProps,
+  } = drag;
 
   const computeEdgeSpeed = (
     distanceToEdge: number,
@@ -581,12 +581,10 @@ export function WeekView({
       }
 
       const offset = direction === "previous" ? -7 : 7;
-      const nextDate = new Date(date);
-      nextDate.setDate(nextDate.getDate() + offset);
 
       edgeNavigationLockedRef.current = true;
       setEdgeHoverDirection(direction);
-      setDate(nextDate);
+      setDate(shiftCalendarDays(date, offset));
     }, WALL_PUSH_FLIP_DELAY_MS);
   };
 
@@ -643,73 +641,9 @@ export function WeekView({
     };
   }, [date]);
 
-  useLayoutEffect(() => {
-    if (!slotActionMenu) {
-      setSlotActionMenuPosition(null);
-      return;
-    }
-
-    const reposition = () => {
-      const menuRect = slotActionMenuRef.current?.getBoundingClientRect();
-      const menuWidth =
-        menuRect?.width && menuRect.width > 0 ? menuRect.width : 176;
-      const menuHeight =
-        menuRect?.height && menuRect.height > 0 ? menuRect.height : 104;
-      const padding = 12;
-      const left = Math.min(
-        Math.max(slotActionMenu.anchor.right - menuWidth, padding),
-        Math.max(padding, window.innerWidth - menuWidth - padding)
-      );
-      const preferredTop = slotActionMenu.anchor.bottom + 6;
-      const top = Math.min(
-        Math.max(preferredTop, padding),
-        Math.max(padding, window.innerHeight - menuHeight - padding)
-      );
-
-      setSlotActionMenuPosition({ left, top });
-    };
-
-    reposition();
-    window.addEventListener("resize", reposition);
-    slotActionMenuFirstItemRef.current?.focus();
-
-    return () => window.removeEventListener("resize", reposition);
-  }, [slotActionMenu]);
-
   useEffect(() => {
-    if (!slotActionMenu) {
-      return;
-    }
-
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target;
-      if (
-        target instanceof Node &&
-        slotActionMenuRef.current?.contains(target)
-      ) {
-        return;
-      }
-
-      setSlotActionMenu(null);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setSlotActionMenu(null);
-      }
-    };
-
-    window.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("keydown", onKeyDown);
-
-    return () => {
-      window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [slotActionMenu]);
-
-  useEffect(() => {
-    setSlotActionMenu(null);
-  }, [date]);
+    closeSlotActionMenu();
+  }, [closeSlotActionMenu, date]);
 
   useEffect(() => {
     return () => {
@@ -722,151 +656,6 @@ export function WeekView({
     };
   }, []);
 
-  const clearDragState = () => {
-    stopAutoScrollLoop();
-    clearEdgeNavigationState();
-    setDraggedPayload(null);
-    setDropTargetKey(null);
-    setDropInsertAfter(null);
-    setIsApplyingDrop(false);
-    setSlotActionMenu(null);
-  };
-
-  const scheduleClearDragState = () => {
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        clearDragState();
-      });
-    });
-  };
-
-  const canHandleDragOver = (
-    event: DragEvent<HTMLElement>,
-    activePayload: MealPlanDragPayload | null
-  ) => {
-    if (isApplyingDrop) {
-      return false;
-    }
-
-    if (activePayload) {
-      return true;
-    }
-
-    const dragTypes = Array.from(event.dataTransfer.types ?? []);
-    return (
-      dragTypes.includes(MEAL_PLAN_DRAG_MIME) ||
-      dragTypes.includes("text/plain")
-    );
-  };
-
-  const getActiveDropPayload = (event: DragEvent<HTMLElement>) =>
-    getMealPlanDragPayload(event.dataTransfer) ?? draggedPayload;
-
-  const onDragStartMeal = (
-    event: DragEvent<HTMLButtonElement>,
-    meal: EditableMeal
-  ) => {
-    if (!meal.id || isApplyingDrop || dragDisabled) {
-      event.preventDefault();
-      return;
-    }
-
-    event.dataTransfer.effectAllowed = "move";
-    setMealPlanDragPayload(event.dataTransfer, {
-      kind: "meal",
-      mealId: meal.id,
-    });
-    setDraggedPayload({
-      kind: "meal",
-      mealId: meal.id,
-    });
-    showMealDragPreview(event.dataTransfer, {
-      name: meal.name,
-      subTypeName: meal.mealSubTypeDefinition?.name ?? null,
-    });
-  };
-
-  const onDragStartSlot = (
-    event: DragEvent<HTMLButtonElement>,
-    slotMeals: EditableMeal[],
-    slotDay: Date,
-    slotType: CalendarMealType
-  ) => {
-    if (slotMeals.length < 2 || isApplyingDrop || dragDisabled) {
-      event.preventDefault();
-      return;
-    }
-
-    const mealIds = slotMeals
-      .map((meal) => meal.id)
-      .filter((mealId): mealId is string => Boolean(mealId));
-
-    if (mealIds.length < 2) {
-      event.preventDefault();
-      return;
-    }
-
-    const payload: MealPlanDragPayload = {
-      kind: "slot",
-      slotDate: slotDay.toISOString(),
-      slotType,
-      mealIds,
-    };
-
-    event.dataTransfer.effectAllowed = "move";
-    setSlotActionMenu(null);
-    setMealPlanDragPayload(event.dataTransfer, payload);
-    setDraggedPayload(payload);
-
-    const suffix = slotMeals.length > 3 ? ` +${slotMeals.length - 3} more` : "";
-    showSlotDragPreview(event.dataTransfer, {
-      title: `Dragging ${slotMeals.length} ${slotType} meals`,
-      namesLine: slotMeals
-        .slice(0, 3)
-        .map((meal) => meal.name)
-        .join(" • "),
-      metaLine: `${slotDay.toLocaleDateString()}${suffix}`,
-    });
-  };
-
-  const openSlotActionMenu = (
-    event: React.MouseEvent<HTMLButtonElement>,
-    day: Date,
-    type: CalendarMealType
-  ) => {
-    const slotKey = `week-slot-${day.toISOString()}-${type}`;
-    const anchor = event.currentTarget.getBoundingClientRect();
-    setSlotActionMenu((current) =>
-      current?.slotKey === slotKey
-        ? null
-        : {
-            slotKey,
-            day,
-            type,
-            anchor,
-          }
-    );
-  };
-
-  const applyDropTarget = async (
-    payload: MealPlanDragPayload,
-    target: MealPlanDropTarget,
-    anchor: MealPlanDropAnchor
-  ) => {
-    if (isApplyingDrop) {
-      return;
-    }
-
-    stopAutoScrollLoop();
-    setIsApplyingDrop(true);
-
-    try {
-      await onDropPayload(payload, target, anchor);
-    } finally {
-      clearDragState();
-    }
-  };
-
   const handleDragTerminated = () => {
     stopAutoScrollLoop();
     clearEdgeNavigationState();
@@ -874,10 +663,7 @@ export function WeekView({
 
   const onBoardDragOverCapture = (event: DragEvent<HTMLDivElement>) => {
     const transferPayload = getMealPlanDragPayload(event.dataTransfer);
-    const dragTypes = Array.from(event.dataTransfer.types ?? []);
-    const hasRecognizedDragType =
-      dragTypes.includes(MEAL_PLAN_DRAG_MIME) ||
-      dragTypes.includes("text/plain");
+    const hasRecognizedDragType = hasMealPlanDragTypes(event.dataTransfer);
     const activePayload =
       transferPayload ?? (hasRecognizedDragType ? draggedPayload : null);
 
@@ -944,9 +730,10 @@ export function WeekView({
               {days.map((day, index) => {
                 const todayMatch = isSameDay(day, today);
                 const profileContext = dayProfileContexts[index];
-                const isMuted =
-                  highlightedProfileId != null &&
-                  profileContext.profile.id !== highlightedProfileId;
+                const isMuted = isProfileMuted(
+                  highlightedProfileId,
+                  profileContext.profile.id
+                );
 
                 return (
                   <div
@@ -1021,9 +808,10 @@ export function WeekView({
                         const isUnavailable = !slot;
                         const emptyTargetKey = `week-slot-${day.toISOString()}-${type}`;
                         const profileContext = dayProfileContexts[index];
-                        const isMuted =
-                          highlightedProfileId != null &&
-                          profileContext.profile.id !== highlightedProfileId;
+                        const isMuted = isProfileMuted(
+                          highlightedProfileId,
+                          profileContext.profile.id
+                        );
 
                         return (
                           <div
@@ -1044,160 +832,28 @@ export function WeekView({
                                 </span>
                               </div>
                             ) : slotMeals.length === 0 ? (
-                              draggedPayload ? (
-                                <div
-                                  className={`${styles.weekSlotEmpty} ${dropTargetKey === emptyTargetKey ? styles.slotDropTarget : ""}`}
-                                  onDragLeave={() => {
-                                    setDropTargetKey((current) =>
-                                      current === emptyTargetKey
-                                        ? null
-                                        : current
-                                    );
-                                    setDropInsertAfter(null);
-                                  }}
-                                  onDragOver={(event) => {
-                                    const activePayload =
-                                      draggedPayload ??
-                                      getMealPlanDragPayload(
-                                        event.dataTransfer
-                                      );
-
-                                    if (
-                                      !canHandleDragOver(event, activePayload)
-                                    ) {
-                                      return;
-                                    }
-
-                                    event.preventDefault();
-                                    event.dataTransfer.dropEffect = "move";
-                                    setDropTargetKey(emptyTargetKey);
-                                    if (activePayload) {
-                                      setDraggedPayload(activePayload);
-                                    }
-                                  }}
-                                  onDrop={async (event) => {
-                                    event.preventDefault();
-                                    const payload = getActiveDropPayload(event);
-                                    if (!payload) {
-                                      return;
-                                    }
-
-                                    await applyDropTarget(
-                                      payload,
-                                      {
-                                        kind: "slot",
-                                        slotDate: day.toISOString(),
-                                        slotType: type,
-                                      },
-                                      { x: event.clientX, y: event.clientY }
-                                    );
-                                  }}
-                                >
-                                  <span className={styles.slotDropHint}>
-                                    Drop here
-                                  </span>
-                                </div>
-                              ) : (
-                                <button
-                                  className={`${styles.weekSlotEmpty} ${styles.emptySlotButton} ${dropTargetKey === emptyTargetKey ? styles.slotDropTarget : ""}`}
-                                  onClick={() =>
-                                    onAddMeal(
-                                      createEmptyMeal(
-                                        new Date(day),
-                                        type,
-                                        mealTypes.find(
-                                          (definition) =>
-                                            definition.slug === type
-                                        ) ?? null
-                                      )
-                                    )
-                                  }
-                                  onDragOver={(event) => {
-                                    const activePayload =
-                                      getMealPlanDragPayload(
-                                        event.dataTransfer
-                                      );
-                                    if (
-                                      !canHandleDragOver(event, activePayload)
-                                    ) {
-                                      return;
-                                    }
-
-                                    event.preventDefault();
-                                    event.dataTransfer.dropEffect = "move";
-                                    setDropTargetKey(emptyTargetKey);
-                                    if (activePayload) {
-                                      setDraggedPayload(activePayload);
-                                    }
-                                  }}
-                                  onDrop={async (event) => {
-                                    const payload = getActiveDropPayload(event);
-                                    if (!payload) {
-                                      scheduleClearDragState();
-                                      return;
-                                    }
-
-                                    event.preventDefault();
-                                    await applyDropTarget(
-                                      payload,
-                                      {
-                                        kind: "slot",
-                                        slotDate: day.toISOString(),
-                                        slotType: type,
-                                      },
-                                      { x: event.clientX, y: event.clientY }
-                                    );
-                                  }}
-                                  type="button"
-                                >
-                                  <span className={styles.btnAddSlot}>
-                                    + Add
-                                  </span>
-                                </button>
-                              )
+                              <SlotEmpty
+                                className={styles.weekSlotEmpty}
+                                clearInsertAfterOnLeave
+                                drag={drag}
+                                onAdd={() =>
+                                  onAddMeal(
+                                    createEmptyMealForSlot(day, type, mealTypes)
+                                  )
+                                }
+                                slotDate={day}
+                                slotType={type}
+                                targetKey={emptyTargetKey}
+                              />
                             ) : (
                               <div
                                 className={`${styles.weekSlotStack} ${slotMeals.length === 1 ? styles.weekSlotStackSingle : ""} ${dropTargetKey === emptyTargetKey ? styles.slotDropTarget : ""}`}
-                                onDragLeave={() =>
-                                  setDropTargetKey((current) =>
-                                    current === emptyTargetKey ? null : current
-                                  )
-                                }
-                                onDragOver={(event) => {
-                                  const activePayload =
-                                    draggedPayload ??
-                                    getMealPlanDragPayload(event.dataTransfer);
-
-                                  if (
-                                    !canHandleDragOver(event, activePayload)
-                                  ) {
-                                    return;
-                                  }
-
-                                  event.preventDefault();
-                                  event.dataTransfer.dropEffect = "move";
-                                  setDropTargetKey(emptyTargetKey);
-                                  if (activePayload) {
-                                    setDraggedPayload(activePayload);
-                                  }
-                                }}
-                                onDrop={async (event) => {
-                                  event.preventDefault();
-                                  const payload = getActiveDropPayload(event);
-                                  if (!payload) {
-                                    return;
-                                  }
-
-                                  await applyDropTarget(
-                                    payload,
-                                    {
-                                      kind: "slot",
-                                      slotDate: day.toISOString(),
-                                      slotType: type,
-                                    },
-                                    { x: event.clientX, y: event.clientY }
-                                  );
-                                }}
+                                {...getSlotContainerDropProps({
+                                  targetKey: emptyTargetKey,
+                                  slotDate: day,
+                                  slotType: type,
+                                  clearInsertAfterOnLeave: false,
+                                })}
                               >
                                 {slotMeals.map((meal) => {
                                   const mealTargetKey = `week-meal-${meal.id}`;
@@ -1210,10 +866,7 @@ export function WeekView({
                                   return (
                                     <div
                                       className={`${styles.weekMealCardShell} ${hasSubType ? styles.weekCardHasSubType : ""} ${hasNotes ? styles.weekCardHasNotes : ""} ${isTitleOnly ? styles.weekCardTitleOnly : ""}`}
-                                      key={
-                                        meal.id ||
-                                        `${meal.type}-${meal.date.toISOString()}-${meal.name}`
-                                      }
+                                      key={getMealRenderKey(meal)}
                                     >
                                       {dropTargetKey === mealTargetKey &&
                                       dropInsertAfter !== null ? (
@@ -1223,123 +876,18 @@ export function WeekView({
                                           data-week-insert-caret={mealTargetKey}
                                         />
                                       ) : null}
-                                      <button
-                                        className={`${styles.weekSlotMealCard} ${hasSubType ? styles.weekSlotMealCardHasSubType : ""} ${hasNotes ? styles.weekSlotMealCardHasNotes : ""} ${isTitleOnly ? styles.weekSlotMealCardTitleOnly : ""} ${draggedMealId === meal.id ? styles.mealCardDragging : ""} ${draggedSlotMealIds?.has(meal.id ?? "") ? styles.slotMealInDraggedGroup : ""} ${dropTargetKey === mealTargetKey ? styles.slotDropTarget : ""}`}
-                                        data-meal-id={meal.id}
-                                        data-meal-plan-drag-source="calendar-meal"
-                                        draggable={
-                                          !isApplyingDrop && !dragDisabled
-                                        }
-                                        onClick={() => onEdit(meal)}
-                                        onDragEnd={scheduleClearDragState}
-                                        onDragLeave={() => {
-                                          setDropTargetKey((current) =>
-                                            current === mealTargetKey
-                                              ? null
-                                              : current
-                                          );
-                                          setDropInsertAfter(null);
-                                        }}
-                                        onDragOver={(event) => {
-                                          const activePayload =
-                                            draggedPayload ??
-                                            getMealPlanDragPayload(
-                                              event.dataTransfer
-                                            );
-
-                                          if (
-                                            !canHandleDragOver(
-                                              event,
-                                              activePayload
-                                            )
-                                          ) {
-                                            return;
-                                          }
-
-                                          if (
-                                            activePayload?.kind === "meal" &&
-                                            activePayload.mealId === meal.id
-                                          ) {
-                                            return;
-                                          }
-
-                                          const insertAfter =
-                                            isInsertAfterPointer(
-                                              event.clientY,
-                                              event.currentTarget.getBoundingClientRect()
-                                            );
-
-                                          event.preventDefault();
-                                          event.stopPropagation();
-                                          event.dataTransfer.dropEffect =
-                                            "move";
-                                          setDropTargetKey(mealTargetKey);
-                                          setDropInsertAfter(insertAfter);
-                                          if (activePayload) {
-                                            setDraggedPayload(activePayload);
-                                          }
-                                        }}
-                                        onDragStart={(event) =>
-                                          onDragStartMeal(event, meal)
-                                        }
-                                        onDrop={async (event) => {
-                                          event.preventDefault();
-                                          event.stopPropagation();
-                                          const insertAfter =
-                                            isInsertAfterPointer(
-                                              event.clientY,
-                                              event.currentTarget.getBoundingClientRect()
-                                            );
-                                          const payload =
-                                            getActiveDropPayload(event);
-                                          if (!payload) {
-                                            scheduleClearDragState();
-                                            return;
-                                          }
-
-                                          await applyDropTarget(
-                                            payload,
-                                            {
-                                              kind: "meal",
-                                              mealId: meal.id,
-                                              insertAfter,
-                                            },
-                                            {
-                                              x: event.clientX,
-                                              y: event.clientY,
-                                            }
-                                          );
-                                        }}
-                                        style={
-                                          {
-                                            "--meal-type-color": typeConfig.dot,
-                                          } as CSSProperties
-                                        }
-                                        type="button"
-                                      >
-                                        <span className={styles.weekChipName}>
-                                          {meal.name}
-                                        </span>
-                                        {meal.mealSubTypeDefinition ? (
-                                          <span
-                                            className={styles.weekMealSubType}
-                                            style={{
-                                              color:
-                                                meal.mealSubTypeDefinition
-                                                  .color,
-                                            }}
-                                          >
-                                            {meal.mealSubTypeDefinition.name}
-                                          </span>
-                                        ) : null}
-                                        {meal.notes ? (
-                                          <span
-                                            className={styles.weekMealNotes}
-                                          >
-                                            {meal.notes}
-                                          </span>
-                                        ) : null}
-                                      </button>
+                                      <SlotMealCard
+                                        className={`${styles.weekSlotMealCard} ${hasSubType ? styles.weekSlotMealCardHasSubType : ""} ${hasNotes ? styles.weekSlotMealCardHasNotes : ""} ${isTitleOnly ? styles.weekSlotMealCardTitleOnly : ""}`}
+                                        drag={drag}
+                                        includeMealIdAttribute
+                                        meal={meal}
+                                        nameClassName={styles.weekChipName}
+                                        notesClassName={styles.weekMealNotes}
+                                        onEdit={onEdit}
+                                        subTypeClassName={styles.weekMealSubType}
+                                        targetKey={mealTargetKey}
+                                        typeColor={typeConfig.dot}
+                                      />
 
                                       <DuplicateMealAction
                                         disabled={isApplyingDrop || dragDisabled}
@@ -1350,160 +898,30 @@ export function WeekView({
                                     </div>
                                   );
                                 })}
-                                <div className={styles.slotActionsRow}>
-                                  {slotMeals.length >= 2 ? (
-                                    <Tooltip>
-                                      <TooltipTrigger asChild>
-                                        <button
-                                          aria-label={`Add ${type} meal`}
-                                          className={`${styles.slotAddIconBtn} ${styles.slotDesktopAction}`}
-                                          disabled={
-                                            Boolean(draggedPayload) ||
-                                            isApplyingDrop
-                                          }
-                                          onClick={() =>
-                                            onAddMeal(
-                                              createEmptyMeal(
-                                                new Date(day),
-                                                type,
-                                                mealTypes.find(
-                                                  (definition) =>
-                                                    definition.slug === type
-                                                ) ?? null
-                                              )
-                                            )
-                                          }
-                                          type="button"
-                                        >
-                                          <Plus
-                                            aria-hidden="true"
-                                            size={18}
-                                            weight="regular"
-                                          />
-                                        </button>
-                                      </TooltipTrigger>
-                                      <TooltipContent>Add meal</TooltipContent>
-                                    </Tooltip>
-                                  ) : (
-                                    <button
-                                      aria-label={`Add ${type} meal`}
-                                      className={`${styles.slotAddMoreBtn} ${styles.emptySlotButton}`}
-                                      disabled={
-                                        Boolean(draggedPayload) ||
-                                        isApplyingDrop
-                                      }
-                                      onClick={() =>
-                                        onAddMeal(
-                                          createEmptyMeal(
-                                            new Date(day),
-                                            type,
-                                            mealTypes.find(
-                                              (definition) =>
-                                                definition.slug === type
-                                            ) ?? null
-                                          )
-                                        )
-                                      }
-                                      type="button"
-                                    >
-                                      <span className={styles.btnAddSlot}>
-                                        + Add
-                                      </span>
-                                    </button>
-                                  )}
-                                  {slotMeals.length >= 2 ? (
-                                    <Tooltip>
-                                      <TooltipTrigger asChild>
-                                        <button
-                                          aria-label={`Manage ${type} meals`}
-                                          className={`${styles.slotManageIconBtn} ${styles.slotDesktopAction}`}
-                                          disabled={
-                                            Boolean(draggedPayload) ||
-                                            isApplyingDrop
-                                          }
-                                          onClick={() =>
-                                            onOpenSlotManager(day, type)
-                                          }
-                                          type="button"
-                                        >
-                                          <PencilSimple
-                                            aria-hidden="true"
-                                            className={styles.slotManageIcon}
-                                            size={18}
-                                            weight="regular"
-                                          />
-                                        </button>
-                                      </TooltipTrigger>
-                                      <TooltipContent>
-                                        Manage meals
-                                      </TooltipContent>
-                                    </Tooltip>
-                                  ) : null}
-                                  {slotMeals.length >= 2 ? (
-                                    <Tooltip>
-                                      <TooltipTrigger asChild>
-                                        <button
-                                          aria-expanded={
-                                            slotActionMenu?.slotKey ===
-                                            emptyTargetKey
-                                          }
-                                          aria-haspopup="menu"
-                                          aria-label={`More actions for ${type} meals`}
-                                          className={styles.slotOverflowBtn}
-                                          disabled={
-                                            Boolean(draggedPayload) ||
-                                            isApplyingDrop
-                                          }
-                                          onClick={(event) =>
-                                            openSlotActionMenu(event, day, type)
-                                          }
-                                          type="button"
-                                        >
-                                          <DotsThreeVertical
-                                            aria-hidden="true"
-                                            size={18}
-                                            weight="regular"
-                                          />
-                                        </button>
-                                      </TooltipTrigger>
-                                      <TooltipContent>
-                                        More slot actions
-                                      </TooltipContent>
-                                    </Tooltip>
-                                  ) : null}
-                                  {slotMeals.length >= 2 ? (
-                                    <Tooltip>
-                                      <TooltipTrigger asChild>
-                                        <button
-                                          aria-label={`Drag ${type} slot`}
-                                          className={styles.slotDragHandleBtn}
-                                          draggable={
-                                            !isApplyingDrop && !dragDisabled
-                                          }
-                                          onDragEnd={scheduleClearDragState}
-                                          onDragStart={(event) =>
-                                            onDragStartSlot(
-                                              event,
-                                              slotMeals,
-                                              day,
-                                              type
-                                            )
-                                          }
-                                          type="button"
-                                        >
-                                          <DotsSixVertical
-                                            aria-hidden="true"
-                                            size={18}
-                                            weight="regular"
-                                          />
-                                        </button>
-                                      </TooltipTrigger>
-                                      <TooltipContent>
-                                        Drag entire slot
-                                      </TooltipContent>
-                                    </Tooltip>
-                                  ) : null}
-                                </div>
+                                <SlotActionsRow
+                                  addVariant="week-responsive"
+                                  desktopActionClassName={styles.slotDesktopAction}
+                                  drag={drag}
+                                  onAdd={() =>
+                                    onAddMeal(
+                                      createEmptyMealForSlot(
+                                        day,
+                                        type,
+                                        mealTypes
+                                      )
+                                    )
+                                  }
+                                  onOpenSlotManager={onOpenSlotManager}
+                                  overflow={{
+                                    isOpen:
+                                      slotActionMenu?.slotKey === emptyTargetKey,
+                                    onToggle: (event) =>
+                                      toggleSlotActionMenu(event, day, type),
+                                  }}
+                                  slotDate={day}
+                                  slotMeals={slotMeals}
+                                  slotType={type}
+                                />
                               </div>
                             )}
                           </div>
@@ -1554,64 +972,25 @@ export function WeekView({
             />
           );
         })}
-        {slotActionMenu &&
-        slotActionMenuPosition &&
-        typeof document !== "undefined"
-          ? createPortal(
-              <div
-                aria-label={`${slotActionMenu.type} meal actions`}
-                className={styles.slotActionMenu}
-                ref={slotActionMenuRef}
-                role="menu"
-                style={{
-                  left: slotActionMenuPosition.left,
-                  top: slotActionMenuPosition.top,
-                }}
-              >
-                <button
-                  className={styles.slotActionMenuItem}
-                  disabled={isApplyingDrop}
-                  onClick={() => {
-                    const menu = slotActionMenu;
-                    const menuTypes = getMealTypeProfileContext(
-                      menu.day,
-                      mealTypeProfiles
-                    ).mealTypes;
-                    onAddMeal(
-                      createEmptyMeal(
-                        new Date(menu.day),
-                        menu.type,
-                        menuTypes.find(
-                          (definition) => definition.slug === menu.type
-                        ) ?? null
-                      )
-                    );
-                    setSlotActionMenu(null);
-                  }}
-                  ref={slotActionMenuFirstItemRef}
-                  role="menuitem"
-                  type="button"
-                >
-                  <Plus aria-hidden="true" size={17} weight="regular" />
-                  Add meal
-                </button>
-                <button
-                  className={styles.slotActionMenuItem}
-                  disabled={isApplyingDrop}
-                  onClick={() => {
-                    onOpenSlotManager(slotActionMenu.day, slotActionMenu.type);
-                    setSlotActionMenu(null);
-                  }}
-                  role="menuitem"
-                  type="button"
-                >
-                  <PencilSimple aria-hidden="true" size={17} weight="regular" />
-                  Manage meals
-                </button>
-              </div>,
-              document.body
-            )
-          : null}
+        <SlotActionMenu
+          menu={slotActionMenu}
+          position={slotActionMenuPosition}
+          menuRef={menuRef}
+          firstItemRef={firstItemRef}
+          isApplyingDrop={isApplyingDrop}
+          onAddMeal={(day, type) => {
+            const menuTypes = getMealTypeProfileContext(
+              day,
+              mealTypeProfiles
+            ).mealTypes;
+            onAddMeal(createEmptyMealForSlot(day, type, menuTypes));
+            closeSlotActionMenu();
+          }}
+          onManage={(day, type) => {
+            onOpenSlotManager(day, type);
+            closeSlotActionMenu();
+          }}
+        />
       </div>
     </div>
   );
