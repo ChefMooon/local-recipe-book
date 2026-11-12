@@ -1,8 +1,8 @@
 ---
 name: meal-bank-drawer-redesign
-status: APPROVED
-verification_status: AUTOMATED_PASSED_MANUAL_PENDING
-updated: 2026-11-10
+status: COMPLETED
+verification_status: AUTOMATED_PASSED_MANUAL_COMPLETED_USER_REPORTED
+updated: 2026-11-12
 ---
 # Plan: Meal Bank drawer redesign (icon actions, persistent handle + sliding panel, undo on remove)
 
@@ -591,6 +591,10 @@ D18. Reduced motion: one `@media (prefers-reduced-motion: reduce)` block, placed
 - While collapsed, the drop message is not shown as text (the handle grows/glows and gets the hover ring); the text appears in the panel once it opens.
 - Class renames `mealBankTab*` to `mealBankHandle*`; tests 2, 4 and 5 are rewritten in Phase 2.
 - EXECUTION ROUTE CHANGE (2026-11-10, requested by user): the plan is run in the Codex desktop app by a `gpt-6.1-terra` orchestrator using `orch-luna`, with `gpt-6-luna` phase workers, instead of the Claude `/pace-orchestrate` flow (sonnet/haiku implementers, batched phase-verifier reviews). Phase `model:` and `review:` fields were replaced by `worker:` and `review: handoff|deep`; batch reviews became per-phase orchestrator handoff reviews. Scope, design decisions and phase steps are unchanged. The "Phase 4 STOP" outcome is returned to the Terra orchestrator, which decides with the user.
+
+## Manual validation update
+
+On 2026-11-12, the user confirmed that meal-bank plan validation was completed. This is a user-reported completion; individual manual checks and their results were not supplied in this session. Earlier phase results below preserve their historical evidence and pending-at-the-time notes.
 
 ## Risks and open questions
 - RESOLVED (Gate 1): undo approach confirmed as immediate delete + Undo toast.
