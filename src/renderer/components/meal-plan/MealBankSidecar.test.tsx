@@ -154,6 +154,18 @@ afterEach(() => {
 });
 
 describe("MealBankSidecar", () => {
+  it("locks Meal Bank changes and drag targets while preserving meal viewing", () => {
+    const props = renderMealBank({ writesDisabled: true, dragDisabled: true });
+    expect(screen.getByRole("button", { name: "Add a meal to the Meal Bank" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Move Freezer Chili down" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Edit Freezer Chili" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Schedule Freezer Chili as Dinner" })).toBeDisabled();
+    expect(screen.getByText("Freezer Chili")).toBeInTheDocument();
+    expect(screen.getByText("Freezer Chili").closest("button")).toHaveAttribute("draggable", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Schedule Freezer Chili as Dinner" }));
+    expect(props.onSchedule).not.toHaveBeenCalled();
+  });
+
   it("renders banked meals and schedules by visible meal type", () => {
     const props = renderMealBank();
 

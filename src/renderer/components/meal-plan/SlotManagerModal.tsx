@@ -34,6 +34,7 @@ type SlotManagerModalProps = {
   onDelete: (mealId: string) => Promise<void>;
   onAddMeal: () => void;
   onReorder: (orderedIds: string[]) => Promise<void>;
+  writesDisabled?: boolean;
 };
 
 function moveItem<T>(items: T[], fromIndex: number, toIndex: number) {
@@ -53,6 +54,7 @@ export function SlotManagerModal({
   onDelete,
   onAddMeal,
   onReorder,
+  writesDisabled = false,
 }: SlotManagerModalProps) {
   const [localMeals, setLocalMeals] = useState(slotMeals);
   const [draggedMealId, setDraggedMealId] = useState<string | null>(null);
@@ -77,6 +79,7 @@ export function SlotManagerModal({
   );
 
   const applyOrderedMeals = async (nextMeals: EditableMeal[]) => {
+    if (writesDisabled) return;
     const previousMeals = localMeals;
     setLocalMeals(nextMeals);
     setIsReordering(true);
@@ -127,7 +130,7 @@ export function SlotManagerModal({
     event: React.KeyboardEvent<HTMLDivElement>,
     mealId: string
   ) => {
-    if (!event.shiftKey || isReordering) {
+    if (writesDisabled || !event.shiftKey || isReordering) {
       return;
     }
 
@@ -143,7 +146,7 @@ export function SlotManagerModal({
   };
 
   const handleDropOnMeal = async (targetMealId: string) => {
-    if (!draggedMealId || draggedMealId === targetMealId || isReordering) {
+    if (writesDisabled || !draggedMealId || draggedMealId === targetMealId || isReordering) {
       return;
     }
 
@@ -158,7 +161,7 @@ export function SlotManagerModal({
   };
 
   const confirmDelete = async () => {
-    if (!mealPendingDelete) {
+    if (writesDisabled || !mealPendingDelete) {
       return;
     }
 
@@ -215,7 +218,7 @@ export function SlotManagerModal({
           day: "numeric",
         })}
         footerRight={
-          <Button onClick={onAddMeal} type="button" variant="accent">
+          <Button disabled={writesDisabled} onClick={() => { if (!writesDisabled) onAddMeal(); }} type="button" variant="accent">
             <Plus aria-hidden="true" size={18} weight="regular" />
             Add Meal
           </Button>
@@ -245,14 +248,15 @@ export function SlotManagerModal({
                     <TooltipTrigger asChild>
                       <button
                         className={styles.slotManagerDragHandle}
-                        disabled={isReordering}
-                        draggable={!isReordering}
+                        disabled={isReordering || writesDisabled}
+                        draggable={!isReordering && !writesDisabled}
                         onDragEnd={() => {
                           setDraggedMealId(null);
                           setDropTargetMealId(null);
                         }}
                         onDragOver={(event) => {
                           if (
+                            writesDisabled ||
                             !draggedMealId ||
                             draggedMealId === meal.id ||
                             isReordering
@@ -265,6 +269,7 @@ export function SlotManagerModal({
                           setDropTargetMealId(meal.id);
                         }}
                         onDragStart={(event) => {
+                          if (writesDisabled) return;
                           event.dataTransfer.effectAllowed = "move";
                           event.dataTransfer.setData("text/plain", meal.id);
 
@@ -324,8 +329,8 @@ export function SlotManagerModal({
                           <button
                             className={styles.slotManagerArrowBtn}
                             aria-label={`Move ${meal.name} up`}
-                            disabled={isReordering}
-                            onClick={() => void moveMealByOffset(meal.id, -1)}
+                            disabled={isReordering || writesDisabled}
+                            onClick={() => { if (!writesDisabled) void moveMealByOffset(meal.id, -1); }}
                             type="button"
                           >
                             <ArrowUp
@@ -344,8 +349,8 @@ export function SlotManagerModal({
                           <button
                             className={styles.slotManagerArrowBtn}
                             aria-label={`Move ${meal.name} down`}
-                            disabled={isReordering}
-                            onClick={() => void moveMealByOffset(meal.id, 1)}
+                            disabled={isReordering || writesDisabled}
+                            onClick={() => { if (!writesDisabled) void moveMealByOffset(meal.id, 1); }}
                             type="button"
                           >
                             <ArrowDown
@@ -363,8 +368,8 @@ export function SlotManagerModal({
                   <button
                     aria-label={`Edit ${meal.name}`}
                     className={styles.btnGhost}
-                    disabled={isReordering}
-                    onClick={() => onEdit(meal)}
+                    disabled={isReordering || writesDisabled}
+                    onClick={() => { if (!writesDisabled) onEdit(meal); }}
                     type="button"
                   >
                     Edit
@@ -372,7 +377,7 @@ export function SlotManagerModal({
                   <button
                     aria-label={`Remove ${meal.name}`}
                     className={styles.btnDelete}
-                    disabled={isReordering}
+                    disabled={isReordering || writesDisabled}
                     onClick={() => {
                       setDeleteError(undefined);
                       setMealPendingDelete(meal);
@@ -411,6 +416,7 @@ export function SlotManagerModal({
           onConfirm={() => {
             void confirmDelete();
           }}
+          writesDisabled={writesDisabled}
         />
       ) : null}
     </>

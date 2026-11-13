@@ -1,3 +1,4 @@
+import { fetchAllRecipes } from "@/lib/offline/snapshot-queries";
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
@@ -35,6 +36,8 @@ import {
   type RecipeSortOrderValue,
 } from "@shared/api/constants";
 import { LIST_REFETCH_INTERVAL_MS } from "@/lib/query-intervals";
+import { useOfflineLock } from "@/lib/offline/use-offline";
+import { NeedsConnectionState } from "@/components/offline/NeedsConnectionState";
 
 const recipesKey = recipeKeys.all;
 
@@ -128,6 +131,8 @@ export default function RecipesPage() {
   const apiReady = isServerConfigReady(config);
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const offline = useOfflineLock();
+  const writesLocked = offline.writesLocked;
   const [search, setSearch] = useState("");
   const [origin, setOrigin] = useState("");
   const [cuisine, setCuisine] = useState("");
@@ -240,7 +245,7 @@ export default function RecipesPage() {
     refetchInterval: LIST_REFETCH_INTERVAL_MS,
     retry: (failureCount, error) =>
       isRateLimitedApiError(error) ? failureCount < 1 : failureCount < 2,
-    queryFn: () => listRecipes(),
+    queryFn: fetchAllRecipes,
   });
 
   const createMutation = useMutation({
@@ -270,14 +275,16 @@ export default function RecipesPage() {
     },
   });
 
-  const visibleRecipes = recipesQuery.data ?? [];
+  const usingUnfilteredOfflineRecipes = offline.offline && !recipesQuery.data && Boolean(allRecipesQuery.data);
+  const visibleRecipes = recipesQuery.data ?? (usingUnfilteredOfflineRecipes ? allRecipesQuery.data : undefined) ?? [];
   const totalRecipes = allRecipesQuery.data?.length ?? visibleRecipes.length;
   const selectedCount = selectedIds.size;
-  const isInitialRecipeLoad = !recipesQuery.data && recipesQuery.isLoading;
+  const missingOfflineSnapshot = offline.offline && !recipesQuery.data && !allRecipesQuery.data;
+  const isInitialRecipeLoad = !recipesQuery.data && !allRecipesQuery.data && recipesQuery.isLoading;
   const isRateLimitedRecipes =
     (recipesQuery.isError && isRateLimitedApiError(recipesQuery.error)) ||
     (allRecipesQuery.isError && isRateLimitedApiError(allRecipesQuery.error));
-  const hasRecipesLoadError = recipesQuery.isError || allRecipesQuery.isError;
+  const hasRecipesLoadError = !offline.offline && (recipesQuery.isError || allRecipesQuery.isError);
 
   function retryRecipeQueries() {
     void Promise.all([recipesQuery.refetch(), allRecipesQuery.refetch()]);
@@ -299,6 +306,7 @@ export default function RecipesPage() {
     recipe: RecipePayload,
     nextValue: boolean
   ) {
+    if (writesLocked) return;
     queryClient.setQueriesData<RecipePayload[]>(
       { queryKey: recipesKey },
       (current) =>
@@ -339,6 +347,7 @@ export default function RecipesPage() {
   }
 
   async function handleExport(scope: "all" | "selected") {
+    if (writesLocked) return;
     setIsExporting(true);
     const ids = scope === "selected" ? Array.from(selectedIds) : undefined;
     try {
@@ -379,6 +388,7 @@ export default function RecipesPage() {
   }
 
   async function handleImportFile(file: File) {
+    if (writesLocked) return;
     const text = await file.text();
     const payload = JSON.parse(text) as Parameters<typeof importRecipes>[0];
     await importRecipes(payload);
@@ -386,6 +396,7 @@ export default function RecipesPage() {
   }
 
   async function handleSaveRecipe(input: Parameters<typeof createRecipe>[0]) {
+    if (writesLocked) return;
     if (editingRecipe) {
       await updateMutation.mutateAsync({ id: editingRecipe.id, recipe: input });
       setEditingRecipe(null);
@@ -429,17 +440,20 @@ export default function RecipesPage() {
             <div className="flex flex-wrap gap-2 sm:justify-end">
             <Button
               className="rounded-[10px] border-[1.5px] border-cream-dark bg-white text-[0.82rem] font-bold text-text-muted shadow-sm hover:border-green hover:bg-white hover:text-green"
-              onClick={() => setShowIngest(true)}
+              disabled={writesLocked}
+              onClick={() => { if (writesLocked) return; setShowIngest(true); }}
               size="sm"
               type="button"
               variant="outline"
             >
               Import from URL
             </Button>
-            <label className="inline-flex h-9 cursor-pointer items-center justify-center rounded-[10px] border-[1.5px] border-cream-dark bg-white px-3 text-[0.82rem] font-bold text-text-muted shadow-sm transition-all hover:border-green hover:bg-white hover:text-green">
+            <label aria-disabled={writesLocked} className={`inline-flex h-9 items-center justify-center rounded-[10px] border-[1.5px] border-cream-dark bg-white px-3 text-[0.82rem] font-bold text-text-muted shadow-sm transition-all ${writesLocked ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:border-green hover:bg-white hover:text-green"}`}>
               Import JSON
               <input
                 className="hidden"
+                aria-disabled={writesLocked}
+                disabled={writesLocked}
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   if (file) {
@@ -450,7 +464,9 @@ export default function RecipesPage() {
               />
             </label>
             <Button
+              disabled={writesLocked}
               onClick={() => {
+                if (writesLocked) return;
                 setEditingRecipe(null);
                 setIngestDraft(null);
                 setIngestWarnings([]);
@@ -463,7 +479,7 @@ export default function RecipesPage() {
               Add Recipe
             </Button>
             <Button
-              disabled={recipesQuery.isLoading}
+              disabled={writesLocked || recipesQuery.isLoading}
               onClick={() => setShowExportModal(true)}
               size="sm"
               type="button"
@@ -498,6 +514,8 @@ export default function RecipesPage() {
       />
 
       <div className="space-y-3">
+          {missingOfflineSnapshot ? <NeedsConnectionState variant="no-snapshot" /> : null}
+          {usingUnfilteredOfflineRecipes ? <p className="text-sm text-text-muted" role="status">Showing all recipes. Filters need a connection.</p> : null}
           {hasRecipesLoadError ? (
             <RouteErrorState
               onRetry={retryRecipeQueries}
@@ -509,23 +527,26 @@ export default function RecipesPage() {
             />
           ) : null}
 
-          {isInitialRecipeLoad ? (
+          {missingOfflineSnapshot ? null : isInitialRecipeLoad ? (
             <div className="rounded-card border border-cream-dark bg-white p-8 text-center text-sm text-text-muted">
               Loading recipes...
             </div>
           ) : (
             <RecipeGrid
-              onDelete={(recipe) => setRecipePendingDelete(recipe)}
+              onDelete={(recipe) => { if (!writesLocked) setRecipePendingDelete(recipe); }}
               onEdit={(recipe) => {
+                if (writesLocked) return;
                 setEditingRecipe(recipe);
                 setShowAddModal(true);
               }}
               onToggleFavourite={(recipe, nextValue) => {
+                if (writesLocked) return;
                 void handleToggleFavourite(recipe, nextValue);
               }}
               onToggleSelect={toggleSelection}
               recipes={visibleRecipes as RecipePayload[]}
               selectedIds={selectedIds}
+              writesLocked={writesLocked}
             />
           )}
       </div>
@@ -537,8 +558,12 @@ export default function RecipesPage() {
             initialRecipe={editingRecipe ?? ingestDraft}
             flaggedIngredients={ingestWarnings}
             isSaving={createMutation.isPending || updateMutation.isPending}
+            writesLocked={writesLocked}
             onClose={() => {
-              if (createMutation.isPending || updateMutation.isPending) {
+              if (
+                !writesLocked &&
+                (createMutation.isPending || updateMutation.isPending)
+              ) {
                 return;
               }
               setShowAddModal(false);
@@ -595,7 +620,7 @@ export default function RecipesPage() {
       <RecipeDeleteDialog
         isDeleting={deleteMutation.isPending}
         onConfirm={() => {
-          if (!recipePendingDelete) {
+          if (writesLocked || !recipePendingDelete) {
             return;
           }
 

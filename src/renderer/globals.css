@@ -2,6 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
+[data-offline-locked="true"] :is(button, input, select, textarea):disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 :root {
   --app-titlebar-height: 64px;
   --app-safe-area-top: env(safe-area-inset-top, 0px);

@@ -5,10 +5,11 @@ import styles from "./meal-plan.module.css";
 
 type TrashDropZoneProps = {
   visible: boolean;
+  writesDisabled?: boolean;
   onDropMeal: (mealId: string) => void;
 };
 
-export function TrashDropZone({ visible, onDropMeal }: TrashDropZoneProps) {
+export function TrashDropZone({ visible, writesDisabled = false, onDropMeal }: TrashDropZoneProps) {
   const [isActive, setIsActive] = useState(false);
 
   return (
@@ -19,7 +20,7 @@ export function TrashDropZone({ visible, onDropMeal }: TrashDropZoneProps) {
       }`}
       onDragEnter={(event) => {
         event.preventDefault();
-        if (!visible) {
+        if (!visible || writesDisabled) {
           return;
         }
 
@@ -34,7 +35,7 @@ export function TrashDropZone({ visible, onDropMeal }: TrashDropZoneProps) {
         setIsActive(false);
       }}
       onDragOver={(event) => {
-        if (!visible) {
+        if (!visible || writesDisabled) {
           return;
         }
 
@@ -46,7 +47,7 @@ export function TrashDropZone({ visible, onDropMeal }: TrashDropZoneProps) {
         event.preventDefault();
         setIsActive(false);
 
-        if (!visible) {
+        if (!visible || writesDisabled) {
           return;
         }
 

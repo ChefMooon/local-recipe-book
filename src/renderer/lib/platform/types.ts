@@ -87,6 +87,7 @@ export type LanStatus = {
     port: number;
   };
   lanEnabled: boolean;
+  publicBaseUrl: string | null;
   firewallWarning: boolean;
   candidates: Array<{ name: string; address: string }>;
   machineToken: {

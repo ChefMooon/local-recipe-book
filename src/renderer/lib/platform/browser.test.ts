@@ -192,6 +192,22 @@ describe("browser platform connection storage", () => {
     });
   });
 
+  it("falls back to the saved connection when runtime config never responds", async () => {
+    vi.useFakeTimers();
+    saveBrowserConnection({ apiUrl: "http://192.168.1.25:3001", token: "machine-token" });
+    globalThis.fetch = vi.fn(() => new Promise<Response>(() => {}));
+
+    const result = createBrowserPlatform().getServerConfig();
+    await vi.advanceTimersByTimeAsync(3000);
+
+    await expect(result).resolves.toEqual({
+      url: "http://192.168.1.25:3001",
+      token: "machine-token",
+      mode: "local",
+    });
+    vi.useRealTimers();
+  });
+
   it("persists per-device Meal Bank settings in browser localStorage", async () => {
     const platform = createBrowserPlatform();
 
@@ -237,5 +253,31 @@ describe("browser platform connection storage", () => {
     expect(apiGetter).not.toHaveBeenCalled();
 
     Reflect.deleteProperty(window, "api");
+  });
+});
+
+describe("browser runtime config on https pages", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("uses the page origin as apiUrl on an https page", async () => {
+    vi.stubGlobal("location", {
+      ...window.location,
+      protocol: "https:",
+      origin: "https://pc.example.ts.net",
+    });
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({ apiUrl: "http://10.0.0.2:3001", webUrl: "http://10.0.0.2:4173" }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )) as unknown as typeof fetch;
+
+    try {
+      const config = await createBrowserPlatform().getServerConfig();
+      expect(config?.url).toBe("https://pc.example.ts.net");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

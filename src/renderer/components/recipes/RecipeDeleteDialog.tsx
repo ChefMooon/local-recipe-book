@@ -11,6 +11,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { useOfflineLock } from "@/lib/offline/use-offline";
 
 type RecipeDeleteDialogProps = {
   isDeleting: boolean;
@@ -25,6 +26,7 @@ export function RecipeDeleteDialog({
   onOpenChange,
   recipe,
 }: RecipeDeleteDialogProps) {
+  const { writesLocked } = useOfflineLock();
   return (
     <AlertDialog
       onOpenChange={onOpenChange}
@@ -47,8 +49,8 @@ export function RecipeDeleteDialog({
           </AlertDialogCancel>
           <AlertDialogAction asChild>
             <Button
-              disabled={isDeleting || !recipe}
-              onClick={onConfirm}
+              disabled={isDeleting || !recipe || writesLocked}
+              onClick={() => { if (writesLocked) return; onConfirm(); }}
               type="button"
               variant="accent"
             >

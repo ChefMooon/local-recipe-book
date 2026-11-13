@@ -7,6 +7,7 @@ const { bootstrapDatabaseMock, publishCommittedChangeMock, prismaMock, pantrySer
     groceryList: { findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() },
     groceryItem: { aggregate: vi.fn(), create: vi.fn(), findUnique: vi.fn(), update: vi.fn(), delete: vi.fn(), findMany: vi.fn() },
     pantryGroceryLink: { findMany: vi.fn(), findFirst: vi.fn() },
+    $transaction: vi.fn(),
   },
   pantryServiceMock: { get: vi.fn(), list: vi.fn(), create: vi.fn(), applyStockAction: vi.fn() },
   pantryAttentionServiceMock: { getGroceryLinkByOperation: vi.fn(), createGroceryLink: vi.fn(), updateGroceryLinkLifecycle: vi.fn() },
@@ -47,6 +48,61 @@ describe("GroceryService Pantry lifecycle", () => {
     prismaMock.groceryItem.aggregate.mockResolvedValue({ _max: { sortOrder: null } });
     prismaMock.groceryItem.findUnique.mockResolvedValue(null);
     pantryAttentionServiceMock.getGroceryLinkByOperation.mockResolvedValue(null);
+    prismaMock.$transaction.mockImplementation(async (callback) => callback(prismaMock));
+  });
+
+  it("rolls back a checked update when its pantry transition fails, then retries", async () => {
+    let checked = false;
+    const groceryItem = item("grocery-milk", "Milk");
+    prismaMock.groceryItem.findUnique.mockImplementation(async () => ({ ...groceryItem, checked }));
+    prismaMock.groceryItem.update.mockImplementation(async () => { checked = true; });
+    prismaMock.pantryGroceryLink.findFirst.mockResolvedValue(link());
+    prismaMock.groceryList.findUnique.mockImplementation(async () => list([{ ...groceryItem, checked }]));
+    prismaMock.$transaction.mockImplementation(async (callback) => {
+      const previous = checked;
+      try { return await callback(prismaMock); } catch (error) { checked = previous; throw error; }
+    });
+    pantryAttentionServiceMock.updateGroceryLinkLifecycle.mockRejectedValueOnce(new Error("injected failure")).mockResolvedValue(link({ status: "checked" }));
+
+    const service = new GroceryService();
+    await expect(service.updateGroceryItem("list-1", "grocery-milk", { checked: true })).rejects.toThrow("injected failure");
+    expect(checked).toBe(false);
+    expect(publishCommittedChangeMock).not.toHaveBeenCalled();
+    await service.updateGroceryItem("list-1", "grocery-milk", { checked: true });
+    expect(checked).toBe(true);
+    expect(pantryAttentionServiceMock.updateGroceryLinkLifecycle).toHaveBeenCalledTimes(2);
+    await service.updateGroceryItem("list-1", "grocery-milk", { checked: true });
+    expect(pantryAttentionServiceMock.updateGroceryLinkLifecycle).toHaveBeenCalledTimes(2);
+  });
+
+  it("replays item IDs without side effects and rejects IDs in another list", async () => {
+    prismaMock.groceryList.findUnique.mockResolvedValue(list([item("grocery-milk", "Milk")]));
+    prismaMock.groceryItem.findUnique.mockResolvedValue(item("grocery-milk", "Milk"));
+    const service = new GroceryService();
+    expect((await service.createGroceryItem("list-1", { id: "grocery-milk", name: "Changed" })).items).toHaveLength(1);
+    expect(prismaMock.groceryItem.create).not.toHaveBeenCalled();
+    expect(publishCommittedChangeMock).not.toHaveBeenCalled();
+    prismaMock.groceryItem.findUnique.mockResolvedValue({ ...item("grocery-milk", "Milk"), groceryListId: "other" });
+    await expect(service.createGroceryItem("list-1", { id: "grocery-milk", name: "Milk" })).rejects.toThrow("another list");
+  });
+
+  it("refetches an item created by a competing request", async () => {
+    prismaMock.groceryList.findUnique.mockResolvedValue(list([item("grocery-milk", "Milk")]));
+    prismaMock.groceryItem.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(item("grocery-milk", "Milk"));
+    prismaMock.groceryItem.create.mockRejectedValue({ code: "P2002" });
+    await new GroceryService().createGroceryItem("list-1", { id: "grocery-milk", name: "Milk" });
+    expect(publishCommittedChangeMock).not.toHaveBeenCalled();
+  });
+
+  it("replays a list ID, including after a unique-constraint race", async () => {
+    const service = new GroceryService();
+    prismaMock.groceryList.findUnique.mockResolvedValueOnce(list());
+    await service.createGroceryList({ id: "list-1", name: "First" });
+    expect(prismaMock.groceryList.create).not.toHaveBeenCalled();
+    prismaMock.groceryList.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(list());
+    prismaMock.groceryList.create.mockRejectedValueOnce({ code: "P2002" });
+    await service.createGroceryList({ id: "list-1", name: "Race" });
+    expect(publishCommittedChangeMock).not.toHaveBeenCalled();
   });
 
   it("creates a clear ongoing Pantry Restock list and links the exact Pantry item", async () => {

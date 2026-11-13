@@ -1,3 +1,4 @@
+import { fetchGroceryList, fetchPreferences } from "@/lib/offline/snapshot-queries";
 import { useMemo, useState } from "react";
 import { Check, CookingPot, X } from "@phosphor-icons/react";
 import { useParams, useNavigate } from "react-router";
@@ -6,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchJson } from "@/lib/api";
 import { ModalShell } from "@/components/ui/ModalShell";
 import { useToast } from "@/components/providers/toast-provider";
+import { NeedsConnectionState } from "@/components/offline/NeedsConnectionState";
 import { isServerConfigReady } from "@/lib/config";
 import { useServerConfig } from "@/lib/use-server-config";
 import {
@@ -18,6 +20,9 @@ import {
 } from "@/lib/grocery";
 
 import styles from "./shop.module.css";
+import { getOfflineState } from "@/lib/offline/offline-store";
+import { getGroceryOutbox } from "@/lib/offline/grocery-outbox";
+import { useOfflineLock } from "@/lib/offline/use-offline";
 
 type PantryReviewProposal = {
   groceryItemId: string;
@@ -116,6 +121,7 @@ function GroceryShopContent({
   isMarkingAllComplete,
   markAllComplete,
   toggleItem,
+  writesDisabled,
 }: {
   groups: ReturnType<typeof groupByCategory>;
   list: GroceryList;
@@ -125,6 +131,7 @@ function GroceryShopContent({
   isMarkingAllComplete: boolean;
   markAllComplete: () => Promise<void>;
   toggleItem: (item: GroceryItem) => Promise<void>;
+  writesDisabled: boolean;
 }) {
   return (
     <div className={styles.overlay}>
@@ -160,21 +167,27 @@ function GroceryShopContent({
           </button>
           <button
             className={styles.completeBtn}
-            disabled={isMarkingAllComplete}
+            disabled={isMarkingAllComplete || writesDisabled}
             onClick={() => void markAllComplete()}
             type="button"
           >
             {isMarkingAllComplete ? "Completing..." : "Mark All Complete"}
           </button>
         </div>
+        {writesDisabled ? (
+          <p className={styles.itemMeta} role="status">
+            Grocery changes are unavailable until this tab can safely save them.
+          </p>
+        ) : null}
         {groups.map(([category, items]) => (
           <div className={styles.category} key={category}>
             <div className={styles.categoryHeader}>{category}</div>
             {items.map((item) => (
               <button
                 className={`${styles.item} ${item.checked ? styles.itemDone : ""}`}
+                aria-disabled={writesDisabled}
                 key={item.id}
-                onClick={() => void toggleItem(item)}
+                onClick={() => { if (!writesDisabled) void toggleItem(item); }}
                 type="button"
               >
                 <div
@@ -230,28 +243,26 @@ export default function GroceryShopPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const offline = useOfflineLock();
+  const offlineState = getOfflineState();
   const [isMarkingAllComplete, setIsMarkingAllComplete] = useState(false);
   const [reviewProposals, setReviewProposals] = useState<PantryReviewProposal[] | null>(null);
-  const [autoReviewPantry, setAutoReviewPantry] = useState(true);
 
   const listQuery = useQuery({
     queryKey: ["grocery-list", id],
-    queryFn: () =>
-      fetchJson<{ data: GroceryList }>(`/api/grocery-lists/${id}`).then(
-        (response) => response.data
-      ),
+    queryFn: () => fetchGroceryList(id!),
     enabled: apiReady && Boolean(id),
   });
 
   const list = listQuery.data;
-  useQuery({
+  const preferencesQuery = useQuery({
     queryKey: ["preferences"],
     enabled: apiReady,
-    queryFn: () => fetchJson<{ data: { autoReviewPantry?: boolean } }>("/api/preferences").then((response) => {
-      setAutoReviewPantry(response.data.autoReviewPantry !== false);
-      return response.data;
-    }),
+    queryFn: fetchPreferences,
   });
+  const autoReviewPantry = preferencesQuery.data?.autoReviewPantry !== false;
+  const queueReady = offline.groceryQueueEnabled && offlineState.ownership === "owned" && offlineState.snapshotReady && offlineState.queueReady && !!getGroceryOutbox();
+  const writesDisabled = (offline.offline && offline.tier === "readonly") || (offline.groceryQueueEnabled && !queueReady);
   const groups = useMemo(
     () => groupByCategory(list?.items ?? []),
     [list?.items]
@@ -260,7 +271,21 @@ export default function GroceryShopPage() {
   const pct = list ? listProgress(list.items) : 0;
 
   const toggleItem = async (item: GroceryItem) => {
-    if (!list || !id) {
+    if (!list || !id || writesDisabled) {
+      return;
+    }
+
+    if (offline.groceryQueueEnabled) {
+      const outbox = getGroceryOutbox();
+      if (!queueReady || !outbox) {
+        toast({ title: "Could not save grocery change.", description: "Offline grocery changes are unavailable in this tab.", variant: "error" });
+        return;
+      }
+      try {
+        await outbox.submit({ type: "item.update", listId: list.id, itemId: item.id, patch: { checked: !item.checked } }, item.name);
+      } catch (error) {
+        toast({ title: "Could not save grocery change.", description: error instanceof Error ? error.message : "No change was saved.", variant: "error" });
+      }
       return;
     }
 
@@ -317,7 +342,61 @@ export default function GroceryShopPage() {
   };
 
   const markAllComplete = async () => {
-    if (!list || !id || isMarkingAllComplete) {
+    if (!list || !id || isMarkingAllComplete || writesDisabled) {
+      return;
+    }
+
+    if (offline.groceryQueueEnabled) {
+      const outbox = getGroceryOutbox();
+      if (!queueReady || !outbox) {
+        toast({ title: "Could not save grocery changes.", description: "Offline grocery changes are unavailable in this tab.", variant: "error" });
+        return;
+      }
+      setIsMarkingAllComplete(true);
+      try {
+        for (const item of list.items.filter((entry) => !entry.checked)) {
+          await outbox.submit({ type: "item.update", listId: list.id, itemId: item.id, patch: { checked: true } }, item.name);
+        }
+        if (offline.offline) {
+          toast({ title: "Pantry review needs a connection and was skipped" });
+          navigate("/grocery-list");
+          return;
+        }
+        let result: Awaited<ReturnType<typeof outbox.flush>>;
+        try {
+          result = await outbox.flush();
+        } catch {
+          toast({ title: "Pantry review needs a connection and was skipped" });
+          navigate("/grocery-list");
+          return;
+        }
+        if (!result.drained || outbox.pendingCount() !== 0 || getOfflineState().reachability !== "online") {
+          toast({ title: "Pantry review needs a connection and was skipped" });
+          navigate("/grocery-list");
+          return;
+        }
+        if (autoReviewPantry) {
+          try {
+            const review = await fetchJson<{ data: PantryReviewProposal[] }>(`/api/grocery-lists/${id}/pantry-review`);
+            if (review.data.length) {
+              setReviewProposals(review.data);
+              return;
+            }
+          } catch (error) {
+            toast({
+              title: "Could not load Pantry review.",
+              description: `Grocery changes were saved, but Pantry review could not be loaded${error instanceof Error ? `: ${error.message}` : "."}`,
+              variant: "error",
+            });
+          }
+        }
+        navigate("/grocery-list");
+      } catch (error) {
+        toast({ title: "Could not save grocery changes.", description: error instanceof Error ? error.message : "No change was saved.", variant: "error" });
+        navigate("/grocery-list");
+      } finally {
+        setIsMarkingAllComplete(false);
+      }
       return;
     }
 
@@ -406,6 +485,10 @@ export default function GroceryShopPage() {
     }
   };
 
+  if (!list && offline.offline) {
+    return <NeedsConnectionState variant="no-snapshot" />;
+  }
+
   if (!list) {
     return <div>Loading shopping view...</div>;
   }
@@ -421,6 +504,7 @@ export default function GroceryShopPage() {
         markAllComplete={markAllComplete}
         pct={pct}
         toggleItem={toggleItem}
+        writesDisabled={writesDisabled}
       />
       {reviewProposals ? (
         <PantryReviewModal

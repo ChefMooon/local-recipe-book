@@ -17,6 +17,7 @@ import { QUICK_FILTER_ICON_REGISTRY } from "@/lib/icon-registry";
 import styles from "./grocery-list.module.css";
 
 type Props = {
+  readOnly?: boolean;
   lists: GroceryList[];
   selectedId: string | null;
   activeFilter: QuickFilter;
@@ -28,6 +29,7 @@ type Props = {
 };
 
 export function QuickReference({
+  readOnly = false,
   lists,
   selectedId,
   activeFilter,
@@ -89,6 +91,7 @@ export function QuickReference({
                     <button
                       aria-label={`${list.favourite ? "Remove" : "Add"} ${list.name} ${list.favourite ? "from" : "to"} favourites`}
                       className={`${styles.quickCardFav} ${list.favourite ? styles.quickCardFavActive : ""}`}
+                      disabled={readOnly}
                       onClick={(event) => {
                         event.stopPropagation();
                         onToggleFav(list.id, !list.favourite);

@@ -3,6 +3,7 @@ import { createBrowserRouter, createHashRouter } from "react-router";
 
 import { AuthenticatedAppLayout, PublicBrowserLayout } from "./app";
 import { RouteErrorBoundary } from "./components/layout/route-error-boundary";
+import { RequiresConnection } from "./components/offline/NeedsConnectionState";
 import { getPlatform } from "./lib/platform";
 import { importMealPlanRoute } from "./lib/meal-plan-route";
 
@@ -66,7 +67,14 @@ const authenticatedRoutes = [
     element: <AuthenticatedAppLayout />,
     errorElement: <RouteErrorBoundary />,
     children: [
-      { index: true, element: withRouteFallback(<HomePage />) },
+      {
+        index: true,
+        element: withRouteFallback(
+          <RequiresConnection>
+            <HomePage />
+          </RequiresConnection>
+        ),
+      },
       {
         path: "meal-plan",
         element: withRouteFallback(<MealPlanPage />, <MealPlanRouteFallback />),
@@ -92,9 +100,30 @@ const authenticatedRoutes = [
         path: "recipes/:recipeId",
         element: withRouteFallback(<RecipeDetailPage />),
       },
-      { path: "stats", element: withRouteFallback(<StatsPage />) },
-      { path: "pantry", element: withRouteFallback(<PantryPage />) },
-      { path: "settings", element: withRouteFallback(<SettingsPage />) },
+      {
+        path: "stats",
+        element: withRouteFallback(
+          <RequiresConnection>
+            <StatsPage />
+          </RequiresConnection>
+        ),
+      },
+      {
+        path: "pantry",
+        element: withRouteFallback(
+          <RequiresConnection>
+            <PantryPage />
+          </RequiresConnection>
+        ),
+      },
+      {
+        path: "settings",
+        element: withRouteFallback(
+          <RequiresConnection>
+            <SettingsPage />
+          </RequiresConnection>
+        ),
+      },
     ],
   },
 ];

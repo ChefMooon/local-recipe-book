@@ -28,6 +28,7 @@ describe("resolveLanRuntimeSettings", () => {
         lan_web_port: 4173,
         server_port: 3001,
         lan_allowed_origins: [],
+        lan_public_base_url: "",
       };
       return defaults[key];
     });
@@ -56,6 +57,7 @@ describe("resolveLanRuntimeSettings", () => {
         lan_web_port: 4173,
         server_port: 3001,
         lan_allowed_origins: [],
+        lan_public_base_url: "",
       };
       return defaults[key];
     });
@@ -89,5 +91,41 @@ describe("resolveLanRuntimeSettings", () => {
 
     expect(settings.apiAdvertisedHost).toBe("10.88.111.9");
     expect(settings.webAdvertisedHost).toBe("10.88.111.9");
+  });
+
+  it("adds a configured public HTTPS origin to allowed origins", () => {
+    mockGetSetting.mockImplementation((key: string) => ({
+      lan_enabled: true,
+      lan_web_enabled: true,
+      lan_api_port: 3001,
+      lan_web_port: 4173,
+      server_port: 3001,
+      lan_allowed_origins: ["https://extra.example"],
+      lan_public_base_url: "https://book.example/",
+    })[key]);
+
+    const settings = resolveLanRuntimeSettings(3001);
+    expect(settings.publicBaseUrl).toBe("https://book.example");
+    expect(settings.allowedOrigins).toContain("https://book.example");
+    expect(settings.allowedOrigins).toContain("https://extra.example");
+  });
+
+  it("keeps public URL empty for invalid config and preserves LAN feature gates", () => {
+    mockGetSetting.mockImplementation((key: string) => ({
+      lan_enabled: false,
+      lan_web_enabled: false,
+      lan_api_port: 3001,
+      lan_web_port: 4173,
+      server_port: 3001,
+      lan_allowed_origins: [],
+      lan_public_base_url: "http://book.example",
+    })[key]);
+
+    const settings = resolveLanRuntimeSettings(3001);
+    expect(settings.publicBaseUrl).toBeNull();
+    expect(settings.lanEnabled).toBe(false);
+    expect(settings.webEnabled).toBe(false);
+    expect(settings.apiUrl).toBe("http://127.0.0.1:3001");
+    expect(settings.webUrl).toBe("http://127.0.0.1:4173");
   });
 });

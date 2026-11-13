@@ -22,6 +22,7 @@ Before making changes, review the focused documentation file for that domain.
 | Development workflow and commands | `docs/developer-guide.md` | Setup, run, test, build, and feature implementation workflow |
 | System architecture and runtime model | `docs/architecture.md` | Process boundaries, runtime modes, data flow, and auth |
 | LAN and browser access | `docs/lan-browser-access.md` | Trusted-device LAN/browser access, token lifecycle, and troubleshooting |
+| Tailscale HTTPS and offline setup | `docs/tailscale-https-setup.md` | Same-origin HTTPS proxy setup for the offline-capable PWA |
 | Electron IPC contracts | `docs/ipc-channels.md` | Canonical request-response and push channel reference |
 | App settings and environment configuration | `docs/local-recipe-book-config.md` | Settings keys/defaults, env vars, and preference contracts |
 | Frontend standards | `docs/STYLE-GUIDE.md` | Visual/UX implementation standards for frontend work |

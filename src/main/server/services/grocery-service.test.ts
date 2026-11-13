@@ -5,8 +5,13 @@ const { bootstrapDatabaseMock, prismaMock } = vi.hoisted(() => ({
   prismaMock: {
     groceryList: {
       findMany: vi.fn(),
+      findUnique: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+    },
+    groceryItem: {
+      findUnique: vi.fn(),
+      create: vi.fn(),
     },
     syncState: {
       findUnique: vi.fn().mockResolvedValue(null),
@@ -24,6 +29,7 @@ vi.mock("../lib/prisma", () => ({
 }));
 
 import { GroceryService } from "./grocery-service";
+import { GroceryNotFoundError } from "../lib/grocery-errors";
 
 type GroceryListRow = {
   id: string;
@@ -65,8 +71,20 @@ describe("GroceryService", () => {
   beforeEach(() => {
     bootstrapDatabaseMock.mockClear();
     prismaMock.groceryList.findMany.mockReset();
+    prismaMock.groceryList.findUnique.mockReset();
+    prismaMock.groceryList.findUnique.mockResolvedValue(createListRow({ id: "list-1", date: null, createdAt: "2026-05-01T12:00:00.000Z" }));
     prismaMock.groceryList.create.mockReset();
     prismaMock.groceryList.update.mockReset();
+    prismaMock.groceryItem.findUnique.mockReset();
+    prismaMock.groceryItem.create.mockReset();
+  });
+
+  it("reports the exact conflict when a client item id belongs to another list", async () => {
+    prismaMock.groceryItem.findUnique.mockResolvedValue({ id: "item-1", groceryListId: "other-list" });
+
+    await expect(new GroceryService().createGroceryItem("list-1", { id: "item-1", name: "Milk" }))
+      .rejects.toThrow("Grocery item id already exists in another list");
+    expect(prismaMock.groceryItem.create).not.toHaveBeenCalled();
   });
 
   it("sorts ongoing lists first by newest createdAt, then dated lists by date", async () => {
@@ -148,5 +166,13 @@ describe("GroceryService", () => {
         data: expect.objectContaining({ date: null }),
       })
     );
+  });
+
+  it("rejects updates to a missing list with a typed not-found error", async () => {
+    prismaMock.groceryList.findUnique.mockResolvedValue(null);
+
+    await expect(new GroceryService().updateGroceryList("missing", { name: "Weekly" }))
+      .rejects.toBeInstanceOf(GroceryNotFoundError);
+    expect(prismaMock.groceryList.update).not.toHaveBeenCalled();
   });
 });

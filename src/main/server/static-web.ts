@@ -5,6 +5,7 @@ import { isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { app } from "electron";
 
 import { getSetting } from "../settings/store";
+import { hostMatchesPublicBaseUrl } from "../../shared/config/public-base-url";
 import { resolveLanRuntimeSettings, type LanRuntimeSettings } from "./lib/lan";
 
 let staticServer: Server | null = null;
@@ -85,14 +86,27 @@ export async function startStaticWebServer(
     const requestUrl = request.url ?? "/";
 
     if (requestUrl.startsWith("/runtime-config.json")) {
+      const publicBaseUrl = staticSettings?.publicBaseUrl;
+      const forwardedHost = request.headers["x-forwarded-host"];
+      const forwardedHostValue = Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost;
+      const requestHost = typeof forwardedHostValue === "string"
+        ? forwardedHostValue.split(",", 1)[0]?.trim()
+        : request.headers.host;
+      const usePublicBaseUrl = Boolean(
+        publicBaseUrl && hostMatchesPublicBaseUrl(requestHost, publicBaseUrl)
+      );
       response.writeHead(200, {
         "Content-Type": "application/json; charset=utf-8",
         "Cache-Control": "no-store",
       });
       response.end(
         JSON.stringify({
-          apiUrl: staticSettings?.apiUrl ?? null,
-          webUrl: staticSettings?.webUrl ?? null,
+          apiUrl: usePublicBaseUrl && staticSettings?.lanEnabled
+            ? publicBaseUrl
+            : staticSettings?.apiUrl ?? null,
+          webUrl: usePublicBaseUrl && staticSettings?.webEnabled
+            ? publicBaseUrl
+            : staticSettings?.webUrl ?? null,
           version: app.getVersion(),
         })
       );

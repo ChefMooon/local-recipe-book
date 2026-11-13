@@ -33,6 +33,9 @@ export type NetworkSettingsProps = {
   description: string;
   id: string;
   lanAdvertisedHostDraft: string;
+  lanLinkType: "secure" | "lan";
+  lanPublicBaseUrlDraft: string;
+  lanPublicBaseUrlError: string | null;
   lanEnabledDraft: boolean;
   lanPairingAutoRenew: boolean;
   lanPairingCode: PairingCodeResult | null;
@@ -47,6 +50,8 @@ export type NetworkSettingsProps = {
   machineApiKeyDraft: string;
   platformLanManagement: boolean;
   onAdvertisedHostChange: (value: string) => void;
+  onLanLinkTypeChange: (value: "secure" | "lan") => void;
+  onPublicBaseUrlChange: (value: string) => void;
   onCloseLanQrModal: () => void;
   onConnectionModeChange: (checked: boolean) => void;
   onCopyLanPairingCode: () => void;
@@ -101,6 +106,9 @@ export function NetworkSettings({
   description,
   id,
   lanAdvertisedHostDraft,
+  lanLinkType,
+  lanPublicBaseUrlDraft,
+  lanPublicBaseUrlError,
   lanEnabledDraft,
   lanPairingAutoRenew,
   lanPairingCode,
@@ -115,6 +123,8 @@ export function NetworkSettings({
   machineApiKeyDraft,
   platformLanManagement,
   onAdvertisedHostChange,
+  onLanLinkTypeChange,
+  onPublicBaseUrlChange,
   onCloseLanQrModal,
   onConnectionModeChange,
   onCopyLanPairingCode,
@@ -271,6 +281,55 @@ export function NetworkSettings({
                   />
                 )}
               </div>
+              <div className={styles.fieldGroup} style={{ marginTop: "1rem" }}>
+                <label className={styles.fieldLabel} htmlFor="lan-public-base-url">
+                  Public HTTPS address (optional)
+                </label>
+                <input
+                  aria-describedby="lan-public-base-url-hint"
+                  className={styles.select}
+                  id="lan-public-base-url"
+                  type="text"
+                  value={lanPublicBaseUrlDraft}
+                  onChange={(event) => onPublicBaseUrlChange(event.target.value)}
+                  placeholder="https://my-pc.example.ts.net"
+                />
+                <p className={styles.fieldHint} id="lan-public-base-url-hint">
+                  Full https address of a proxy that serves this app and its /api
+                  on one address. Required for offline shopping. See the
+                  Tailscale HTTPS setup guide.
+                </p>
+                {lanPublicBaseUrlError ? (
+                  <p className={styles.fieldHint} role="alert">
+                    {lanPublicBaseUrlError}
+                  </p>
+                ) : null}
+                <p className={styles.fieldHint}>
+                  Offline shopping (editing grocery lists without a connection)
+                  only works over the HTTPS setup. Over plain LAN HTTP the app
+                  is read-only when the server is unreachable.
+                </p>
+              </div>
+              {lanStatus?.publicBaseUrl ? (
+                <div className={styles.fieldGroup} style={{ marginTop: "1rem" }}>
+                  <label className={styles.fieldLabel} htmlFor="lan-link-type">
+                    Link type
+                  </label>
+                  <select
+                    className={styles.select}
+                    id="lan-link-type"
+                    value={lanLinkType}
+                    onChange={(event) =>
+                      onLanLinkTypeChange(
+                        event.target.value === "lan" ? "lan" : "secure"
+                      )
+                    }
+                  >
+                    <option value="secure">Secure (HTTPS)</option>
+                    <option value="lan">Local network (HTTP)</option>
+                  </select>
+                </div>
+              ) : null}
               {lanStatus?.firewallWarning && (
                 <div
                   style={{
@@ -428,8 +487,18 @@ export function NetworkSettings({
               lanStatus?.web.url ? (
                 <Suspense fallback={null}>
                   <LanQrCodeModal
-                    apiUrl={lanStatus.api.url}
-                    browserUrl={lanStatus.web.url}
+                    apiUrl={
+                      browserConnectionUrl.startsWith("https:") &&
+                      lanStatus.publicBaseUrl
+                        ? lanStatus.publicBaseUrl
+                        : lanStatus.api.url
+                    }
+                    browserUrl={
+                      browserConnectionUrl.startsWith("https:") &&
+                      lanStatus.publicBaseUrl
+                        ? lanStatus.publicBaseUrl
+                        : lanStatus.web.url
+                    }
                     connectionUrl={browserConnectionUrl}
                     onClose={onCloseLanQrModal}
                     onCopied={onLanQrCopied}

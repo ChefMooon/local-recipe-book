@@ -11,6 +11,7 @@ import {
 import styles from "./grocery-list.module.css";
 
 type Props = {
+  readOnly?: boolean;
   item: GroceryItem;
   index: number;
   total: number;
@@ -25,6 +26,7 @@ type Props = {
 };
 
 export function ItemRow({
+  readOnly = false,
   item,
   index,
   total,
@@ -48,16 +50,18 @@ export function ItemRow({
   return (
     <div
       className={`${styles.itemRow} ${dragging ? styles.itemRowDragging : ""} ${dropPosition === "before" ? styles.itemRowDropBefore : ""} ${dropPosition === "after" ? styles.itemRowDropAfter : ""}`}
-      draggable
+      draggable={!readOnly}
       onDragEnd={() => {
         setDragging(false);
         onDragEndItem();
       }}
       onDragOver={(event) => {
+        if (readOnly) return;
         event.preventDefault();
         onDragHoverItem(item.id, getDropPosition(event));
       }}
       onDragStart={() => {
+        if (readOnly) return;
         setDragging(true);
         onDragStartItem(item.id);
       }}
@@ -73,31 +77,35 @@ export function ItemRow({
         <input
           aria-label={`Mark ${item.name} as collected`}
           checked={item.checked}
+          disabled={readOnly}
           className={styles.itemCheck}
-          onChange={(event) => onUpdate({ checked: event.target.checked })}
+          onChange={(event) => { if (!readOnly) onUpdate({ checked: event.target.checked }); }}
           type="checkbox"
         />
         <input
           aria-label="Item name"
+          disabled={readOnly}
           className={`${styles.itemNameInput} ${item.checked ? styles.itemDone : ""}`}
-          onChange={(event) => onUpdate({ name: event.target.value })}
+          onChange={(event) => { if (!readOnly) onUpdate({ name: event.target.value }); }}
           placeholder="Item name..."
           value={item.name}
         />
         <div className={styles.itemQtyRow}>
           <input
             aria-label={`Quantity for ${item.name}`}
+            disabled={readOnly}
             className={styles.itemQtyInput}
             min="0"
-            onChange={(event) => onUpdate({ qty: event.target.value })}
+            onChange={(event) => { if (!readOnly) onUpdate({ qty: event.target.value }); }}
             placeholder="Qty"
             type="text"
             value={item.qty ?? ""}
           />
           <select
             aria-label={`Unit for ${item.name}`}
+            disabled={readOnly}
             className={styles.itemUnitSelect}
-            onChange={(event) => onUpdate({ unit: event.target.value })}
+            onChange={(event) => { if (!readOnly) onUpdate({ unit: event.target.value }); }}
             value={item.unit ?? ""}
           >
             {UNITS.map((unit) => (
@@ -110,8 +118,9 @@ export function ItemRow({
         {item.pantryLink ? <span className={styles.pantryLinkBadge} title="This item is linked to a Pantry item; it is not purchased stock">Pantry {item.pantryLink.status === "active" ? "linked" : item.pantryLink.status}</span> : null}
         <select
           aria-label={`Category for ${item.name}`}
+          disabled={readOnly}
           className={styles.itemCatSelect}
-          onChange={(event) => onUpdate({ category: event.target.value })}
+          onChange={(event) => { if (!readOnly) onUpdate({ category: event.target.value }); }}
           value={item.category}
         >
           {CATEGORIES.map((category) => (
@@ -123,7 +132,7 @@ export function ItemRow({
         <div className={styles.itemRowActions}>
           <Tooltip>
             <TooltipTrigger asChild>
-              <button aria-label="Move item up" className={styles.iconBtn} disabled={index === 0} onClick={() => onMove(-1)} type="button">
+              <button aria-label="Move item up" className={styles.iconBtn} disabled={readOnly || index === 0} onClick={() => onMove(-1)} type="button">
                 <ArrowUp aria-hidden="true" size={18} />
               </button>
             </TooltipTrigger>
@@ -131,7 +140,7 @@ export function ItemRow({
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <button aria-label="Move item down" className={styles.iconBtn} disabled={index === total - 1} onClick={() => onMove(1)} type="button">
+              <button aria-label="Move item down" className={styles.iconBtn} disabled={readOnly || index === total - 1} onClick={() => onMove(1)} type="button">
                 <ArrowDown aria-hidden="true" size={18} />
               </button>
             </TooltipTrigger>
@@ -147,7 +156,7 @@ export function ItemRow({
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <button aria-label={`Remove ${item.name}`} className={`${styles.iconBtn} ${styles.itemDeleteBtn}`} onClick={onDelete} type="button">
+              <button aria-label={`Remove ${item.name}`} className={`${styles.iconBtn} ${styles.itemDeleteBtn}`} disabled={readOnly} onClick={onDelete} type="button">
                 <X aria-hidden="true" size={18} />
               </button>
             </TooltipTrigger>
@@ -161,8 +170,9 @@ export function ItemRow({
             <label className={styles.itemExtraLabel}>Notes / Brand</label>
             <input
               aria-label={`Notes for ${item.name}`}
+              disabled={readOnly}
               className={styles.itemExtraInput}
-              onChange={(event) => onUpdate({ notes: event.target.value })}
+              onChange={(event) => { if (!readOnly) onUpdate({ notes: event.target.value }); }}
               placeholder="e.g. Free-range, organic..."
               value={item.notes ?? ""}
             />
@@ -171,8 +181,9 @@ export function ItemRow({
             <label className={styles.itemExtraLabel}>Linked Meal</label>
             <input
               aria-label={`Linked meal for ${item.name}`}
+              disabled={readOnly}
               className={styles.itemExtraInput}
-              onChange={(event) => onUpdate({ meal: event.target.value })}
+              onChange={(event) => { if (!readOnly) onUpdate({ meal: event.target.value }); }}
               placeholder="e.g. Roast Chicken"
               value={item.meal ?? ""}
             />

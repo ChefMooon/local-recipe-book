@@ -17,6 +17,7 @@ import { ItemRow } from "./ItemRow";
 import styles from "./grocery-list.module.css";
 
 type Props = {
+  readOnly?: boolean;
   list: GroceryList;
   onUpdateList: (id: string, updates: Partial<GroceryList>) => Promise<void>;
   onDeleteList: (id: string) => Promise<void>;
@@ -32,6 +33,7 @@ type Props = {
 };
 
 export function ListEditor({
+  readOnly = false,
   list,
   onUpdateList,
   onDeleteList,
@@ -77,6 +79,7 @@ export function ListEditor({
   const pct = listProgress(list.items);
 
   const saveName = async () => {
+    if (readOnly) { setNameValue(list.name); setEditingName(false); return; }
     if (nameValue.trim() && nameValue !== list.name) {
       await onUpdateList(list.id, { name: nameValue.trim() });
     }
@@ -84,6 +87,7 @@ export function ListEditor({
   };
 
   const moveItem = async (index: number, delta: -1 | 1) => {
+    if (readOnly) return;
     const next = [...list.items];
     const target = index + delta;
     if (target < 0 || target >= next.length) {
@@ -106,6 +110,7 @@ export function ListEditor({
     targetItemId: string,
     position: "before" | "after"
   ) => {
+    if (readOnly) { clearDragState(); return; }
     if (!draggedItemId || draggedItemId === targetItemId) {
       clearDragState();
       return;
@@ -150,6 +155,7 @@ export function ListEditor({
               <input
                 aria-label="List name"
                 className={styles.editorNameInput}
+                disabled={readOnly}
                 onBlur={() => {
                   void saveName();
                 }}
@@ -169,7 +175,7 @@ export function ListEditor({
             ) : (
               <h2
                 className={styles.editorName}
-                onClick={() => setEditingName(true)}
+                onClick={() => { if (!readOnly) setEditingName(true); }}
               >
                 {list.name}
               </h2>
@@ -177,6 +183,7 @@ export function ListEditor({
             <div className={styles.editorHeaderMeta}>
               <button
                 className={styles.editorDateBtn}
+                disabled={readOnly}
                 onClick={() => setEditingDate(true)}
                 title="Change date"
                 type="button"
@@ -205,6 +212,7 @@ export function ListEditor({
                 <button
                   aria-label={`Delete list ${list.name}`}
                   className={styles.btnDeleteList}
+                  disabled={readOnly}
                   onClick={() => setShowDeleteConfirm(true)}
                   type="button"
                 >
@@ -236,6 +244,7 @@ export function ListEditor({
                   ? dragOverState.position
                   : null
               }
+              readOnly={readOnly}
               index={index}
               item={item}
               key={item.id}
@@ -263,6 +272,7 @@ export function ListEditor({
           <input
             aria-label="Add grocery item"
             className={styles.editorAddInput}
+            disabled={readOnly}
             onChange={(event) => setNewItemName(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && newItemName.trim()) {
@@ -275,6 +285,7 @@ export function ListEditor({
           />
           <button
             className={styles.btnAddItem}
+            disabled={readOnly || !newItemName.trim()}
             onClick={() => {
               if (!newItemName.trim()) {
                 return;
@@ -325,6 +336,7 @@ export function ListEditor({
                     aria-label="Ongoing list"
                     checked={isOngoing}
                     className={styles.formCheckbox}
+                    disabled={readOnly}
                     onChange={(event) => {
                       const checked = event.target.checked;
                       setIsOngoing(checked);
@@ -340,7 +352,7 @@ export function ListEditor({
                   aria-label="List date"
                   autoFocus
                   className={styles.formInput}
-                  disabled={isOngoing}
+                  disabled={readOnly || isOngoing}
                   onChange={(event) => setDateValue(event.target.value)}
                   type="date"
                   value={dateValue}
@@ -361,6 +373,7 @@ export function ListEditor({
               </button>
               <button
                 className={styles.btnCreate}
+                disabled={readOnly}
                 onClick={() => {
                   if (isOngoing) {
                     void onUpdateList(list.id, { date: null });
@@ -418,6 +431,7 @@ export function ListEditor({
               </button>
               <button
                 className={styles.btnCreate}
+                disabled={readOnly}
                 onClick={() => {
                   void onDeleteList(list.id);
                   setShowDeleteConfirm(false);

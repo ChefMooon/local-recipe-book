@@ -1,3 +1,4 @@
+import { fetchMealsInRange, fetchUnscheduledMeals, mealsRangeKey } from "@/lib/offline/snapshot-queries";
 import {
   keepPreviousData,
   useMutation,
@@ -51,14 +52,12 @@ import {
   getTypeConfig,
   insertMealIdRelative,
   isSameSlot,
-  toBankMeal,
   type MealPlanDropAnchor,
   type MealPlanDropTarget,
   type MealPlanDragPayload,
   resolveDropTargetSlot,
   MONTHS,
   normalizeMealDate,
-  toEditableMeal,
   toRangeByView,
   type CalendarMealType,
   type CalendarMeal,
@@ -72,7 +71,6 @@ import {
   createMeal,
   fetchJson,
   fetchBlob,
-  listUnscheduledMeals,
   reorderUnscheduledMeals,
   reorderSlotMeals as reorderSlotMealsApi,
 } from "@/lib/api";
@@ -84,6 +82,7 @@ import { pickMealContentFields, toMealSnapshot } from "@/lib/meal-payload";
 import { mealToRecipePayload } from "@/lib/meal-to-recipe";
 import { useMealTypeProfiles } from "@/lib/use-meal-types";
 import { useMealSubTypeDefinitions } from "@/lib/use-meal-types";
+import { useOfflineLock } from "@/lib/offline/use-offline";
 import { getPlatform } from "@/lib/platform";
 import {
   importMealPlanDayView,
@@ -263,14 +262,11 @@ async function captureMealPhoto(meal: Pick<EditableMeal, "photoUrl" | "photoData
   return { photoDataUrl, photoFileName: meal.photoFileName ?? null };
 }
 
-function toIsoString(date: Date) {
-  return date.toISOString();
-}
-
 export default function MealPlanPage() {
   const navigate = useNavigate();
   const platform = useMemo(() => getPlatform(), []);
   const config = useServerConfig();
+  const { writesLocked, offline } = useOfflineLock();
   const apiReady = isServerConfigReady(config);
   const [view, setView] = useState<CalView>(resolveInitialMealPlanView);
   const [highlightedProfileId, setHighlightedProfileId] = useState<
@@ -319,7 +315,7 @@ export default function MealPlanPage() {
   const queryClient = useQueryClient();
   const { toast, setDragging } = useToast();
   const { recordAction, restoreDelete, undo, redo, canUndo, canRedo } =
-    useMealUndoRedo();
+    useMealUndoRedo(writesLocked);
   const [saveAsRecipeMeal, setSaveAsRecipeMeal] = useState<EditableMeal | null>(
     null
   );
@@ -354,42 +350,26 @@ export default function MealPlanPage() {
   });
 
   const dateRange = useMemo(() => toRangeByView(view, date), [view, date]);
-  const mealsQueryKey = useMemo(
-    () =>
-      [
-        "meals",
-        view,
-        dateRange.from.toISOString(),
-        dateRange.to.toISOString(),
-      ] as const,
-    [dateRange.from, dateRange.to, view]
-  );
+  const mealsQueryKey = useMemo(() => mealsRangeKey(view, date), [view, date]);
 
   const mealsQuery = useQuery({
     queryKey: mealsQueryKey,
     placeholderData: keepPreviousData,
     enabled: apiReady,
     refetchInterval: LIST_REFETCH_INTERVAL_MS,
-    queryFn: async () => {
-      const path = `/api/meals?from=${encodeURIComponent(toIsoString(dateRange.from))}&to=${encodeURIComponent(
-        toIsoString(dateRange.to)
-      )}`;
-      const response = await fetchJson<{ data: CalendarMeal[] }>(path);
-      return response.data.map(toEditableMeal);
-    },
+    queryFn: () => fetchMealsInRange(mealsQueryKey[2], mealsQueryKey[3]),
   });
 
   const unscheduledMealsQuery = useQuery({
     queryKey: ["meals", "unscheduled"] as const,
     enabled: apiReady,
     refetchInterval: LIST_REFETCH_INTERVAL_MS,
-    queryFn: async () => {
-      const response = await listUnscheduledMeals();
-      return response.map(toBankMeal);
-    },
+    queryFn: fetchUnscheduledMeals,
   });
 
   const meals = mealsQuery.data ?? [];
+  const showOfflineRangeMessage =
+    offline && (!mealsQuery.data || mealsQuery.isPlaceholderData);
   const bankMeals = unscheduledMealsQuery.data ?? [];
   const mealTypeProfilesQuery = useMealTypeProfiles();
     const mealSubTypesQuery = useMealSubTypeDefinitions();
@@ -661,7 +641,7 @@ export default function MealPlanPage() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (editMeal || trashPendingMeal || slotManagerState) return;
+      if (writesLocked || editMeal || trashPendingMeal || slotManagerState) return;
 
       const active = document.activeElement;
       if (
@@ -691,7 +671,7 @@ export default function MealPlanPage() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [editMeal, slotManagerState, trashPendingMeal, undo, redo]);
+  }, [editMeal, slotManagerState, trashPendingMeal, undo, redo, writesLocked]);
 
   const switchView = (nextView: CalView) => {
     setView(nextView);
@@ -727,6 +707,7 @@ export default function MealPlanPage() {
     summary: string,
     options: { record?: boolean } = {}
   ) => {
+    if (writesLocked) return null;
     const currentMeals =
       queryClient.getQueryData<EditableMeal[]>(mealsQueryKey) ?? meals;
     const currentSlotMeals = getOrderedSlotMeals(
@@ -786,6 +767,7 @@ export default function MealPlanPage() {
       sortOrder?: number;
     }
   ) => {
+    if (writesLocked) return null;
     const payload: {
       date?: string;
       mealType?: ReturnType<typeof fromCalendarMealType>;
@@ -821,6 +803,7 @@ export default function MealPlanPage() {
   };
 
   const moveMealToBank = async (mealId: string) => {
+    if (writesLocked) return;
     const meal = meals.find((entry) => entry.id === mealId);
     if (!meal) {
       return;
@@ -862,6 +845,7 @@ export default function MealPlanPage() {
   };
 
   const handleDropMealToBank = async (mealId: string) => {
+    if (writesLocked) return;
     try {
       await moveMealToBank(mealId);
     } finally {
@@ -875,6 +859,7 @@ export default function MealPlanPage() {
     targetDate: Date,
     targetType: CalendarMealType
   ) => {
+    if (writesLocked) return;
     const normalizedTargetDate = normalizeMealDate(targetDate);
     const targetDefinition = findMealTypeDefinition(targetType, normalizedTargetDate);
 
@@ -914,6 +899,7 @@ export default function MealPlanPage() {
   };
 
   const saveBankMeal = async (updatedMeal: EditableMeal) => {
+    if (writesLocked) return;
     if (!bankEditMeal) {
       return;
     }
@@ -1030,6 +1016,7 @@ export default function MealPlanPage() {
     servings: number,
     personalNote: string
   ) => {
+    if (writesLocked) return;
     const payload = buildBankMealDraftFromRecipe(recipe, servings, personalNote);
     const created = await createMeal(payload);
 
@@ -1044,6 +1031,7 @@ export default function MealPlanPage() {
   };
 
   const duplicateBankMeal = async (meal: BankMeal) => {
+    if (writesLocked) return;
     const content = pickMealContentFields(meal);
     const draft = {
       name: content.name,
@@ -1076,6 +1064,7 @@ export default function MealPlanPage() {
   };
 
   const deleteBankMeal = async (meal: BankMeal) => {
+    if (writesLocked) return;
     const content = pickMealContentFields(meal);
     let photo: { photoDataUrl: string | null; photoFileName: string | null };
     try {
@@ -1151,6 +1140,7 @@ export default function MealPlanPage() {
   };
 
   const onSaveMeal = async (updatedMeal: EditableMeal) => {
+    if (writesLocked) return;
     const normalizedDate = normalizeMealDate(updatedMeal.date);
     const photoMutationFields = {
       photoDataUrl: updatedMeal.photoDataUrl,
@@ -1214,6 +1204,7 @@ export default function MealPlanPage() {
     targetType: CalendarMealType,
     options: { record?: boolean } = {}
   ) => {
+    if (writesLocked) return null;
     if (!meal.id) {
       return null;
     }
@@ -1270,7 +1261,7 @@ export default function MealPlanPage() {
         toDate: normalizedTargetDate.toISOString(),
         toType: fromCalendarMealType(targetType),
         toMealTypeDefinitionId: targetDefinition?.id ?? null,
-        ...(typeof updated.sortOrder === "number"
+        ...(typeof updated?.sortOrder === "number"
           ? { toSortOrder: updated.sortOrder }
           : {}),
         summary: `Moved ${meal.name}`,
@@ -1297,6 +1288,7 @@ export default function MealPlanPage() {
     targetMeal: EditableMeal,
     insertAfter: boolean
   ) => {
+    if (writesLocked) return;
     if (!draggedMeal.id || !targetMeal.id || draggedMeal.id === targetMeal.id) {
       return;
     }
@@ -1421,6 +1413,7 @@ export default function MealPlanPage() {
     sourceSlot: { date: Date; type: CalendarMealType },
     targetSlot: { date: Date; type: CalendarMealType }
   ) => {
+    if (writesLocked) return;
     if (
       isSameSlot(
         sourceSlot.date,
@@ -1468,6 +1461,7 @@ export default function MealPlanPage() {
     targetMeal: EditableMeal,
     insertAfter: boolean
   ) => {
+    if (writesLocked) return;
     if (!draggedMeal.id || !targetMeal.id) {
       return;
     }
@@ -1533,6 +1527,7 @@ export default function MealPlanPage() {
     payload: Extract<MealPlanDragPayload, { kind: "bank-meal" }>,
     target: MealPlanDropTarget
   ) => {
+    if (writesLocked) return;
     const draggedMeal = bankMeals.find((meal) => meal.id === payload.mealId);
     if (!draggedMeal) {
       return;
@@ -1568,6 +1563,7 @@ export default function MealPlanPage() {
     action: DropIntentAction,
     retainedDraggedMeal?: EditableMeal
   ) => {
+    if (writesLocked) return;
     if (payload.kind === "bank-meal") {
       await dropBankMeal(payload, target);
       return;
@@ -1616,6 +1612,7 @@ export default function MealPlanPage() {
     target: MealPlanDropTarget,
     anchor: MealPlanDropAnchor
   ) => {
+    if (writesLocked) return;
     if (payload.kind === "bank-meal") {
       await dropBankMeal(payload, target);
       return;
@@ -1690,6 +1687,7 @@ export default function MealPlanPage() {
   };
 
   const onApplyPendingDropIntent = async (action: DropIntentAction) => {
+    if (writesLocked) return;
     const nextIntent = pendingDropIntent;
 
     if (!nextIntent || isApplyingPendingDrop) {
@@ -1712,6 +1710,7 @@ export default function MealPlanPage() {
   };
 
   const deleteMealById = async (mealId: string) => {
+    if (writesLocked) return;
     await fetchJson<{ data: { id: string } }>(`/api/meals/${mealId}`, {
       method: "DELETE",
     });
@@ -1722,6 +1721,7 @@ export default function MealPlanPage() {
   const createMealFromSnapshot = async (
     snapshot: DeletedMealSnapshot | BankMealRestoreSnapshot
   ) => {
+    if (writesLocked) return "";
     const isBankMeal = snapshot.date === null;
     const content = pickMealContentFields(snapshot);
     const draft = {
@@ -1777,6 +1777,7 @@ export default function MealPlanPage() {
   };
 
   const onDeleteMeal = async (mealId: string) => {
+    if (writesLocked) return;
     const mealToDelete = meals.find((entry) => entry.id === mealId);
     let photo: { photoDataUrl: string | null; photoFileName: string | null } = { photoDataUrl: null, photoFileName: null };
     if (mealToDelete) {
@@ -1818,6 +1819,7 @@ export default function MealPlanPage() {
   };
 
   const onTrashDropMeal = (mealId: string) => {
+    if (writesLocked) return;
     const meal = meals.find((entry) => entry.id === mealId);
     if (!meal) {
       return;
@@ -1829,6 +1831,7 @@ export default function MealPlanPage() {
   };
 
   const onConfirmTrashDelete = async () => {
+    if (writesLocked) return;
     if (!trashPendingMeal?.id) {
       return;
     }
@@ -1888,12 +1891,14 @@ export default function MealPlanPage() {
   };
 
   const handleSaveAsRecipe = async (meal: EditableMeal) => {
+    if (writesLocked) return;
     setSaveAsRecipeConflict(null);
     setSaveAsRecipeMeal(meal);
     setEditMeal(null);
   };
 
   const handleSaveRecipeConflict = (conflict: RecipeConflict) => {
+    if (writesLocked) return;
     setSaveAsRecipeConflict(conflict);
     toast({
       title: "Recipe name already exists",
@@ -1937,6 +1942,7 @@ export default function MealPlanPage() {
     : null;
 
   const handleSaveRecipeFromMeal = async (input: CreateRecipeInput) => {
+    if (writesLocked) return;
     if (!saveAsRecipeMeal) return;
     const mealToLink = saveAsRecipeMeal;
     const recipe = await createRecipeMutation.mutateAsync(input);
@@ -1981,6 +1987,7 @@ export default function MealPlanPage() {
   };
 
   const handleLinkExistingRecipe = async () => {
+    if (writesLocked) return;
     if (!saveAsRecipeMeal?.id || !saveAsRecipeConflict || isLinkingExistingRecipe) {
       return;
     }
@@ -2020,6 +2027,7 @@ export default function MealPlanPage() {
   };
 
   const handleUnlinkRecipe = async (meal: EditableMeal) => {
+    if (writesLocked) return;
     if (!meal.id || !meal.linkedRecipe) return;
 
     try {
@@ -2072,6 +2080,7 @@ export default function MealPlanPage() {
     mealType: string;
     mealTypeDefinitionId: string | null;
   }) => {
+    if (writesLocked) return;
     if (!duplicateMeal) {
       return;
     }
@@ -2155,6 +2164,7 @@ export default function MealPlanPage() {
           <div className={styles.pageHeaderRight}>
           <button
             className={styles.btnAddMeal}
+            disabled={writesLocked}
             onClick={() => openEditMeal(createEmptyMeal(new Date(date), ""))}
             type="button"
           >
@@ -2192,7 +2202,7 @@ export default function MealPlanPage() {
               <button
                 aria-label="Undo last meal plan action"
                 className={styles.undoRedoBtn}
-                disabled={!canUndo}
+                disabled={!canUndo || writesLocked}
                 onClick={() => {
                   void undo();
                 }}
@@ -2204,7 +2214,7 @@ export default function MealPlanPage() {
               <button
                 aria-label="Redo last meal plan action"
                 className={styles.undoRedoBtn}
-                disabled={!canRedo}
+                disabled={!canRedo || writesLocked}
                 onClick={() => {
                   void redo();
                 }}
@@ -2257,12 +2267,14 @@ export default function MealPlanPage() {
           <MealBankSidecar
             activeDate={date}
             collapsed={isMealBankCollapsed}
+            dragDisabled={writesLocked}
             error={unscheduledMealsQuery.error}
             isCalendarMealDragging={isDraggingMeal}
             isLoading={unscheduledMealsQuery.isLoading}
             mealTypes={mealTypeDefinitions}
             meals={bankMeals}
             placement={mealBankPlacement}
+            writesDisabled={writesLocked}
             onAddCustomMeal={() => {
               setBankRecipeSearchError(null);
               setBankEditMeal({
@@ -2301,6 +2313,7 @@ export default function MealPlanPage() {
             onDropMealToBank={handleDropMealToBank}
             onEdit={setBankEditMeal}
             onReorder={async (orderedIds) => {
+              if (writesLocked) return;
               await reorderUnscheduledMeals(orderedIds);
               await queryClient.invalidateQueries({ queryKey: ["meals"], exact: false });
             }}
@@ -2309,7 +2322,12 @@ export default function MealPlanPage() {
           />
         ) : null}
         <div className={styles.calCard}>
-          {!mealsQuery.isLoading && view === "day" ? (
+          {showOfflineRangeMessage ? (
+            <div className="p-6 text-center text-sm text-text-muted" role="status">
+              This period isn’t saved for offline use.
+            </div>
+          ) : null}
+          {!showOfflineRangeMessage && !mealsQuery.isLoading && view === "day" ? (
             <DeferredContentErrorBoundary
               key={`day-${deferredRevision}`}
               onDismiss={() => switchView("week")}
@@ -2321,6 +2339,8 @@ export default function MealPlanPage() {
                   meals={meals}
                   mealTypeProfiles={mealTypeProfiles}
                   highlightedProfileId={highlightedProfileId}
+                  dragDisabled={writesLocked}
+                  writesDisabled={writesLocked}
                   onEdit={(meal) => openEditMeal(meal)}
                   onAddMeal={(meal) => openEditMeal(meal, "calendar-slot")}
                   onOpenSlotManager={openSlotManager}
@@ -2330,13 +2350,15 @@ export default function MealPlanPage() {
               </Suspense>
             </DeferredContentErrorBoundary>
           ) : null}
-          {view === "week" ? (
+          {!showOfflineRangeMessage && view === "week" ? (
             <WeekView
               date={date}
               isDuplicateMealOpen={duplicateMeal !== null}
               meals={meals}
               mealTypeProfiles={mealTypeProfiles}
               highlightedProfileId={highlightedProfileId}
+              dragDisabled={writesLocked}
+              writesDisabled={writesLocked}
               onEdit={(meal) => openEditMeal(meal)}
               onAddMeal={(meal) => openEditMeal(meal, "calendar-slot")}
               onDuplicateMeal={setDuplicateMeal}
@@ -2345,7 +2367,7 @@ export default function MealPlanPage() {
               setDate={setDate}
             />
           ) : null}
-          {!mealsQuery.isLoading && view === "month" ? (
+          {!showOfflineRangeMessage && !mealsQuery.isLoading && view === "month" ? (
             <DeferredContentErrorBoundary
               key={`month-${deferredRevision}`}
               onDismiss={() => switchView("week")}
@@ -2357,6 +2379,7 @@ export default function MealPlanPage() {
                   meals={meals}
                   mealTypeProfiles={mealTypeProfiles}
                   highlightedProfileId={highlightedProfileId}
+                  writesDisabled={writesLocked}
                   onEdit={(meal) => openEditMeal(meal)}
                   onAddMeal={(meal) => openEditMeal(meal, "calendar-slot")}
                   onRequestDayView={() => switchView("day")}
@@ -2371,12 +2394,14 @@ export default function MealPlanPage() {
           <MealBankSidecar
             activeDate={date}
             collapsed={isMealBankCollapsed}
+            dragDisabled={writesLocked}
             error={unscheduledMealsQuery.error}
             isCalendarMealDragging={isDraggingMeal}
             isLoading={unscheduledMealsQuery.isLoading}
             mealTypes={mealTypeDefinitions}
             meals={bankMeals}
             placement={mealBankPlacement}
+            writesDisabled={writesLocked}
             onAddCustomMeal={() => {
               setBankRecipeSearchError(null);
               setBankEditMeal({
@@ -2415,6 +2440,7 @@ export default function MealPlanPage() {
             onDropMealToBank={handleDropMealToBank}
             onEdit={setBankEditMeal}
             onReorder={async (orderedIds) => {
+              if (writesLocked) return;
               await reorderUnscheduledMeals(orderedIds);
               await queryClient.invalidateQueries({ queryKey: ["meals"], exact: false });
             }}
@@ -2429,11 +2455,12 @@ export default function MealPlanPage() {
         anchor={pendingDropIntent?.anchor ?? null}
         isApplying={isApplyingPendingDrop}
         isOpen={Boolean(pendingDropIntent)}
+        writesDisabled={writesLocked}
         onCancel={() => setPendingDropIntent(null)}
         onSelect={(action) => onApplyPendingDropIntent(action)}
       />
 
-      <TrashDropZone visible={isDraggingMeal} onDropMeal={onTrashDropMeal} />
+      <TrashDropZone visible={isDraggingMeal} writesDisabled={writesLocked} onDropMeal={onTrashDropMeal} />
 
       {isMenuExportOpen ? (
         <DeferredContentErrorBoundary
@@ -2524,6 +2551,7 @@ export default function MealPlanPage() {
               meal={editMeal}
               mealSubTypes={mealSubTypes}
               mealTypeProfiles={mealTypeProfiles}
+              readOnly={writesLocked}
               onClose={() => setEditMeal(null)}
               onDelete={onDeleteMeal}
               onSave={onSaveMeal}
@@ -2546,6 +2574,7 @@ export default function MealPlanPage() {
               meal={bankEditProxy}
               mealSubTypes={mealSubTypes}
               mealTypeProfiles={mealTypeProfiles}
+              readOnly={writesLocked}
               onClose={() => setBankEditMeal(null)}
               onDelete={async (mealId) => {
                 await deleteMealById(mealId);
@@ -2570,6 +2599,7 @@ export default function MealPlanPage() {
             <DuplicateMealModal
               error={duplicateMealError}
               isDuplicating={isDuplicatingMeal}
+              writesDisabled={writesLocked}
               isOpen
               meal={duplicateMeal}
               mealTypeProfiles={mealTypeProfiles}
@@ -2600,6 +2630,7 @@ export default function MealPlanPage() {
             <SlotManagerModal
               mealTypeDefinition={slotManagerMealTypeDefinition}
               onAddMeal={() => {
+                if (writesLocked) return;
                 const slot = slotManagerState;
                 closeSlotManager(false);
                 openEditMeal(
@@ -2628,6 +2659,7 @@ export default function MealPlanPage() {
               slotDate={slotManagerState.date}
               slotMeals={slotManagerMeals}
               slotType={slotManagerState.type}
+              writesDisabled={writesLocked}
             />
           </Suspense>
         </DeferredContentErrorBoundary>
@@ -2642,6 +2674,7 @@ export default function MealPlanPage() {
           <Suspense fallback={<DeferredContentFallback />}>
             <AddRecipeModal
               open
+              writesLocked={writesLocked}
               focusTitleRequestKey={recipeTitleFocusRequestKey}
               initialRecipe={mealToRecipePayload(saveAsRecipeMeal)}
               isSaving={createRecipeMutation.isPending}
@@ -2681,6 +2714,7 @@ export default function MealPlanPage() {
                 }
               }}
               open
+              writesDisabled={writesLocked}
             />
           </Suspense>
         </DeferredContentErrorBoundary>
@@ -2731,7 +2765,7 @@ export default function MealPlanPage() {
             </button>
             <button
               className={styles.btnSave}
-              disabled={!saveAsRecipeMeal?.id || isLinkingExistingRecipe}
+              disabled={writesLocked || !saveAsRecipeMeal?.id || isLinkingExistingRecipe}
               onClick={() => {
                 void handleLinkExistingRecipe();
               }}
@@ -2770,7 +2804,7 @@ export default function MealPlanPage() {
       ) : null}
 
 
-      {mealsQuery.error ? (
+      {mealsQuery.error && !showOfflineRangeMessage ? (
         <p
           className={styles.pageSub}
           style={{ marginTop: "0.85rem", color: "#A0441A" }}

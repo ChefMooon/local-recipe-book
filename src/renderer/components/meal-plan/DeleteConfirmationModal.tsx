@@ -7,6 +7,7 @@ type DeleteConfirmationModalProps = {
   mealName: string;
   isOpen: boolean;
   isLoading: boolean;
+  writesDisabled?: boolean;
   error?: string;
   onConfirm: () => void;
   onCancel: () => void;
@@ -16,6 +17,7 @@ export function DeleteConfirmationModal({
   mealName,
   isOpen,
   isLoading,
+  writesDisabled = false,
   error,
   onConfirm,
   onCancel,
@@ -36,8 +38,8 @@ export function DeleteConfirmationModal({
           </Button>
           <Button
             autoFocus
-            disabled={isLoading}
-            onClick={onConfirm}
+            disabled={isLoading || writesDisabled}
+            onClick={() => { if (!writesDisabled) onConfirm(); }}
             type="button"
             variant="danger"
           >

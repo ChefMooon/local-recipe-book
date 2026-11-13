@@ -58,6 +58,7 @@ type WeekViewProps = {
   isDuplicateMealOpen?: boolean;
   highlightedProfileId?: string | null;
   dragDisabled?: boolean;
+  writesDisabled?: boolean;
   setDate: (date: Date) => void;
   onEdit: (meal: EditableMeal) => void;
   onAddMeal?: (meal: EditableMeal) => void;
@@ -208,6 +209,7 @@ export function WeekView({
   isDuplicateMealOpen = false,
   highlightedProfileId,
   dragDisabled = false,
+  writesDisabled = false,
   setDate,
   onEdit,
   onAddMeal = onEdit,
@@ -835,6 +837,7 @@ export function WeekView({
                               <SlotEmpty
                                 className={styles.weekSlotEmpty}
                                 clearInsertAfterOnLeave
+                                disabled={writesDisabled}
                                 drag={drag}
                                 onAdd={() =>
                                   onAddMeal(
@@ -902,6 +905,7 @@ export function WeekView({
                                   addVariant="week-responsive"
                                   desktopActionClassName={styles.slotDesktopAction}
                                   drag={drag}
+                                  writesDisabled={writesDisabled}
                                   onAdd={() =>
                                     onAddMeal(
                                       createEmptyMealForSlot(

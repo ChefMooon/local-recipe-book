@@ -8,6 +8,7 @@ type DropIntentPopoverProps = {
   isOpen: boolean;
   anchor: { x: number; y: number } | null;
   isApplying?: boolean;
+  writesDisabled?: boolean;
   onSelect: (action: DropIntentAction) => void;
   onCancel: () => void;
 };
@@ -16,6 +17,7 @@ export function DropIntentPopover({
   isOpen,
   anchor,
   isApplying = false,
+  writesDisabled = false,
   onSelect,
   onCancel,
 }: DropIntentPopoverProps) {
@@ -111,16 +113,16 @@ export function DropIntentPopover({
       <div className={styles.dropIntentActions}>
         <button
           className={styles.dropIntentPrimaryBtn}
-          disabled={isApplying}
-          onClick={() => onSelect("insert")}
+          disabled={isApplying || writesDisabled}
+          onClick={() => { if (!writesDisabled) onSelect("insert"); }}
           type="button"
         >
           Insert here
         </button>
         <button
           className={styles.dropIntentGhostBtn}
-          disabled={isApplying}
-          onClick={() => onSelect("swap")}
+          disabled={isApplying || writesDisabled}
+          onClick={() => { if (!writesDisabled) onSelect("swap"); }}
           type="button"
         >
           Swap

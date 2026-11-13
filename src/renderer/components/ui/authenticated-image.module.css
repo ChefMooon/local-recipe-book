@@ -1,0 +1,11 @@
+.offlinePlaceholder {
+  align-items: center;
+  color: var(--text-muted);
+  display: grid;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  min-height: 4rem;
+  overflow-wrap: anywhere;
+  text-align: center;
+}

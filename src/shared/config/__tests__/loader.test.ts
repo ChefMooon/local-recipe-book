@@ -182,6 +182,8 @@ describe("typed settings contract", () => {
     expect(normalizeStoredAppSetting("server_mode", "invalid")).toBe("local");
     expect(normalizeStoredAppSetting("app_close_to_tray", "yes")).toBe(true);
     expect(normalizeStoredAppSetting("lan_enabled", undefined)).toBe(false);
+    expect(normalizeStoredAppSetting("lan_public_base_url", undefined)).toBe("");
+    expect(APP_SETTING_DEFAULTS.lan_public_base_url).toBe("");
     expect(normalizeStoredAppSetting("ui_theme", "dark")).toBe("dark");
     expect(APP_SETTING_DEFAULTS.app_launch_at_login).toBe(false);
     expect(APP_SETTING_DEFAULTS.app_launch_minimized).toBe(false);

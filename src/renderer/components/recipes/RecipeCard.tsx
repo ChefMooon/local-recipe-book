@@ -19,6 +19,7 @@ type RecipeCardProps = {
   onToggleFavourite?: (recipe: RecipePayload, nextValue: boolean) => void;
   onEdit?: (recipe: RecipePayload) => void;
   onDelete?: (recipe: RecipePayload) => void;
+  writesLocked?: boolean;
 };
 
 export function RecipeCard({
@@ -28,6 +29,7 @@ export function RecipeCard({
   onToggleFavourite,
   onEdit,
   onDelete,
+  writesLocked = false,
 }: RecipeCardProps) {
   const hasDifficulty = Boolean(recipe.difficulty?.trim());
   const hasPrepTime = recipe.prepTime != null;
@@ -67,6 +69,7 @@ export function RecipeCard({
               <TooltipTrigger asChild>
                 <Button
                   aria-label={`${recipe.favourite ? "Remove" : "Add"} ${recipe.title} ${recipe.favourite ? "from" : "to"} favourites`}
+                  disabled={writesLocked}
                   className={`h-4 min-h-8 w-4 min-w-8 rounded-[4px] border p-0 ${recipe.favourite ? "border-orange/30 bg-orange/10 text-orange hover:bg-orange/15 hover:text-orange" : "border-cream-dark bg-cream text-text-muted hover:border-orange/40 hover:bg-orange/5 hover:text-orange"}`}
                   onClick={() => onToggleFavourite(recipe, !recipe.favourite)}
                   size="icon"
@@ -90,6 +93,7 @@ export function RecipeCard({
               <TooltipTrigger asChild>
                 <Button
                   aria-label={`Edit ${recipe.title}`}
+                  disabled={writesLocked}
                   className="h-4 min-h-8 w-4 min-w-8 rounded-[4px] p-0 text-text-muted hover:text-green"
                   onClick={() => onEdit(recipe)}
                   size="icon"
@@ -107,6 +111,7 @@ export function RecipeCard({
               <TooltipTrigger asChild>
                 <Button
                   aria-label={`Delete ${recipe.title}`}
+                  disabled={writesLocked}
                   className="h-4 min-h-8 w-4 min-w-8 rounded-[4px] p-0 text-text-muted hover:text-orange"
                   onClick={() => onDelete(recipe)}
                   size="icon"

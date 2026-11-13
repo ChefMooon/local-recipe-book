@@ -93,4 +93,23 @@ describe("DropIntentPopover", () => {
     expect(screen.getByRole("button", { name: /Swap/i })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Cancel/i })).toBeDisabled();
   });
+
+  it("locks drop confirmations while leaving cancel available", () => {
+    const onSelect = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      <DropIntentPopover
+        anchor={{ x: 20, y: 20 }}
+        isOpen
+        writesDisabled
+        onCancel={onCancel}
+        onSelect={onSelect}
+      />
+    );
+    expect(screen.getByRole("button", { name: /Insert here/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Swap/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Cancel/i })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: /Insert here/i }));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
 });

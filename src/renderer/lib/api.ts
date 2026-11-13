@@ -50,6 +50,15 @@ import {
   resetConfigCache,
 } from "./config";
 import { getPlatform, markBrowserConnectionStale } from "./platform";
+import { ServerUnreachableError } from "./offline/errors";
+import {
+  getOfflineState,
+  isServerUnreachable,
+  requestConnectionRecheck,
+  waitForQueueDrain,
+  waitForSnapshotReady,
+} from "./offline/offline-store";
+import { purgeOfflineData } from "./offline/purge";
 
 export type SettingsPreferences = PreferencesPayload;
 export type { MealTypeDefinitionPayload, MealTypeProfilePayload };
@@ -132,7 +141,7 @@ function getAuthHeaders(): Record<string, string> {
   return { "Authorization": `Bearer ${token}` };
 }
 
-function handleRejectedBrowserToken(): void {
+async function handleRejectedBrowserToken(): Promise<void> {
   if (getPlatform().runtime !== "browser") return;
 
   markBrowserConnectionStale(
@@ -140,8 +149,43 @@ function handleRejectedBrowserToken(): void {
   );
   resetConfigCache();
 
-  if (!window.location.pathname.startsWith("/connect")) {
-    window.location.replace("/connect");
+  try {
+    await purgeOfflineData();
+  } catch (error) {
+    console.error("Offline browser data could not be purged after token rejection.", error);
+    if (!window.location.pathname.startsWith("/connect")) {
+      window.location.replace("/connect?offlineCleanup=unverified");
+      return;
+    }
+  }
+  if (!window.location.pathname.startsWith("/connect")) window.location.replace("/connect");
+}
+
+async function guardApiRequest(path: string, method = "GET"): Promise<void> {
+  if (getOfflineState().tier !== "none" && !getOfflineState().snapshotReady && method.toUpperCase() === "GET") {
+    await waitForSnapshotReady();
+  }
+  if (getOfflineState().tier === "full" && method.toUpperCase() === "GET" && /^\/?api\/grocery-lists(?:[/?]|$)/.test(path) && !getOfflineState().queueReady) {
+    throw new ServerUnreachableError("Grocery data is waiting for its durable offline queue");
+  }
+  if (getOfflineState().tier === "full" && method.toUpperCase() !== "GET" && /^\/?api\/grocery-lists(?:[/?]|$)/.test(path) && !getOfflineState().queueReady) {
+    throw new ServerUnreachableError("Grocery writes are waiting for their durable offline queue");
+  }
+  if (getOfflineState().tier !== "none" && method.toUpperCase() === "GET" && /^\/?api\/grocery-lists(?:[/?]|$)/.test(path) && getOfflineState().pendingCount > 0) {
+    await waitForQueueDrain();
+    if (getOfflineState().pendingCount > 0) {
+      throw new ServerUnreachableError("Pending grocery changes have not synced yet");
+    }
+  }
+  if (isServerUnreachable()) throw new ServerUnreachableError();
+}
+
+async function guardedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch (error) {
+    requestConnectionRecheck();
+    throw error;
   }
 }
 
@@ -150,7 +194,8 @@ export async function fetchJson<T>(
   init?: RequestInit
 ): Promise<T> {
   const url = `${getApiBase()}${path}`;
-  const response = await fetch(url, {
+  await guardApiRequest(path, init?.method);
+  const response = await guardedFetch(url, {
     ...init,
     cache: "no-store",
     headers: {
@@ -164,7 +209,7 @@ export async function fetchJson<T>(
     let payload: ApiErrorBody | undefined;
 
     if (response.status === 401) {
-      handleRejectedBrowserToken();
+      await handleRejectedBrowserToken();
     }
 
     try {
@@ -216,7 +261,8 @@ async function fetchBinary(pathOrUrl: string): Promise<BinaryResponse> {
     ? pathOrUrl
     : `${getApiBase()}${pathOrUrl.startsWith("/") ? pathOrUrl : `/${pathOrUrl}`}`;
 
-  const response = await fetch(url, {
+  await guardApiRequest(pathOrUrl);
+  const response = await guardedFetch(url, {
     cache: "no-store",
     headers: {
       ...getAuthHeaders(),
@@ -227,7 +273,7 @@ async function fetchBinary(pathOrUrl: string): Promise<BinaryResponse> {
     let payload: ApiErrorBody | undefined;
 
     if (response.status === 401) {
-      handleRejectedBrowserToken();
+      await handleRejectedBrowserToken();
     }
 
     try {
@@ -620,7 +666,8 @@ export async function ingestRecipe(
     onProgress?: (event: Extract<IngestProgressEvent, { type: "progress" }>) => void;
   } = {}
 ): Promise<IngestResult> {
-  const response = await fetch(`${getApiBase()}/api/recipes/ingest`, {
+  await guardApiRequest("/api/recipes/ingest", "POST");
+  const response = await guardedFetch(`${getApiBase()}/api/recipes/ingest`, {
     method: "POST",
     body: JSON.stringify({ url }),
     cache: "no-store",
@@ -633,7 +680,7 @@ export async function ingestRecipe(
 
   if (!response.ok) {
     if (response.status === 401) {
-      handleRejectedBrowserToken();
+      await handleRejectedBrowserToken();
     }
 
     let message = `Request failed with status ${response.status}`;

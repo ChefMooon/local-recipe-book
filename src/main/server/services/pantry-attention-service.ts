@@ -10,6 +10,7 @@ import {
 import type { PantryAttentionPayload, PantryGroceryLinkPayload } from "@shared/types";
 import { bootstrapDatabase } from "../lib/bootstrap";
 import { prisma } from "../lib/prisma";
+import type { Prisma } from "@prisma/client";
 import { derivePantryAttention, type PantryAttentionView } from "./pantry-attention-policy";
 
 type AttentionRow = {
@@ -262,10 +263,10 @@ export class PantryAttentionService {
     return serializeLink(row as LinkRow);
   }
 
-  async updateGroceryLinkLifecycle(input: PantryGroceryLinkLifecycle) {
+  async updateGroceryLinkLifecycle(input: PantryGroceryLinkLifecycle, transaction?: Prisma.TransactionClient) {
     const parsed = PantryGroceryLinkLifecycleSchema.parse(input);
     await bootstrapDatabase();
-    const row = await prisma.$transaction(async (tx) => {
+    const update = async (tx: Prisma.TransactionClient) => {
       const existing = await tx.pantryGroceryLink.findUnique({
         where: { operationIdentity: parsed.operationIdentity },
       });
@@ -317,7 +318,8 @@ export class PantryAttentionService {
         });
       }
       return updated;
-    });
+    };
+    const row = transaction ? await update(transaction) : await prisma.$transaction(update);
     return serializeLink(row as LinkRow);
   }
 }

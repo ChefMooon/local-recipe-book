@@ -1,0 +1,52 @@
+.state {
+  margin: 2rem auto;
+  max-width: 42rem;
+  border: 1px solid rgba(59, 94, 69, 0.12);
+  border-radius: 16px;
+  background: var(--card);
+  padding: 1.25rem;
+  box-shadow: var(--shadow);
+}
+
+.title {
+  margin: 0;
+  color: var(--orange);
+  font-family: Georgia, serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.description {
+  margin: 0.4rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.8rem;
+  margin-top: 1rem;
+}
+
+.links a,
+.connectLink {
+  color: var(--green);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.links a:focus-visible,
+.connectLink:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.connectLink {
+  display: inline-block;
+  margin-top: 1rem;
+}

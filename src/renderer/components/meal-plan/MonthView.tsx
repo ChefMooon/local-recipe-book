@@ -27,6 +27,7 @@ type MonthViewProps = {
   meals: EditableMeal[];
   mealTypeProfiles: MealTypeProfilePayload[];
   highlightedProfileId?: string | null;
+  writesDisabled?: boolean;
   setDate: (date: Date) => void;
   onRequestDayView?: () => void;
   onRequestWeekView?: () => void;
@@ -53,6 +54,7 @@ export function MonthView({
   meals,
   mealTypeProfiles,
   highlightedProfileId,
+  writesDisabled = false,
   setDate,
   onRequestDayView,
   onRequestWeekView,
@@ -376,6 +378,7 @@ export function MonthView({
                         {typeConfig.label}
                       </span>
                       <button
+                        disabled={writesDisabled}
                         className={styles.slotAddMoreBtn}
                         onClick={() => {
                           onAddMeal(

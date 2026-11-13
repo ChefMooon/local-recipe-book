@@ -25,6 +25,7 @@ type SlotActionsRowProps = {
   slotType: CalendarMealType;
   addVariant: "day-text" | "week-responsive";
   desktopActionClassName?: string;
+  writesDisabled?: boolean;
   onAdd: () => void;
   onOpenSlotManager: (date: Date, type: CalendarMealType) => void;
   overflow?: {
@@ -43,9 +44,10 @@ export function SlotActionsRow({
   onAdd,
   onOpenSlotManager,
   overflow,
+  writesDisabled = false,
 }: SlotActionsRowProps) {
   const hasMultipleMeals = slotMeals.length >= 2;
-  const disabled = Boolean(drag.draggedPayload) || drag.isApplyingDrop;
+  const disabled = writesDisabled || Boolean(drag.draggedPayload) || drag.isApplyingDrop;
   const desktopActionClass = desktopActionClassName
     ? ` ${desktopActionClassName}`
     : "";
@@ -161,6 +163,7 @@ type SlotEmptyProps = {
   className: string;
   onAdd: () => void;
   clearInsertAfterOnLeave?: boolean;
+  disabled?: boolean;
 };
 
 export function SlotEmpty({
@@ -171,6 +174,7 @@ export function SlotEmpty({
   className,
   onAdd,
   clearInsertAfterOnLeave = false,
+  disabled = false,
 }: SlotEmptyProps) {
   const active = drag.dropTargetKey === targetKey;
 
@@ -193,6 +197,7 @@ export function SlotEmpty({
   return (
     <button
       className={`${className} ${styles.emptySlotButton} ${active ? styles.slotDropTarget : ""}`}
+      disabled={disabled}
       onClick={onAdd}
       {...drag.getSlotEmptyButtonDropProps({
         targetKey,

@@ -96,6 +96,10 @@ npm run build:web
 
 Produces a standalone browser-ready build in `out/web/`. Used by the static web process when LAN mode is enabled and included in packaged builds.
 
+The web build also runs the `swPrecachePlugin` (`vite-plugins/sw-precache.mts`), which prepends `self.__LRB_PRECACHE__ = {buildId, urls};` to `out/web/sw.js` so the installed PWA can launch offline. In dev the service worker stays pass-through.
+
+Type-check (no npm script): `npx tsc --noEmit -p tsconfig.web.json` and `npx tsc --noEmit -p tsconfig.node.json`. Both currently report pre-existing errors unrelated to the offline work, so compare against a baseline rather than expecting zero.
+
 ### Browser UI dev server
 
 ```bash

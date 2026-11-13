@@ -6,6 +6,7 @@ import { pantryService } from "./pantry-service";
 import { pantryAttentionService } from "./pantry-attention-service";
 import type { PantryCompletionDecision } from "@shared/schemas/grocery-pantry-review-schemas";
 import { normalizePantryIdentity } from "@shared/schemas/pantry-schemas";
+import { GroceryConflictError, GroceryNotFoundError } from "../lib/grocery-errors";
 
 type SerializedPantryLink = {
   id: string;
@@ -14,6 +15,10 @@ type SerializedPantryLink = {
   status: string;
   active: boolean;
 };
+
+function isUniqueConstraintError(error: unknown) {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
+}
 
 async function getPantryLinks(groceryItemIds: string[]) {
   const links = new Map<string, SerializedPantryLink>();
@@ -92,6 +97,7 @@ async function serializeGroceryList(groceryList: {
 }
 
 type CreateListInput = {
+  id?: string;
   name: string;
   date?: string | Date | null;
   favourite?: boolean;
@@ -113,6 +119,7 @@ type UpdateListInput = {
 };
 
 type CreateItemInput = {
+  id?: string;
   name: string;
   qty?: string;
   unit?: string;
@@ -212,7 +219,7 @@ async function getListOrThrow(id: string) {
   });
 
   if (!groceryList) {
-    throw new Error("Grocery list not found");
+    throw new GroceryNotFoundError("Grocery list not found");
   }
 
   return groceryList;
@@ -449,31 +456,46 @@ export class GroceryService {
   async createGroceryList(input: CreateListInput) {
     await bootstrapDatabase();
 
+    if (input.id) {
+      const existing = await this.getGroceryList(input.id);
+      if (existing) return existing;
+    }
+
     const parsedDate =
       input.date === undefined ? undefined : toDate(input.date);
 
-    const groceryList = await prisma.groceryList.create({
-      data: {
-        name: input.name,
-        date: parsedDate,
-        favourite: input.favourite ?? false,
-        items: {
-          create: (input.items ?? []).map((item, index) => ({
-            name: item.name,
-            qty: item.qty,
-            unit: item.unit,
-            category: item.category ?? "Other",
-            notes: item.notes,
-            meal: item.meal,
-            checked: item.checked ?? false,
-            sortOrder: index,
-          })),
+    let groceryList;
+    try {
+      groceryList = await prisma.groceryList.create({
+        data: {
+          id: input.id,
+          name: input.name,
+          date: parsedDate,
+          favourite: input.favourite ?? false,
+          items: {
+            create: (input.items ?? []).map((item, index) => ({
+              name: item.name,
+              qty: item.qty,
+              unit: item.unit,
+              category: item.category ?? "Other",
+              notes: item.notes,
+              meal: item.meal,
+              checked: item.checked ?? false,
+              sortOrder: index,
+            })),
+          },
         },
-      },
-      include: {
-        items: true,
-      },
-    });
+        include: {
+          items: true,
+        },
+      });
+    } catch (error) {
+      if (input.id && isUniqueConstraintError(error)) {
+        const existing = await this.getGroceryList(input.id);
+        if (existing) return existing;
+      }
+      throw error;
+    }
 
     await publishCommittedChange("groceryList", "create", groceryList.id);
     return serializeGroceryList(groceryList);
@@ -481,6 +503,7 @@ export class GroceryService {
 
   async updateGroceryList(id: string, input: UpdateListInput) {
     await bootstrapDatabase();
+    await getListOrThrow(id);
 
     const data: {
       name?: string;
@@ -528,6 +551,17 @@ export class GroceryService {
 
   async createGroceryItem(groceryListId: string, input: CreateItemInput) {
     await bootstrapDatabase();
+    await getListOrThrow(groceryListId);
+
+    const existingItem = async () => {
+      if (!input.id) return null;
+      const existing = await prisma.groceryItem.findUnique({ where: { id: input.id } });
+      if (!existing) return null;
+      if (existing.groceryListId !== groceryListId) throw new GroceryConflictError("Grocery item id already exists in another list");
+      return serializeGroceryList(await getListOrThrow(groceryListId));
+    };
+    const existing = await existingItem();
+    if (existing) return existing;
 
     const maxOrder = await prisma.groceryItem.aggregate({
       where: { groceryListId },
@@ -536,19 +570,28 @@ export class GroceryService {
       },
     });
 
-    await prisma.groceryItem.create({
-      data: {
-        groceryListId,
-        name: input.name,
-        qty: input.qty,
-        unit: input.unit,
-        category: input.category ?? "Other",
-        notes: input.notes,
-        meal: input.meal,
-        checked: input.checked ?? false,
-        sortOrder: (maxOrder._max.sortOrder ?? -1) + 1,
-      },
-    });
+    try {
+      await prisma.groceryItem.create({
+        data: {
+          id: input.id,
+          groceryListId,
+          name: input.name,
+          qty: input.qty,
+          unit: input.unit,
+          category: input.category ?? "Other",
+          notes: input.notes,
+          meal: input.meal,
+          checked: input.checked ?? false,
+          sortOrder: (maxOrder._max.sortOrder ?? -1) + 1,
+        },
+      });
+    } catch (error) {
+      if (input.id && isUniqueConstraintError(error)) {
+        const raced = await existingItem();
+        if (raced) return raced;
+      }
+      throw error;
+    }
 
     await publishCommittedChange("groceryList", "update", groceryListId);
     return serializeGroceryList(await getListOrThrow(groceryListId));
@@ -561,37 +604,50 @@ export class GroceryService {
   ) {
     await bootstrapDatabase();
 
-    const existing = await prisma.groceryItem.findUnique({
-      where: { id: itemId },
-      select: { groceryListId: true, checked: true },
+    const pantryItemId = await prisma.$transaction(async (tx) => {
+      const existing = await tx.groceryItem.findUnique({
+        where: { id: itemId },
+        select: { groceryListId: true, checked: true },
+      });
+
+      if (!existing || existing.groceryListId !== groceryListId) {
+        throw new GroceryNotFoundError("Grocery item not found");
+      }
+
+      await tx.groceryItem.update({
+        where: {
+          id: itemId,
+        },
+        data: {
+          name: input.name,
+          qty: input.qty,
+          unit: input.unit,
+          category: input.category,
+          notes: input.notes,
+          meal: input.meal,
+          checked: input.checked,
+        },
+      });
+
+      if (input.checked !== undefined && input.checked !== existing.checked) {
+        const link = await tx.pantryGroceryLink.findFirst({
+          where: { groceryItemId: itemId },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        });
+        if (link) {
+          await pantryAttentionService.updateGroceryLinkLifecycle({
+            linkId: link.id,
+            status: input.checked ? "checked" : "active",
+            operationIdentity: input.operationIdentity ?? `grocery-item:${itemId}:${input.checked ? "checked" : "unchecked"}`,
+            reviewIdentity: null,
+          }, tx);
+          return link.pantryItemId;
+        }
+      }
+      return null;
     });
 
-    if (!existing || existing.groceryListId !== groceryListId) {
-      throw new Error("Grocery item not found");
-    }
-
-    await prisma.groceryItem.update({
-      where: {
-        id: itemId,
-      },
-      data: {
-        name: input.name,
-        qty: input.qty,
-        unit: input.unit,
-        category: input.category,
-        notes: input.notes,
-        meal: input.meal,
-        checked: input.checked,
-      },
-    });
-
-    if (input.checked !== undefined && input.checked !== existing.checked) {
-      await this.transitionPantryLink(
-        itemId,
-        input.checked ? "checked" : "active",
-        input.operationIdentity ?? `grocery-item:${itemId}:${input.checked ? "checked" : "unchecked"}`
-      );
-    }
+    if (pantryItemId) await publishCommittedChange("pantry", "update", pantryItemId);
 
     await publishCommittedChange("groceryList", "update", groceryListId);
     return serializeGroceryList(await getListOrThrow(groceryListId));
@@ -606,7 +662,7 @@ export class GroceryService {
     });
 
     if (!existing || existing.groceryListId !== groceryListId) {
-      throw new Error("Grocery item not found");
+      throw new GroceryNotFoundError("Grocery item not found");
     }
 
     await this.transitionPantryLink(itemId, "removed", `grocery-item:${itemId}:removed`);
@@ -623,6 +679,7 @@ export class GroceryService {
 
   async reorderGroceryItems(groceryListId: string, itemIds: string[]) {
     await bootstrapDatabase();
+    await getListOrThrow(groceryListId);
 
     const existingItems = await prisma.groceryItem.findMany({
       where: {
@@ -635,7 +692,7 @@ export class GroceryService {
     });
 
     if (existingItems.length !== itemIds.length) {
-      throw new Error("Some grocery items were not found");
+      throw new GroceryNotFoundError("Some grocery items were not found");
     }
 
     await prisma.$transaction(

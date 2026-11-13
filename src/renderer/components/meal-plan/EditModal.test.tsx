@@ -161,6 +161,25 @@ afterEach(() => {
 });
 
 describe("EditModal", () => {
+  it("disables save and name input when readOnly but keeps Close enabled", () => {
+    render(
+      <EditModal
+        meal={editableMeal}
+        mealSubTypes={[]}
+        mealTypeProfiles={mealTypeProfiles}
+        readOnly
+        onClose={vi.fn()}
+        onDelete={vi.fn(async () => undefined)}
+        onSave={vi.fn(async () => undefined)}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: /^save/i })).toBeDisabled();
+    expect(screen.getByLabelText("Meal Name")).toBeDisabled();
+    const close = screen.getAllByRole("button", { name: /close|cancel/i });
+    expect(close.some((button) => !(button as HTMLButtonElement).disabled)).toBe(true);
+  });
+
   it("focuses meal name when opening a global add modal", async () => {
     render(
       <EditModal

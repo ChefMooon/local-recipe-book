@@ -124,6 +124,7 @@ LAN and browser access behavior is controlled by app settings stored in `setting
 | `lan_web_port` | Browser UI server port (default `4173`) |
 | `lan_advertised_host` | Optional advertised LAN host override |
 | `lan_allowed_origins` | Extra CORS origins |
+| `lan_public_base_url` | Optional public `https` origin of a same-origin proxy (see `docs/tailscale-https-setup.md`) |
 | `machine_api_key` | Persistent browser access token |
 | `machine_api_key_updated_at` | ISO timestamp of last generate/rotate/clear event |
 
@@ -215,6 +216,12 @@ After rebuilding the browser UI:
 
 The PWA may briefly reload when a new service worker takes control. This prevents an already-open installed app from continuing to run an older renderer bundle.
 
+### Offline or HTTPS problems
+
+- Banner says "read-only" and mentions the HTTPS setup: the page is plain HTTP; use the HTTPS link from `docs/tailscale-https-setup.md`.
+- "Not available offline yet": connect once so the snapshot can be saved.
+- Grocery edits made offline were not applied: the skipped-changes notice lists each one with a reason.
+
 ### Remote mode confusion
 
 In remote mode:
@@ -238,8 +245,21 @@ Installed PWAs and backgrounded mobile tabs suspend their streams; on resume the
 
 ---
 
-## 9. Related Documentation
+## 9. Offline behaviour
 
+This section is the single source of truth for offline behaviour.
+
+- **Tiers:** `none` (desktop, nothing changes), `readonly` (browser on plain HTTP), `full` (browser on trusted HTTPS with a service worker and IndexedDB).
+- **Snapshot:** browser tiers keep a text-only copy of grocery lists, recipes, the meal-plan window and prep lists. On `full` it is persisted per server and token and shown with its "last synced" time. Photos are not stored offline.
+- **Write lock:** while the server is unreachable every write control is disabled and no write request is sent. On `full`, grocery lists are the exception: edits are queued on the device and replayed in order on reconnect, before the data refresh. Skipped changes are reported in a notice.
+- **Needs-connection pages:** Home, Pantry, Stats and Settings show a message while offline.
+- **Disconnecting or changing server** discards the snapshot and any queued grocery edits.
+
+Setup guide: `docs/tailscale-https-setup.md`.
+
+## 10. Related Documentation
+
+- `docs/tailscale-https-setup.md`
 - `docs/architecture.md`
 - `docs/local-recipe-book-config.md`
 - `docs/client-server-install-and-usage.md`

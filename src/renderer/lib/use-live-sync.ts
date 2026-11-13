@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getPlatform } from "./platform";
+import { runAfterQueueDrain } from "./offline/offline-store";
 
 import {
   invalidateDataManagementQueries,
@@ -28,6 +29,7 @@ export function useLiveSync(enabled: boolean): SyncStreamStatus {
   useEffect(() => {
     if (!enabled) return;
     const platform = getPlatform();
+    let active = true;
 
     const updateStatus = (nextStatus: SyncStreamStatus) => {
       statusRef.current = nextStatus;
@@ -36,11 +38,14 @@ export function useLiveSync(enabled: boolean): SyncStreamStatus {
 
     const onFrame = (frame: SyncFrame) => {
       if (frame.kind === "change") {
-        if (frame.entity === "__sweep__") {
-          void invalidateDataManagementQueries(queryClient);
-        } else {
-          void invalidateQueriesForEntity(queryClient, frame.entity);
-        }
+        runAfterQueueDrain(() => {
+          if (!active) return;
+          if (frame.entity === "__sweep__") {
+            void invalidateDataManagementQueries(queryClient);
+          } else {
+            void invalidateQueriesForEntity(queryClient, frame.entity);
+          }
+        });
       }
     };
 
@@ -49,8 +54,11 @@ export function useLiveSync(enabled: boolean): SyncStreamStatus {
       platform.subscribeShutdown?.(stopSyncStream) ?? (() => {});
     const resync = () => {
       if (statusRef.current === "live") return;
-      void invalidateDataManagementQueries(queryClient);
-      resyncAfterInterruption({ onStatus: updateStatus, onFrame });
+      runAfterQueueDrain(() => {
+        if (!active) return;
+        void invalidateDataManagementQueries(queryClient);
+        resyncAfterInterruption({ onStatus: updateStatus, onFrame });
+      });
     };
 
     const handleVisibility = () => {
@@ -61,6 +69,7 @@ export function useLiveSync(enabled: boolean): SyncStreamStatus {
     document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
+      active = false;
       window.removeEventListener("online", resync);
       document.removeEventListener("visibilitychange", handleVisibility);
       unsubscribeShutdown();

@@ -11,6 +11,7 @@
 | Pantry inventory                      | `pantry.md`                                                | Pantry workflows, stock modes, grocery integration, forecasts, migration, and data boundaries  |
 | App configuration and settings        | `local-recipe-book-config.md`                              | Environment variables, app settings, and preference contracts                                  |
 | LAN and browser access                | `lan-browser-access.md`                                    | Trusted-device LAN/browser access, token lifecycle, and operations                             |
+| Tailscale HTTPS and offline setup     | `tailscale-https-setup.md`                                 | Same-origin HTTPS proxy setup for the offline-capable PWA                                      |
 | Electron IPC contracts                | `ipc-channels.md`                                          | Canonical request-response and push channel reference                                          |
 | Frontend visual and UX standards      | `STYLE-GUIDE.md`                                           | UI style system and frontend implementation expectations                                       |
 | Browser page QA implementation plan   | `browser-page-qa-plan.md`                                  | Sequential browser route QA plan, matrix, severity rubric, and execution workflow              |

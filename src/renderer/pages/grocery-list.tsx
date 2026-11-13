@@ -1,3 +1,4 @@
+import { fetchGroceryLists } from "@/lib/offline/snapshot-queries";
 import { useMemo, useState } from "react";
 import { ShoppingCart } from "@phosphor-icons/react";
 import { useNavigate } from "react-router";
@@ -26,8 +27,14 @@ import { ListsSidebar } from "@/components/grocery-list/ListsSidebar";
 import { NewListModal } from "@/components/grocery-list/NewListModal";
 import { QuickReference } from "@/components/grocery-list/QuickReference";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { NeedsConnectionState } from "@/components/offline/NeedsConnectionState";
 
 import { LIST_REFETCH_INTERVAL_MS } from "@/lib/query-intervals";
+import { useOfflineLock } from "@/lib/offline/use-offline";
+import { getOfflineState } from "@/lib/offline/offline-store";
+import { getGroceryOutbox } from "@/lib/offline/grocery-outbox";
+import type { GroceryOperation } from "@/lib/offline/grocery-ops";
+import { createUuid } from "@/lib/uuid";
 
 export default function GroceryListPage() {
   const config = useServerConfig();
@@ -40,15 +47,24 @@ export default function GroceryListPage() {
   const [upcomingDays, setUpcomingDays] = useState(7);
   const [showNewModal, setShowNewModal] = useState(false);
   const { toast } = useToast();
+  const offline = useOfflineLock();
+  const offlineState = getOfflineState();
+  const queuedWritesReady = offline.groceryQueueEnabled && offlineState.ownership === "owned" && offlineState.snapshotReady && offlineState.queueReady && !!getGroceryOutbox();
+  const readOnly = offline.groceryWritesLocked || (offline.groceryQueueEnabled && !queuedWritesReady);
+  const reportWriteError = (error: unknown) => toast({ title: "Could not save grocery change.", description: error instanceof Error ? error.message : "Please check your connection and try again.", variant: "error" });
+  const submitQueued = async (op: GroceryOperation, label: string) => {
+    if (!queuedWritesReady) { const error = new Error("Offline grocery changes are unavailable until this tab owns the ready offline queue."); reportWriteError(error); throw error; }
+    const outbox = getGroceryOutbox();
+    if (!outbox) { const error = new Error("Offline grocery queue is unavailable. No change was saved."); reportWriteError(error); throw error; }
+    try { await outbox.submit(op, label); }
+    catch (error) { reportWriteError(error); throw error; }
+  };
 
   const listsQuery = useQuery({
     queryKey: ["grocery-lists"],
     enabled: apiReady,
-    refetchInterval: LIST_REFETCH_INTERVAL_MS,
-    queryFn: () =>
-      fetchJson<{ data: GroceryList[] }>("/api/grocery-lists").then(
-        (response) => response.data
-      ),
+    refetchInterval: offline.pendingCount > 0 ? false : LIST_REFETCH_INTERVAL_MS,
+    queryFn: fetchGroceryLists,
   });
 
   const lists = useMemo(
@@ -56,6 +72,7 @@ export default function GroceryListPage() {
     [listsQuery.data]
   );
   const isInitialListLoad = !listsQuery.data && listsQuery.isLoading;
+  const missingOfflineSnapshot = offline.offline && !listsQuery.data;
 
   const selectedList = useMemo(() => {
     if (selectedId) {
@@ -143,6 +160,8 @@ export default function GroceryListPage() {
   };
 
   const patchList = async (id: string, payload: Partial<GroceryList>) => {
+    if (offline.groceryQueueEnabled) { await submitQueued({ type: "list.update", listId: id, patch: payload }, `Update ${lists.find((list) => list.id === id)?.name ?? "grocery list"}`); return; }
+    if (offline.groceryWritesLocked) throw new Error("Grocery editing is unavailable while offline in read-only mode.");
     const previousLists =
       queryClient.getQueryData<GroceryList[]>(listsQueryKey);
     const previousList = queryClient.getQueryData<GroceryList>([
@@ -178,6 +197,13 @@ export default function GroceryListPage() {
     itemId: string,
     payload: Partial<GroceryItem>
   ) => {
+    if (offline.groceryQueueEnabled) {
+      const itemName = payload.name?.trim() || lists
+        .find((list) => list.id === listId)?.items.find((item) => item.id === itemId)?.name.trim() || "grocery item";
+      await submitQueued({ type: "item.update", listId, itemId, patch: payload }, `Update ${itemName}`);
+      return;
+    }
+    if (offline.groceryWritesLocked) throw new Error("Grocery editing is unavailable while offline in read-only mode.");
     const previousLists =
       queryClient.getQueryData<GroceryList[]>(listsQueryKey);
     const previousList = queryClient.getQueryData<GroceryList>([
@@ -218,6 +244,7 @@ export default function GroceryListPage() {
         actions={
           <button
             className={styles.btnNewList}
+            disabled={readOnly}
             onClick={() => setShowNewModal(true)}
             type="button"
           >
@@ -233,7 +260,9 @@ export default function GroceryListPage() {
         title="Your Lists"
       />
 
-      {isInitialListLoad ? (
+      {readOnly ? <p className={styles.offlineWriteNotice} role="status">{offline.groceryWritesLocked ? "Grocery lists are read-only while offline." : "Grocery editing is paused until this tab can safely save offline changes."}</p> : null}
+
+      {missingOfflineSnapshot ? <NeedsConnectionState variant="no-snapshot" /> : isInitialListLoad ? (
         <div className={styles.mainCols}>
           <div className={styles.editorPlaceholder}>
             <ShoppingCart aria-hidden="true" className={styles.editorPlaceholderIcon} size={40} />
@@ -251,8 +280,9 @@ export default function GroceryListPage() {
             onSelectFilter={setActiveFilter}
             onSelectList={setSelectedId}
             onToggleFav={(id, nextValue) =>
-              void patchList(id, { favourite: nextValue })
+              void patchList(id, { favourite: nextValue }).catch(reportWriteError)
             }
+            readOnly={readOnly}
             selectedId={selectedList?.id ?? null}
             upcomingDays={upcomingDays}
           />
@@ -262,15 +292,19 @@ export default function GroceryListPage() {
               lists={lists}
               onSelect={setSelectedId}
               onToggleFav={(id, nextValue) =>
-                void patchList(id, { favourite: nextValue })
+                void patchList(id, { favourite: nextValue }).catch(reportWriteError)
               }
+              readOnly={readOnly}
               selectedId={selectedList?.id ?? null}
             />
 
             {selectedList ? (
               <ListEditor
                 list={selectedList}
+                readOnly={readOnly}
                 onCreateItem={async (listId, payload) => {
+                  if (offline.groceryQueueEnabled) { const itemId = createUuid(); await submitQueued({ type: "item.create", listId, itemId, fields: { ...payload, category: "Produce", unit: "", qty: "", notes: "", meal: "", checked: false } }, `Add ${payload.name}`); return; }
+                  if (offline.groceryWritesLocked) throw new Error("Grocery editing is unavailable while offline in read-only mode.");
                   const previousLists =
                     queryClient.getQueryData<GroceryList[]>(listsQueryKey);
                   const previousList = queryClient.getQueryData<GroceryList>([
@@ -321,6 +355,8 @@ export default function GroceryListPage() {
                   }
                 }}
                 onDeleteItem={async (listId, itemId) => {
+                  if (offline.groceryQueueEnabled) { await submitQueued({ type: "item.delete", listId, itemId }, `Remove ${selectedList.items.find((item) => item.id === itemId)?.name ?? "grocery item"}`); return; }
+                  if (offline.groceryWritesLocked) throw new Error("Grocery editing is unavailable while offline in read-only mode.");
                   const previousLists =
                     queryClient.getQueryData<GroceryList[]>(listsQueryKey);
                   const previousList = queryClient.getQueryData<GroceryList>([
@@ -351,6 +387,8 @@ export default function GroceryListPage() {
                   }
                 }}
                 onDeleteList={async (id) => {
+                  if (offline.groceryQueueEnabled) { await submitQueued({ type: "list.delete", listId: id }, `Delete ${selectedList.name}`); const remaining = lists.filter((list) => list.id !== id); setSelectedId(remaining[0]?.id ?? null); return; }
+                  if (offline.groceryWritesLocked) throw new Error("Grocery editing is unavailable while offline in read-only mode.");
                   const previousLists =
                     queryClient.getQueryData<GroceryList[]>(listsQueryKey);
                   const previousList = queryClient.getQueryData<GroceryList>([
@@ -386,6 +424,8 @@ export default function GroceryListPage() {
                   }
                 }}
                 onReorder={async (listId, itemIds) => {
+                  if (offline.groceryQueueEnabled) { await submitQueued({ type: "list.reorder", listId, itemIds }, `Reorder ${selectedList.name}`); return; }
+                  if (offline.groceryWritesLocked) throw new Error("Grocery editing is unavailable while offline in read-only mode.");
                   const previousLists =
                     queryClient.getQueryData<GroceryList[]>(listsQueryKey);
                   const previousList = queryClient.getQueryData<GroceryList>([
@@ -426,9 +466,13 @@ export default function GroceryListPage() {
                 onShop={() => {
                   navigate(`/grocery-list/shop/${selectedList.id}`);
                 }}
-                onUpdateItem={patchItem}
+                onUpdateItem={async (...args) => {
+                  if (!offline.groceryQueueEnabled) { await patchItem(...args); return; }
+                  try { await patchItem(...args); } catch { /* submitQueued already reported the error. */ }
+                }}
                 onUpdateList={async (id, updates) => {
-                  await patchList(id, updates);
+                  if (!offline.groceryQueueEnabled) { await patchList(id, updates); return; }
+                  try { await patchList(id, updates); } catch { /* submitQueued already reported the error. */ }
                 }}
               />
             ) : (
@@ -447,6 +491,8 @@ export default function GroceryListPage() {
         <NewListModal
           onClose={() => setShowNewModal(false)}
           onCreate={async ({ name, date }) => {
+            if (offline.groceryQueueEnabled) { const listId = createUuid(); const normalizedDate = date ? new Date(`${date}T12:00:00`).toISOString() : null; await submitQueued({ type: "list.create", listId, name, date: normalizedDate }, `Create ${name}`); setSelectedId(listId); setShowNewModal(false); return; }
+            if (offline.groceryWritesLocked) throw new Error("Grocery editing is unavailable while offline in read-only mode.");
             const previousLists =
               queryClient.getQueryData<GroceryList[]>(listsQueryKey);
             const tempId = `temp-list-${Date.now()}`;

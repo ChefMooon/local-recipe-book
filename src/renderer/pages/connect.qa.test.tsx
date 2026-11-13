@@ -19,17 +19,16 @@ const mocks = vi.hoisted(() => ({
   savedConnection: null as { apiUrl: string; token: string } | null,
   clearCalls: 0,
   savedCalls: 0,
+  purgeCalls: 0,
   navigateCalls: [] as string[],
-  queryClearCalls: 0,
   resetCalls: 0,
   pairingCalls: 0,
+  purgeFails: false,
 }));
 
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({
-    clear: () => {
-      mocks.queryClearCalls += 1;
-    },
+    clear: vi.fn(),
   }),
 }));
 
@@ -75,6 +74,14 @@ vi.mock("@/lib/config", () => ({
   },
 }));
 
+vi.mock("@/lib/offline/purge", () => ({
+  OfflinePurgeError: class OfflinePurgeError extends Error {},
+  purgeOfflineData: async () => {
+    mocks.purgeCalls += 1;
+    if (mocks.purgeFails) throw new Error("Offline data cleanup could not be verified. Storage unavailable.");
+  },
+}));
+
 describe("ConnectPage QA baseline", () => {
   beforeEach(() => {
     mocks.metadata = { staleReason: null };
@@ -83,9 +90,10 @@ describe("ConnectPage QA baseline", () => {
     mocks.clearCalls = 0;
     mocks.savedCalls = 0;
     mocks.navigateCalls = [];
-    mocks.queryClearCalls = 0;
+    mocks.purgeCalls = 0;
     mocks.resetCalls = 0;
     mocks.pairingCalls = 0;
+    mocks.purgeFails = false;
 
     vi.stubGlobal(
       "fetch",
@@ -131,6 +139,26 @@ describe("ConnectPage QA baseline", () => {
     const tokenToggle = screen.getByRole("button", { name: /show token/i });
     expectNamedControl(tokenToggle, /show token/i);
     expectTooltipPolicy(tokenToggle);
+  });
+
+  it("shows the stale-token reason and warns when offline cleanup was not verified", () => {
+    mocks.metadata = { staleReason: "The saved token was rejected. Scan a new connection link." };
+    window.history.replaceState(null, "", "/connect?offlineCleanup=unverified");
+
+    render(<MemoryRouter><ConnectPage /></MemoryRouter>);
+
+    expect(screen.getByText(/saved token was rejected/i)).toBeTruthy();
+    expect(screen.getByText(/cached data may remain on this device/i)).toBeTruthy();
+  });
+
+  it("does not show an offline cleanup warning when cleanup succeeded", () => {
+    mocks.metadata = { staleReason: "The saved token was rejected. Scan a new connection link." };
+    window.history.replaceState(null, "", "/connect");
+
+    render(<MemoryRouter><ConnectPage /></MemoryRouter>);
+
+    expect(screen.getByText(/saved token was rejected/i)).toBeTruthy();
+    expect(screen.queryByText(/cached data may remain on this device/i)).toBeNull();
   });
 
   it("hydrates host and port from a saved connection URL", () => {
@@ -187,6 +215,47 @@ describe("ConnectPage QA baseline", () => {
     );
   });
 
+  it("accepts a pasted https URL without a port", () => {
+    render(<MemoryRouter><ConnectPage /></MemoryRouter>);
+    const hostInput = screen.getByLabelText(/server address/i) as HTMLInputElement;
+    fireEvent.paste(hostInput, {
+      clipboardData: { getData: () => "https://x.ts.net/" },
+    });
+    expect(hostInput.value).toBe("https://x.ts.net");
+    expect((screen.getByLabelText(/^port$/i) as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it("connects with a full https URL using its origin", async () => {
+    render(<MemoryRouter><ConnectPage /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText(/server address/i), {
+      target: { value: "https://x.ts.net" },
+    });
+    fireEvent.change(screen.getByLabelText(/^token$/i), {
+      target: { value: "sample-token" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^connect$/i }));
+    await vi.waitFor(() => {
+      expect(mocks.savedCalls).toBe(1);
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      "https://x.ts.net/api/health",
+      expect.anything()
+    );
+  });
+
+  it("rejects a full URL that has a path", async () => {
+    render(<MemoryRouter><ConnectPage /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText(/server address/i), {
+      target: { value: "https://x.ts.net/app" },
+    });
+    fireEvent.change(screen.getByLabelText(/^token$/i), {
+      target: { value: "sample-token" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^connect$/i }));
+    expect(await screen.findByText("Enter the address without a path")).toBeTruthy();
+    expect(mocks.savedCalls).toBe(0);
+  });
+
   it("shows validation feedback when required fields are empty", () => {
     render(
       <MemoryRouter>
@@ -221,9 +290,19 @@ describe("ConnectPage QA baseline", () => {
     await vi.waitFor(() => {
       expect(mocks.savedCalls).toBe(1);
       expect(mocks.resetCalls).toBe(1);
-      expect(mocks.queryClearCalls).toBe(1);
+      expect(mocks.purgeCalls).toBe(1);
       expect(mocks.navigateCalls).toContain("/");
     });
+  });
+
+  it("shows cleanup failure and does not navigate after connection verification", async () => {
+    mocks.purgeFails = true;
+    render(<MemoryRouter><ConnectPage /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText(/server address/i), { target: { value: "127.0.0.1" } });
+    fireEvent.change(screen.getByLabelText(/^token$/i), { target: { value: "sample-token" } });
+    fireEvent.click(screen.getByRole("button", { name: /^connect$/i }));
+    await vi.waitFor(() => expect(screen.getByText(/cleanup could not be verified/i)).toBeTruthy());
+    expect(mocks.navigateCalls).not.toContain("/");
   });
 
   it("auto-submits pairing when the fourth digit is entered", async () => {

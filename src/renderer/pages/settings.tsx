@@ -27,6 +27,7 @@ import {
   resetConfigCache,
 } from "@/lib/config";
 import { useServerConfig } from "@/lib/use-server-config";
+import { purgeOfflineData } from "@/lib/offline/purge";
 import {
   getPlatform,
   type LanStatus,
@@ -56,6 +57,8 @@ import {
   type SettingsSearchItem,
 } from "@/components/settings/settings-search";
 import type { AppSettingTheme } from "@shared/config/settings";
+import { buildPairingLink } from "@/lib/pairing-link";
+import { normalizePublicBaseUrl } from "@shared/config/public-base-url";
 import styles from "@/components/settings/settings.module.css";
 
 const platform = getPlatform();
@@ -257,6 +260,11 @@ export default function SettingsPage() {
   const [lanEnabledDraft, setLanEnabledDraft] = useState(false);
   const [lanWebEnabledDraft, setLanWebEnabledDraft] = useState(false);
   const [lanAdvertisedHostDraft, setLanAdvertisedHostDraft] = useState("");
+  const [lanPublicBaseUrlDraft, setLanPublicBaseUrlDraft] = useState("");
+  const [lanPublicBaseUrlError, setLanPublicBaseUrlError] = useState<
+    string | null
+  >(null);
+  const [lanLinkType, setLanLinkType] = useState<"secure" | "lan">("secure");
   const [lanSaving, setLanSaving] = useState(false);
   const [lanQrModalOpen, setLanQrModalOpen] = useState(false);
   const [lanPairingCode, setLanPairingCode] =
@@ -813,7 +821,7 @@ export default function SettingsPage() {
       await platform.setSetting("machine_api_key", machineApiKeyDraft);
       resetConfigCache();
       await loadServerConfig();
-      queryClient.clear();
+      await purgeOfflineData(queryClient);
       setConnectionSaved(true);
       window.setTimeout(() => setConnectionSaved(false), 2000);
       toast({ title: "Connection settings saved." });
@@ -836,9 +844,16 @@ export default function SettingsPage() {
     setLanEnabledDraft(status.lanEnabled);
     setLanWebEnabledDraft(status.web.enabled);
     setLanAdvertisedHostDraft(advertisedHost);
+    setLanPublicBaseUrlDraft(status.publicBaseUrl ?? "");
   };
 
   const handleSaveLanSettings = async () => {
+    const publicBaseUrl = normalizePublicBaseUrl(lanPublicBaseUrlDraft);
+    if (!publicBaseUrl.ok) {
+      setLanPublicBaseUrlError(publicBaseUrl.error);
+      return;
+    }
+    setLanPublicBaseUrlError(null);
     setLanSaving(true);
     try {
       const nextAdvertisedHost = normalizeLanAdvertisedHostDraft(
@@ -850,6 +865,7 @@ export default function SettingsPage() {
       if (nextAdvertisedHost) {
         await platform.setSetting("lan_advertised_host", nextAdvertisedHost);
       }
+      await platform.setSetting("lan_public_base_url", publicBaseUrl.value);
       await platform.restartLanServices();
       await refreshLanStatus();
       toast({ title: "LAN settings saved." });
@@ -1029,10 +1045,25 @@ export default function SettingsPage() {
     lanPairingLoading,
   ]);
 
+  const publicBaseUrl = lanStatus?.publicBaseUrl ?? null;
+  const useSecureLink = Boolean(publicBaseUrl) && lanLinkType === "secure";
   const browserConnectionUrl =
-    lanStatus?.web.url && lanStatus?.api.url && machineApiKeyDraft
-      ? `${lanStatus.web.url}/connect#api=${encodeURIComponent(lanStatus.api.url)}&token=${encodeURIComponent(machineApiKeyDraft)}`
-      : "";
+    useSecureLink && publicBaseUrl && machineApiKeyDraft
+      ? buildPairingLink({
+          webUrl: publicBaseUrl,
+          apiUrl: publicBaseUrl,
+          token: machineApiKeyDraft,
+        })
+      : !useSecureLink &&
+          lanStatus?.web.url &&
+          lanStatus?.api.url &&
+          machineApiKeyDraft
+        ? buildPairingLink({
+            webUrl: lanStatus.web.url,
+            apiUrl: lanStatus.api.url,
+            token: machineApiKeyDraft,
+          })
+        : "";
 
   const canShowLanQrCode = Boolean(
     lanEnabledDraft &&
@@ -1391,6 +1422,9 @@ export default function SettingsPage() {
             connectionSaving={connectionSaving}
             lanAdvertisedHostDraft={lanAdvertisedHostDraft}
             lanEnabledDraft={lanEnabledDraft}
+            lanLinkType={lanLinkType}
+            lanPublicBaseUrlDraft={lanPublicBaseUrlDraft}
+            lanPublicBaseUrlError={lanPublicBaseUrlError}
             lanPairingAutoRenew={lanPairingAutoRenew}
             lanPairingCode={lanPairingCode}
             lanPairingError={lanPairingError}
@@ -1404,6 +1438,8 @@ export default function SettingsPage() {
             machineApiKeyDraft={machineApiKeyDraft}
             platformLanManagement={platform.capabilities.lanManagement}
             onAdvertisedHostChange={setLanAdvertisedHostDraft}
+            onLanLinkTypeChange={setLanLinkType}
+            onPublicBaseUrlChange={setLanPublicBaseUrlDraft}
             onCloseLanQrModal={() => setLanQrModalOpen(false)}
             onConnectionModeChange={(checked) =>
               setConnectionDraft((prev) => ({

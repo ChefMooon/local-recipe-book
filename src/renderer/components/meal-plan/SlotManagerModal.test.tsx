@@ -59,6 +59,36 @@ function render(ui: Parameters<typeof testingRender>[0]) {
 }
 
 describe("SlotManagerModal", () => {
+  it("locks slot mutations while keeping meal viewing available", () => {
+    const onAddMeal = vi.fn();
+    const onReorder = vi.fn(async () => undefined);
+    const onDelete = vi.fn(async () => undefined);
+    const onEdit = vi.fn();
+    render(
+      <SlotManagerModal
+        mealTypeDefinition={mealTypeDefinition}
+        onAddMeal={onAddMeal}
+        onClose={vi.fn()}
+        onDelete={onDelete}
+        onEdit={onEdit}
+        onReorder={onReorder}
+        slotDate={new Date(2026, 7, 23)}
+        slotMeals={[createMeal("1", "Rice & Egg"), createMeal("2", "Honey Roasted Carrots")]}
+        slotType="DINNER"
+        writesDisabled
+      />
+    );
+
+    expect(screen.getByRole("button", { name: "Add Meal" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Move Rice & Egg down" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove Rice & Egg" })).toBeDisabled();
+    const editButton = screen.getByRole("button", { name: "Edit Rice & Egg" });
+    expect(editButton).toBeDisabled();
+    fireEvent.click(editButton);
+    expect(onEdit).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Close slot manager" })).toBeEnabled();
+  });
+
   it("uses the meal type on the header and labels row actions contextually", async () => {
     render(
       <SlotManagerModal

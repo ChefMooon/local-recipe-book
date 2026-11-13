@@ -14,6 +14,7 @@ import {
 import styles from "./grocery-list.module.css";
 
 type Props = {
+  readOnly?: boolean;
   lists: GroceryList[];
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -21,6 +22,7 @@ type Props = {
 };
 
 export function ListsSidebar({
+  readOnly = false,
   lists,
   selectedId,
   onSelect,
@@ -56,6 +58,7 @@ export function ListsSidebar({
               <button
                 aria-label={`${list.favourite ? "Remove" : "Add"} ${list.name} ${list.favourite ? "from" : "to"} favourites`}
                 className={`${styles.listRowFav} ${list.favourite ? styles.listRowFavOn : ""}`}
+                disabled={readOnly}
                 onClick={(event) => {
                   event.stopPropagation();
                   onToggleFav(list.id, !list.favourite);

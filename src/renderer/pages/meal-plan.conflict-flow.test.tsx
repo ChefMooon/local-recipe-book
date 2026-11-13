@@ -17,6 +17,7 @@ import MealPlanPage from "./meal-plan";
 const mocks = vi.hoisted(() => ({
   fetchJson: vi.fn(),
   toast: vi.fn(),
+  writesLocked: false,
 }));
 
 const mealFixture: EditableMeal = {
@@ -65,6 +66,13 @@ vi.mock("@/lib/use-server-config", () => ({
     mode: "local",
     url: "http://127.0.0.1:3001",
     token: "test-token",
+  }),
+}));
+
+vi.mock("@/lib/offline/use-offline", () => ({
+  useOfflineLock: () => ({
+    writesLocked: mocks.writesLocked,
+    offline: mocks.writesLocked,
   }),
 }));
 
@@ -329,17 +337,20 @@ function renderMealPlanPage() {
     },
   });
 
-  return render(
+  const renderPage = () => (
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/meal-plan"]}>
         <MealPlanPage />
       </MemoryRouter>
     </QueryClientProvider>
   );
+  const view = render(renderPage());
+  return { ...view, rerenderPage: () => view.rerender(renderPage()) };
 }
 
 describe("MealPlanPage conflict actions", () => {
   beforeEach(() => {
+    mocks.writesLocked = false;
     let mealQueryCount = 0;
     mocks.fetchJson.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url.startsWith("/api/meals?")) {
@@ -428,6 +439,33 @@ describe("MealPlanPage conflict actions", () => {
       '"recipeId":"recipe-existing-1"'
     );
 
+    await waitFor(() => {
+      expect(screen.queryByText("Recipe already exists")).not.toBeInTheDocument();
+    });
+  });
+
+  it("disables Link Existing while offline and keeps conflict choices available", async () => {
+    const { rerenderPage } = renderMealPlanPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open Edit" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save As Recipe" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Trigger Conflict" }));
+
+    expect(await screen.findByText("Recipe already exists")).toBeInTheDocument();
+    mocks.writesLocked = true;
+    rerenderPage();
+
+    expect(screen.getByRole("button", { name: "Link Existing" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Continue Editing" })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Link Existing" }));
+    expect(mocks.fetchJson).not.toHaveBeenCalledWith(
+      "/api/meals/meal-1",
+      expect.objectContaining({ method: "PATCH" })
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => {
       expect(screen.queryByText("Recipe already exists")).not.toBeInTheDocument();
     });

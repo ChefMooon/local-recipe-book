@@ -1,15 +1,38 @@
 // @vitest-environment jsdom
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setCachedConfigForTests } from "./config";
 import {
   applyDataArchive,
   exportDataArchive,
+  fetchJson,
   ingestRecipe,
   previewDataArchive,
   validateDataArchive,
 } from "./api";
+import { registerQueueDrainer, resetOfflineStoreForTests, setOfflineState, registerRecheck } from "./offline/offline-store";
+import { ServerUnreachableError } from "./offline/errors";
+
+const tokenRejectionMocks = vi.hoisted(() => ({
+  purgeFails: false,
+  purgeCalls: 0,
+  staleReasons: [] as string[],
+}));
+
+vi.mock("./offline/purge", () => ({
+  purgeOfflineData: async () => {
+    tokenRejectionMocks.purgeCalls += 1;
+    if (tokenRejectionMocks.purgeFails) throw new Error("cleanup failed");
+  },
+}));
+
+vi.mock("./platform", () => ({
+  getPlatform: () => ({ runtime: "browser" }),
+  markBrowserConnectionStale: (reason: string) => {
+    tokenRejectionMocks.staleReasons.push(reason);
+  },
+}));
 
 describe("ingestRecipe SSE client", () => {
   beforeEach(() => {
@@ -224,5 +247,151 @@ describe("data management archive API", () => {
         bulkDecision: "keep-local",
       })
     );
+  });
+});
+
+describe("browser token rejection cleanup", () => {
+  const originalLocation = window.location;
+  let replace: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    tokenRejectionMocks.purgeFails = false;
+    tokenRejectionMocks.purgeCalls = 0;
+    tokenRejectionMocks.staleReasons = [];
+    setCachedConfigForTests({ mode: "remote", token: "secret-browser-token", url: "http://localhost:4173" });
+    setOfflineState({ tier: "none", reachability: "online" });
+    replace = vi.fn();
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...originalLocation, pathname: "/", replace },
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 401 })));
+  });
+
+  afterEach(() => {
+    Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
+    setCachedConfigForTests(null);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("redirects with an unverified cleanup marker when purge fails and never exposes the token", async () => {
+    tokenRejectionMocks.purgeFails = true;
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(fetchJson("/api/meals")).rejects.toMatchObject({ status: 401 });
+
+    expect(tokenRejectionMocks.purgeCalls).toBe(1);
+    expect(replace).toHaveBeenCalledWith("/connect?offlineCleanup=unverified");
+    expect(replace.mock.calls.flat().join(" ")).not.toContain("secret-browser-token");
+    expect(tokenRejectionMocks.staleReasons.join(" ")).not.toContain("secret-browser-token");
+    expect(consoleError).toHaveBeenCalledOnce();
+  });
+
+  it("redirects to connect without a cleanup warning after purge succeeds", async () => {
+    await expect(fetchJson("/api/meals")).rejects.toMatchObject({ status: 401 });
+
+    expect(tokenRejectionMocks.purgeCalls).toBe(1);
+    expect(replace).toHaveBeenCalledWith("/connect");
+    expect(replace.mock.calls.flat().join(" ")).not.toContain("offlineCleanup=unverified");
+  });
+});
+
+describe("offline API request guard", () => {
+  beforeEach(() => {
+    delete (window as Window & { api?: unknown }).api;
+    setCachedConfigForTests({ mode: "remote", token: "test-token", url: "http://localhost:4173" });
+    setOfflineState({ tier: "full", reachability: "offline" });
+    vi.stubGlobal("fetch", vi.fn());
+  });
+  afterEach(() => {
+    resetOfflineStoreForTests();
+    vi.unstubAllGlobals();
+  });
+
+  it("blocks browser GET and POST before fetch", async () => {
+    const fetchMock = vi.mocked(fetch);
+    await expect(fetchJson("/api/meals")).rejects.toBeInstanceOf(ServerUnreachableError);
+    await expect(fetchJson("/api/meals", { method: "POST" })).rejects.toBeInstanceOf(ServerUnreachableError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("blocks binary downloads and recipe ingest before fetch", async () => {
+    await expect(exportDataArchive("recipes")).rejects.toBeInstanceOf(ServerUnreachableError);
+    await expect(ingestRecipe("https://example.com/recipe")).rejects.toBeInstanceOf(ServerUnreachableError);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("keeps desktop requests unguarded", async () => {
+    (window as Window & { api?: unknown }).api = {};
+    setOfflineState({ tier: "none" });
+    vi.mocked(fetch).mockResolvedValue(new Response("{}", { status: 200 }));
+    await expect(fetchJson("/api/meals")).resolves.toEqual({});
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("requests a recheck and rethrows the same network error", async () => {
+    setOfflineState({ reachability: "online" });
+    vi.useFakeTimers();
+    const recheck = vi.fn();
+    registerRecheck(recheck);
+    const networkError = new TypeError("failed");
+    vi.mocked(fetch).mockRejectedValue(networkError);
+    await expect(fetchJson("/api/meals")).rejects.toBe(networkError);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(recheck).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+  });
+
+  it("waits for pending grocery changes and rejects if they remain", async () => {
+    setOfflineState({ pendingCount: 1 });
+    let finish!: () => void;
+    registerQueueDrainer(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const request = fetchJson("/api/grocery-lists");
+    await Promise.resolve();
+    finish();
+    await expect(request).rejects.toThrow("Pending grocery changes have not synced yet");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("does not drain for unrelated GET requests", async () => {
+    setOfflineState({ pendingCount: 1 });
+    const drainer = vi.fn();
+    registerQueueDrainer(drainer);
+    await expect(fetchJson("/api/meals")).rejects.toBeInstanceOf(ServerUnreachableError);
+    expect(drainer).not.toHaveBeenCalled();
+  });
+
+  it("waits for an online grocery queue to drain before fetching", async () => {
+    setOfflineState({ reachability: "online", pendingCount: 1 });
+    let finish!: () => void;
+    registerQueueDrainer(() => new Promise<void>((resolve) => { finish = resolve; }));
+    vi.mocked(fetch).mockResolvedValue(new Response("{}", { status: 200 }));
+    const request = fetchJson("/api/grocery-lists");
+    await Promise.resolve();
+    expect(fetch).not.toHaveBeenCalled();
+    setOfflineState({ pendingCount: 0 });
+    finish();
+    await expect(request).resolves.toEqual({});
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("blocks an online grocery request when draining fails", async () => {
+    setOfflineState({ reachability: "online", pendingCount: 1 });
+    registerQueueDrainer(() => Promise.reject(new Error("drain failed")));
+    await expect(fetchJson("/api/grocery-lists")).rejects.toThrow("Pending grocery changes have not synced yet");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("blocks when the queue clears but the server remains offline", async () => {
+    setOfflineState({ pendingCount: 1 });
+    registerQueueDrainer(() => setOfflineState({ pendingCount: 0 }));
+    await expect(fetchJson("/api/grocery-lists")).rejects.toBeInstanceOf(ServerUnreachableError);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("blocks grocery writes until the durable offline queue is ready", async () => {
+    setOfflineState({ reachability: "online", queueReady: false });
+    await expect(fetchJson("/api/grocery-lists/list", { method: "PATCH", body: "{}" })).rejects.toThrow("durable offline queue");
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

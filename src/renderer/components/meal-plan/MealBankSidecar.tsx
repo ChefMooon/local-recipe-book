@@ -79,6 +79,7 @@ type MealBankSidecarProps = {
   activeDate: Date;
   collapsed: boolean;
   dragDisabled?: boolean;
+  writesDisabled?: boolean;
   error?: unknown;
   isCalendarMealDragging?: boolean;
   isLoading: boolean;
@@ -107,6 +108,7 @@ export function MealBankSidecar({
   activeDate,
   collapsed,
   dragDisabled = false,
+  writesDisabled = dragDisabled,
   error,
   isCalendarMealDragging = false,
   isLoading,
@@ -245,6 +247,7 @@ export function MealBankSidecar({
   }, [collapsed]);
 
   const moveMeal = async (fromIndex: number, toIndex: number) => {
+    if (writesDisabled) return;
     if (toIndex < 0 || toIndex >= meals.length) {
       return;
     }
@@ -282,6 +285,7 @@ export function MealBankSidecar({
   };
 
   const handleDrop = async (event: DragEvent<HTMLElement>) => {
+    if (dragDisabled) return;
     event.preventDefault();
     setDropActive(false);
     clearHoverOpenTimer();
@@ -376,7 +380,8 @@ export function MealBankSidecar({
                 aria-haspopup="menu"
                 aria-label="Add a meal to the Meal Bank"
                 className={styles.mealBankAddButton}
-                onClick={() => setShowAddMenu((open) => !open)}
+                disabled={writesDisabled}
+                onClick={() => setShowAddMenu((open) => writesDisabled ? false : !open)}
                 type="button"
               >
                 <Plus
@@ -391,6 +396,7 @@ export function MealBankSidecar({
                   <button
                     className={styles.mealBankAddMenuItem}
                     onClick={() => {
+                      if (writesDisabled) return;
                       setShowAddMenu(false);
                       onAddCustomMeal();
                     }}
@@ -402,6 +408,7 @@ export function MealBankSidecar({
                   <button
                     className={styles.mealBankAddMenuItem}
                     onClick={() => {
+                      if (writesDisabled) return;
                       setShowAddMenu(false);
                       onAddFromRecipe();
                     }}
@@ -466,7 +473,7 @@ export function MealBankSidecar({
                   <div className={styles.mealBankActions}>
                     <BankCardAction
                       ariaLabel={`Move ${meal.name} up`}
-                      disabled={index === 0}
+                      disabled={writesDisabled || index === 0}
                       icon={
                         <ArrowUp
                           aria-hidden="true"
@@ -482,7 +489,7 @@ export function MealBankSidecar({
                     />
                     <BankCardAction
                       ariaLabel={`Move ${meal.name} down`}
-                      disabled={index === meals.length - 1}
+                      disabled={writesDisabled || index === meals.length - 1}
                       icon={
                         <ArrowDown
                           aria-hidden="true"
@@ -498,6 +505,7 @@ export function MealBankSidecar({
                     />
                     <BankCardAction
                       ariaLabel={`Edit ${meal.name}`}
+                      disabled={writesDisabled}
                       icon={
                         <PencilSimple
                           aria-hidden="true"
@@ -511,6 +519,7 @@ export function MealBankSidecar({
                     />
                     <BankCardAction
                       ariaLabel={`Duplicate ${meal.name}`}
+                      disabled={writesDisabled}
                       icon={
                         <Copy aria-hidden="true" size={16} weight="regular" />
                       }
@@ -521,6 +530,7 @@ export function MealBankSidecar({
                     <BankCardAction
                       ariaLabel={`Remove ${meal.name}`}
                       danger
+                      disabled={writesDisabled}
                       icon={
                         <Trash aria-hidden="true" size={16} weight="regular" />
                       }
@@ -534,6 +544,7 @@ export function MealBankSidecar({
                       <button
                         aria-label={`Schedule ${meal.name} as ${mealType.name}`}
                         className={styles.mealBankScheduleButton}
+                        disabled={writesDisabled}
                         key={mealType.id}
                         onClick={() => {
                           void onSchedule(meal, mealType.slug);

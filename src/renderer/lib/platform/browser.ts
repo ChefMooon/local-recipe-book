@@ -14,6 +14,7 @@ const API_URL_KEY = "local-recipe-book.browser.api-url";
 const API_TOKEN_KEY = "local-recipe-book.browser.api-token";
 const CONNECTION_METADATA_KEY = "local-recipe-book.browser.connection-metadata";
 const SETTING_PREFIX = "local-recipe-book.browser.setting.";
+const RUNTIME_CONFIG_TIMEOUT_MS = 3000;
 
 export type BrowserConnectionMetadata = {
   connectedAt: string | null;
@@ -194,20 +195,36 @@ export function importBrowserConnectionFromLocation(): BrowserConnection | null 
 }
 
 async function getBrowserRuntimeConfig(): Promise<BrowserRuntimeConfig | null> {
+  const controller = new AbortController();
+  let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
-    const response = await fetch("/runtime-config.json", {
-      cache: "no-store",
-    });
+    const response = await Promise.race([
+      fetch("/runtime-config.json", {
+        cache: "no-store",
+        signal: controller.signal,
+      }),
+      new Promise<null>((resolve) => {
+        timeout = setTimeout(() => {
+          controller.abort();
+          resolve(null);
+        }, RUNTIME_CONFIG_TIMEOUT_MS);
+      }),
+    ]);
 
-    if (!response.ok) {
+    if (!response || !response.ok) {
       return null;
     }
 
     const payload = (await response.json()) as Partial<BrowserRuntimeConfig>;
-    const apiUrl =
+    const runtimeApiUrl =
       typeof payload.apiUrl === "string" && payload.apiUrl.trim()
         ? normalizeApiUrl(payload.apiUrl)
         : null;
+    // Same-origin is the only supported HTTPS topology.
+    const apiUrl =
+      window.location.protocol === "https:"
+        ? window.location.origin
+        : runtimeApiUrl;
     const webUrl =
       typeof payload.webUrl === "string" && payload.webUrl.trim()
         ? payload.webUrl.trim()
@@ -220,6 +237,8 @@ async function getBrowserRuntimeConfig(): Promise<BrowserRuntimeConfig | null> {
     };
   } catch {
     return null;
+  } finally {
+    if (timeout) clearTimeout(timeout);
   }
 }
 

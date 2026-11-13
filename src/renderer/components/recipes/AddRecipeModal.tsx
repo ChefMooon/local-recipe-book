@@ -35,6 +35,7 @@ import {
   payloadToInstructionDrafts,
 } from "@/lib/recipe-instructions";
 import { createUuid } from "@/lib/uuid";
+import { useOfflineLock } from "@/lib/offline/use-offline";
 
 type IngredientDraft = {
   id: string;
@@ -88,6 +89,7 @@ type AddRecipeModalProps = {
       tagsCount: number;
     } | null
   ) => void;
+  writesLocked?: boolean;
 };
 
 function createEmptyIngredient(): IngredientDraft {
@@ -218,13 +220,19 @@ export function AddRecipeModal({
   onSave,
   onConflict,
   onDraftContextChange,
+  writesLocked: writesLockedProp,
 }: AddRecipeModalProps) {
+  const offline = useOfflineLock();
+  const writesLocked = writesLockedProp ?? offline.writesLocked;
   const { toast } = useToast();
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const lastFocusRequestKeyRef = useRef<number | undefined>(
     focusTitleRequestKey
   );
   const previousOpenRef = useRef(false);
+  const openRef = useRef(open);
+  const mountedRef = useRef(true);
+  openRef.current = open;
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [form, setForm] = useState<FormState>({
     title: "",
@@ -248,6 +256,14 @@ export function AddRecipeModal({
   };
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (writesLocked) return;
     const openingNow = open && !previousOpenRef.current;
 
     if (openingNow) {
@@ -275,7 +291,7 @@ export function AddRecipeModal({
     }
 
     previousOpenRef.current = open;
-  }, [open, initialRecipe]);
+  }, [open, initialRecipe, writesLocked]);
 
   useEffect(() => {
     if (!open || focusTitleRequestKey === undefined) {
@@ -361,6 +377,7 @@ export function AddRecipeModal({
   );
 
   async function handleSave() {
+    if (writesLocked) return;
     if (!form.title.trim()) {
       toast({ title: "Recipe title is required.", variant: "error" });
       return;
@@ -423,7 +440,9 @@ export function AddRecipeModal({
 
     try {
       await onSave(input);
+      if (!mountedRef.current || !openRef.current) return;
     } catch (error) {
+      if (!mountedRef.current || !openRef.current) return;
       if (isRecipeConflictError(error) && error.data) {
         if (onConflict) {
           onConflict(error.data);
@@ -455,7 +474,7 @@ export function AddRecipeModal({
       ariaLabel={initialRecipe ? "Edit recipe" : "Add recipe"}
       bodyClassName="flex-1 overflow-y-auto px-3.5 py-3 sm:px-5 sm:py-4"
       className="max-w-3xl"
-      closeDisabled={Boolean(isSaving)}
+      closeDisabled={Boolean(isSaving) && !writesLocked}
       closeLabel="Close"
       onClose={onClose}
       eyebrow="Recipe Editor"
@@ -464,7 +483,7 @@ export function AddRecipeModal({
         <>
           <Button
             className="h-9 px-3 text-sm"
-            disabled={Boolean(isSaving)}
+            disabled={Boolean(isSaving) && !writesLocked}
             onClick={onClose}
             type="button"
             variant="outline"
@@ -473,7 +492,7 @@ export function AddRecipeModal({
           </Button>
           <Button
             className="h-9 px-3 text-sm"
-            disabled={Boolean(isSaving)}
+            disabled={Boolean(isSaving) || writesLocked}
             onClick={() => void handleSave()}
             type="button"
             variant="accent"

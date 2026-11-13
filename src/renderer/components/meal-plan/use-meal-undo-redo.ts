@@ -394,7 +394,7 @@ export async function redoReversibleAction(action: ReversibleAction) {
 // Hook
 // ---------------------------------------------------------------------------
 
-export function useMealUndoRedo() {
+export function useMealUndoRedo(locked = false) {
   const undoStackRef = useRef<MealUndoAction[]>([]);
   const redoStackRef = useRef<MealUndoAction[]>([]);
   const isProcessingRef = useRef(false);
@@ -424,6 +424,7 @@ export function useMealUndoRedo() {
   /** Push `action` onto the undo stack and clear the redo stack. */
   const recordAction = useCallback(
     (action: MealUndoAction) => {
+      if (locked) return action;
       undoStackRef.current.push(action);
       if (undoStackRef.current.length > MAX_STACK_SIZE) {
         undoStackRef.current.splice(
@@ -435,7 +436,7 @@ export function useMealUndoRedo() {
       bump();
       return action;
     },
-    [bump],
+    [bump, locked],
   );
 
   /**
@@ -455,6 +456,7 @@ export function useMealUndoRedo() {
   const restoreQueueRef = useRef<Promise<void>>(Promise.resolve());
   const restoreDelete = useCallback((action: DeleteAction, restore: () => Promise<string>) => {
     const run = async () => {
+    if (locked) return false;
     while (isProcessingRef.current) await activeOperationRef.current;
     const index = undoStackRef.current.indexOf(action);
     if (index < 0) return false;
@@ -482,14 +484,14 @@ export function useMealUndoRedo() {
     const queued = restoreQueueRef.current.then(run, run);
     restoreQueueRef.current = queued.then(() => undefined, () => undefined);
     return queued;
-  }, [bump]);
+  }, [bump, locked]);
 
   // -------------------------------------------------------------------------
   // Undo
   // -------------------------------------------------------------------------
 
   const undo = useCallback(async () => {
-    if (isProcessingRef.current) return;
+    if (locked || isProcessingRef.current) return;
     const action = undoStackRef.current.pop();
     if (!action) return;
 
@@ -542,14 +544,14 @@ export function useMealUndoRedo() {
       finishOperation();
       bump();
     }
-  }, [bump, invalidateMeals, toast]);
+  }, [bump, invalidateMeals, locked, toast]);
 
   // -------------------------------------------------------------------------
   // Redo
   // -------------------------------------------------------------------------
 
   const redo = useCallback(async () => {
-    if (isProcessingRef.current) return;
+    if (locked || isProcessingRef.current) return;
     const action = redoStackRef.current.pop();
     if (!action) return;
 
@@ -601,15 +603,15 @@ export function useMealUndoRedo() {
       finishOperation();
       bump();
     }
-  }, [bump, invalidateMeals, toast]);
+  }, [bump, invalidateMeals, locked, toast]);
 
   return {
     recordAction,
     discardLast,
     restoreDelete,
-    undo,
-    redo,
-    canUndo: undoStackRef.current.length > 0 && !isProcessingRef.current,
-    canRedo: redoStackRef.current.length > 0 && !isProcessingRef.current,
+    undo: locked ? async () => {} : undo,
+    redo: locked ? async () => {} : redo,
+    canUndo: !locked && undoStackRef.current.length > 0 && !isProcessingRef.current,
+    canRedo: !locked && redoStackRef.current.length > 0 && !isProcessingRef.current,
   };
 }

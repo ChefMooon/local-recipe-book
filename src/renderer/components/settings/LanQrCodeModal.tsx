@@ -88,7 +88,7 @@ export function LanQrCodeModal({
       closeLabel="Close LAN pairing dialog"
       onClose={onClose}
       open
-      eyebrow="LAN Access"
+      eyebrow={connectionUrl.startsWith("https:") ? "Secure Access" : "LAN Access"}
       title="Pair a trusted device"
       footerLeft={<span className={styles.lanQrFooterNote}>The token is saved in the browser and stripped from the address bar after pairing.</span>}
       footerRight={

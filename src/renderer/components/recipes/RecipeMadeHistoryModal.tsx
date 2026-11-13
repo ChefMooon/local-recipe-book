@@ -7,6 +7,7 @@ import { AuthenticatedImage } from "@/components/ui/AuthenticatedImage";
 import { Button } from "@/components/ui/button";
 import { VisualIcon } from "@/components/ui/icon";
 import { ModalShell } from "@/components/ui/ModalShell";
+import { useOfflineLock } from "@/lib/offline/use-offline";
 
 const PHOTO_ZOOM_MIN = 0.5;
 const PHOTO_ZOOM_MAX = 3;
@@ -30,6 +31,7 @@ type RecipeMadeHistoryModalProps = {
   history: RecipeMadeHistoryPayload | null;
   isLoading?: boolean;
   onClose: () => void;
+  writesLocked?: boolean;
 };
 
 function normalizeMealType(value: string) {
@@ -46,7 +48,10 @@ export function RecipeMadeHistoryModal({
   history,
   isLoading = false,
   onClose,
+  writesLocked: writesLockedProp,
 }: RecipeMadeHistoryModalProps) {
+  const offline = useOfflineLock();
+  const writesLocked = writesLockedProp ?? offline.writesLocked;
   const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
   const [fromDate, setFromDate] = useState<string>("");
   const [toDate, setToDate] = useState<string>("");
@@ -69,6 +74,13 @@ export function RecipeMadeHistoryModal({
   useEffect(() => {
     setPortalRoot(document.body);
   }, []);
+
+  useEffect(() => {
+    if (writesLocked) {
+      setActivePhoto(null);
+      setPhotoZoom(1);
+    }
+  }, [writesLocked]);
 
   useEffect(() => {
     if (!open) {
@@ -253,6 +265,7 @@ export function RecipeMadeHistoryModal({
                     <div className="relative mt-2">
                       <button
                         aria-label="Open full photo"
+                        disabled={writesLocked}
                         className="absolute right-2 top-2 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-cream-dark bg-white/95 text-text-muted shadow-sm transition-colors hover:border-green-light hover:text-green"
                         onClick={() => {
                           setActivePhoto({

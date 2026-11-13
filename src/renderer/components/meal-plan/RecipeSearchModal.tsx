@@ -12,6 +12,7 @@ type RecipeSearchModalProps = {
   open: boolean;
   currentMealName: string;
   errorMessage?: string | null;
+  writesDisabled?: boolean;
   onClose: () => void;
   onSelectRecipe: (
     recipe: RecipePayload,
@@ -24,6 +25,7 @@ export function RecipeSearchModal({
   open,
   currentMealName,
   errorMessage,
+  writesDisabled = false,
   onClose,
   onSelectRecipe,
 }: RecipeSearchModalProps) {
@@ -132,9 +134,9 @@ export function RecipeSearchModal({
           <>
             <Button onClick={onClose} type="button" variant="outline">Cancel</Button>
             <Button
-              disabled={isConfirming}
+              disabled={isConfirming || writesDisabled}
               onClick={async () => {
-                if (!selectedRecipe) return;
+                if (!selectedRecipe || writesDisabled) return;
                 setIsConfirming(true);
                 try {
                   await onSelectRecipe(selectedRecipe, previewServings, previewNote.trim());

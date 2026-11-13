@@ -31,6 +31,7 @@ type DuplicateMealModalProps = {
   isOpen: boolean;
   isDuplicating?: boolean;
   error?: string | null;
+  writesDisabled?: boolean;
   onClose: () => void;
   onDuplicate: (target: DuplicateTarget) => void;
 };
@@ -49,6 +50,7 @@ export function DuplicateMealModal({
   isOpen,
   isDuplicating = false,
   error,
+  writesDisabled = false,
   onClose,
   onDuplicate,
 }: DuplicateMealModalProps) {
@@ -224,7 +226,7 @@ export function DuplicateMealModal({
                     return (
                       <button
                         aria-label={buttonLabel}
-                        aria-disabled={!isSelectable || isDuplicating}
+                        aria-disabled={!isSelectable || isDuplicating || writesDisabled}
                         className={`${styles.duplicateDayType} ${!isSelectable ? styles.duplicateDayTypeDisabled : ""} ${isSourceMealType ? styles.duplicateDayTypeSource : ""}`}
                         data-autofocus={
                           firstSelectableTarget?.target ===
@@ -241,7 +243,7 @@ export function DuplicateMealModal({
                         data-target-date={date.toISOString()}
                         key={definition.id}
                         onClick={() => {
-                          if (isDuplicating || !isSelectable) return;
+                          if (isDuplicating || writesDisabled || !isSelectable) return;
                           onDuplicate({
                             date,
                             mealType: definition.slug,

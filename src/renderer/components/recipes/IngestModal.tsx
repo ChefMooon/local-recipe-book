@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ModalShell } from "@/components/ui/ModalShell";
 import { ingestRecipe } from "@/lib/api";
+import { useOfflineLock } from "@/lib/offline/use-offline";
 
 type IngestModalProps = {
   onClose: () => void;
@@ -16,6 +17,7 @@ type IngestModalProps = {
 };
 
 export function IngestModal({ onClose, onDraft, onViewRecipe }: IngestModalProps) {
+  const { writesLocked } = useOfflineLock();
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadingStage, setLoadingStage] = useState("Validating recipe URL...");
@@ -24,21 +26,24 @@ export function IngestModal({ onClose, onDraft, onViewRecipe }: IngestModalProps
     Extract<IngestResult, { duplicate: true }>["existing"] | null
   >(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const activeRequestRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     return () => {
       abortControllerRef.current?.abort();
+      activeRequestRef.current = null;
     };
   }, []);
 
   function handleClose() {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
+    activeRequestRef.current = null;
     onClose();
   }
 
   async function handleImport() {
-    if (loading || !url.trim()) {
+    if (loading || writesLocked || !url.trim()) {
       return;
     }
 
@@ -48,11 +53,17 @@ export function IngestModal({ onClose, onDraft, onViewRecipe }: IngestModalProps
     setDuplicateRecipe(null);
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
+    activeRequestRef.current = abortController;
     try {
       const data = await ingestRecipe(url, {
         signal: abortController.signal,
-        onProgress: (event) => setLoadingStage(event.message),
+        onProgress: (event) => {
+          if (activeRequestRef.current === abortController) {
+            setLoadingStage(event.message);
+          }
+        },
       });
+      if (activeRequestRef.current !== abortController) return;
       if (data.duplicate) {
         setDuplicateRecipe(data.existing);
         return;
@@ -61,10 +72,15 @@ export function IngestModal({ onClose, onDraft, onViewRecipe }: IngestModalProps
       setLoadingStage("Preparing recipe draft...");
       await onDraft(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Import failed");
+      if (activeRequestRef.current === abortController && !abortController.signal.aborted) {
+        setError(err instanceof Error ? err.message : "Import failed");
+      }
     } finally {
-      setLoading(false);
-      abortControllerRef.current = null;
+      if (activeRequestRef.current === abortController) {
+        setLoading(false);
+        abortControllerRef.current = null;
+        activeRequestRef.current = null;
+      }
     }
   }
 
@@ -79,7 +95,7 @@ export function IngestModal({ onClose, onDraft, onViewRecipe }: IngestModalProps
       open
       bodyClassName="flex-1 overflow-y-auto px-4 py-3 sm:px-5 sm:py-4"
       className="max-w-lg"
-      closeDisabled={loading}
+      closeDisabled={loading && !writesLocked}
       closeLabel="Close"
       onClose={handleClose}
       title="Import from URL"
@@ -91,15 +107,15 @@ export function IngestModal({ onClose, onDraft, onViewRecipe }: IngestModalProps
             </Button>
           ) : null}
           {duplicateRecipe?.id && onViewRecipe ? (
-            <Button onClick={() => onViewRecipe(duplicateRecipe.id)} type="button" variant="default">
+            <Button onClick={() => { const recipeId = duplicateRecipe.id; if (recipeId) onViewRecipe(recipeId); }} type="button" variant="default">
               View recipe
             </Button>
           ) : null}
-          <Button disabled={loading} onClick={handleClose} type="button" variant="outline">
+          <Button disabled={loading && !writesLocked} onClick={handleClose} type="button" variant="outline">
             Close
           </Button>
           {!duplicateRecipe ? (
-            <Button disabled={loading || !url.trim()} form="ingest-recipe-form" type="submit" variant="accent">
+            <Button disabled={loading || writesLocked || !url.trim()} form="ingest-recipe-form" type="submit" variant="accent">
               {loading ? "Importing..." : "Import"}
             </Button>
           ) : null}

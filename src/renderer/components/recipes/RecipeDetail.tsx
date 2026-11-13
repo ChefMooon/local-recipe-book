@@ -26,6 +26,7 @@ import { CookingMode } from "./CookingMode";
 import { IngredientRow } from "./IngredientRow";
 import { ServingsScaler } from "./ServingsScaler";
 import { SourceBadge } from "./SourceBadge";
+import { useOfflineLock } from "@/lib/offline/use-offline";
 
 type RecipeDetailProps = {
   recipe: RecipePayload;
@@ -79,6 +80,8 @@ export function RecipeDetail({
   onDeleteRequest,
 }: RecipeDetailProps) {
   const navigate = useNavigate();
+  const offline = useOfflineLock();
+  const writesLocked = offline.writesLocked;
   const queryClient = useQueryClient();
   const [view, setView] = useState<"basic" | "detailed" | "cooking">(defaultView);
   const [servings, setServings] = useState(recipe.servings);
@@ -106,13 +109,13 @@ export function RecipeDetail({
   }, [recipe.id]);
 
   useEffect(() => {
-    if (!initiallyEditing || hasConsumedInitialEdit) {
+    if (!initiallyEditing || hasConsumedInitialEdit || writesLocked) {
       return;
     }
 
     setShowEditModal(true);
     setHasConsumedInitialEdit(true);
-  }, [hasConsumedInitialEdit, initiallyEditing]);
+  }, [hasConsumedInitialEdit, initiallyEditing, writesLocked]);
 
   useEffect(() => {
     if (!onContextStateChange) {
@@ -190,6 +193,7 @@ export function RecipeDetail({
   async function handleSaveEdit(
     input: Parameters<typeof updateRecipe>[1]
   ): Promise<void> {
+    if (writesLocked) return;
     setIsSavingEdit(true);
     try {
       const updated = await updateRecipe(recipe.id, input);
@@ -214,6 +218,7 @@ export function RecipeDetail({
   }
 
   async function handleToggleFavourite(nextValue: boolean): Promise<void> {
+    if (writesLocked) return;
     const previousRecipe = recipe;
     const optimisticRecipe = { ...recipe, favourite: nextValue };
 
@@ -243,6 +248,7 @@ export function RecipeDetail({
   }
 
   async function handleDuplicate(): Promise<void> {
+    if (writesLocked) return;
     setDuplicateDraft(buildDuplicateDraft(recipe));
     setShowDuplicateModal(true);
   }
@@ -250,6 +256,7 @@ export function RecipeDetail({
   async function handleSaveDuplicate(
     input: Parameters<typeof createRecipe>[0]
   ): Promise<void> {
+    if (writesLocked) return;
     setIsCreatingDuplicate(true);
     try {
       const created = await createRecipe(input);
@@ -306,6 +313,7 @@ export function RecipeDetail({
               </h1>
               <button
                 aria-label={`${recipe.favourite ? "Remove from" : "Add to"} favourites`}
+                disabled={writesLocked}
                 className={`print-hidden inline-flex items-center gap-1 rounded-full border px-2 py-1 text-sm transition-colors ${recipe.favourite ? "border-orange/30 bg-orange/10 text-orange" : "border-cream-dark bg-cream text-text-muted hover:border-orange/40 hover:text-orange"}`}
                 onClick={() => void handleToggleFavourite(!recipe.favourite)}
                 type="button"
@@ -334,6 +342,7 @@ export function RecipeDetail({
               <Link to="/recipes">Back to Recipes</Link>
             </Button>
             <Button
+              disabled={writesLocked}
               onClick={() => setShowEditModal(true)}
               size="sm"
               type="button"
@@ -342,7 +351,7 @@ export function RecipeDetail({
               Edit
             </Button>
             <Button
-              disabled={isCreatingDuplicate}
+              disabled={isCreatingDuplicate || writesLocked}
               onClick={() => void handleDuplicate()}
               size="sm"
               type="button"
@@ -351,7 +360,7 @@ export function RecipeDetail({
               {isCreatingDuplicate ? "Saving..." : "Duplicate"}
             </Button>
             <Button
-              disabled={isDeleting}
+              disabled={isDeleting || writesLocked}
               onClick={onDeleteRequest}
               size="sm"
               type="button"
@@ -505,6 +514,7 @@ export function RecipeDetail({
         onClose={() => setShowMadeHistoryModal(false)}
         open={showMadeHistoryModal}
         recipeTitle={recipe.title}
+        writesLocked={writesLocked}
       />
 
       {showRecipeExportModal ? (
@@ -573,25 +583,27 @@ export function RecipeDetail({
         initialRecipe={recipe}
         isSaving={isSavingEdit}
         onClose={() => {
-          if (!isSavingEdit) {
+          if (!isSavingEdit || writesLocked) {
             setShowEditModal(false);
           }
         }}
         onSave={handleSaveEdit}
         open={showEditModal}
+        writesLocked={writesLocked}
       />
 
       <AddRecipeModal
         initialRecipe={duplicateDraft}
         isSaving={isCreatingDuplicate}
         onClose={() => {
-          if (!isCreatingDuplicate) {
+          if (!isCreatingDuplicate || writesLocked) {
             setShowDuplicateModal(false);
             setDuplicateDraft(null);
           }
         }}
         onSave={handleSaveDuplicate}
         open={showDuplicateModal}
+        writesLocked={writesLocked}
       />
 
       <DerivedRecipesModal

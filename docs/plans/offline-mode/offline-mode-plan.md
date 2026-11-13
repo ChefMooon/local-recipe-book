@@ -5,8 +5,18 @@ status: DRAFT # Options: DRAFT | IN_PROGRESS | BLOCKED | COMPLETED
 verification_status: NOT_RUN # Options: NOT_RUN | PARTIAL | PASSED | FAILED
 current_phase: 1 / 19
 created: 2026-11-10
-last_updated: 2026-11-10
+last_updated: 2026-11-11
 ---
+
+# Codex Pace handoff
+
+This document is a **source brief and draft**, not Pace Orchestrate's live plan. The scope, decisions, proposed phases, and acceptance ledgers below are input to a fresh Codex `/pace-orchestrate` planning stage. They have not been revalidated against the current checkout. The phase statuses and evidence placeholders are historical draft data, not a live execution record.
+
+To start: paste this document into a Codex conversation as the scope brief and invoke `/pace-orchestrate`. A path alone is not the skill's documented input. Ask the coordinator to preserve the decisions and proposed phase detail, revalidate repository facts, dependencies, test commands, and changed files, and post a complete Pace-format plan in the conversation. It must assign a model and reasoning effort to each phase, with file ownership, observable acceptance criteria, checks, and risks. Review and explicitly approve that posted plan before implementation. This document's DRAFT status is not approval.
+
+Pace's posted session plan is the plan of record. During execution, keep phase status, verifier evidence, decisions, and manual-check results in the conversation; do not update this file or any other plan file. The phase records and ledgers below are source templates to translate into that session plan. For a later session, paste the latest complete session plan and use `/pace-orchestrate resume`; a file path alone does not resume the run. Do not execute the other offline-mode plan as a separate run.
+
+The Phase 13 prerequisite remains in force. At this review, the slot-cleanup plan says COMPLETED, while the meal-bank plan's front matter still says APPROVED with automated verification passed and manual validation pending. Recheck their current state before Phase 13; do not infer completion or waive the gate without the user's confirmation.
 
 # Overall Plan Completion Status
 
@@ -143,18 +153,11 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 
 **D29. Banner texts** (`ConnectionBanner`, driven by the store): Tier `full`, offline: "Offline. Showing data from <last synced>. Grocery lists can still be edited; other changes need a connection." plus, if `pendingCount > 0`, "<N> grocery change(s) waiting to sync." Tier `readonly`, offline: "Server connection lost. Showing data from <last synced>, read-only. Offline shopping needs the HTTPS setup." Tier `none`: today's texts. Online with pending entries or replaying: "Syncing <N> grocery change(s)…" with `role="status"`. `<last synced>` is "today HH:MM", "yesterday HH:MM" or a locale date and time; "an earlier session" when null.
 
-### 3. Roles & Delegation
+### 3. Codex execution and delegation
 
-| Role | Agent or session | Model | Responsibility |
-| --- | --- | --- | --- |
-| Planner | pace-orchestrate (fable planner) drafted the phases; Helm conversion authored in Claude Code (pace-helm) with the user | fable-5.2 (medium); sonnet-5.5 for the conversion | Plan authoring and scope ownership |
-| Orchestrator | Copilot session started on gpt-6.1-terra | gpt-6.1-terra | Sequencing, delegation, handoff review, plan evidence updates, user escalation |
-| Implementer | Child project session (or `general-purpose` subagent) per phase | gpt-6-luna (reasoning_effort: medium) | Implementation and phase evidence |
-| Validator | Final-validation child session or subagent | gpt-6-luna (reasoning_effort: medium) | Final validation against the plan |
+Use the current Codex `pace-orchestrate` skill for the planning gate, implementation, independent verification, and wrap-up. The coordinator posts the plan in the session, delegates each approved phase with a self-contained brief, and records verifier results in the session. Select each phase's implementer model according to the skill's risk-based routing; independent phase and whole-change verification normally use `gpt-6.1-terra` at medium effort. No model assignment in this source document overrides the current skill or the user's later choices. Never select Astra.
 
-**Model override rule (explicit, overrides the default "workers inherit the orchestrator's model"):** every Implementer and the Validator MUST run on `gpt-6-luna` with `medium` reasoning, even though the orchestrator runs on `gpt-6.1-terra`. When creating a child project session, set the model explicitly. If `gpt-6-luna` cannot be selected, stop and ask the user; do not substitute another model.
-
-**Execution model:** sequential in phase-number order (1 to 19), which satisfies every dependency. Parallel execution is permitted only for these groups, and only when write scopes do not overlap (child sessions share the checkout): Group A = Phases 3, 15 and 16 (disjoint files; may run beside any other phase that does not list their files); Group B = Phases 4 and 6 (after Phase 1); Group C = Phases 9, 10, 12 and 14 (after their dependencies). Phase 13 is never parallel and is gated (section 4). If in doubt, run sequentially.
+Default to sequential execution in the shared checkout, in phase order. Parallel work requires user agreement at the plan approval gate, satisfied dependencies, and verified non-overlapping file ownership. The historical parallel-group labels below are candidates to reassess, not permission to parallelize. Never create a worktree without explicit user permission. Do not commit, push, or stage; Pace wrap-up may suggest a review and commit.
 
 ### 4. Decisions & Change Log
 
@@ -164,10 +167,8 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 | Client-generated grocery ids with idempotent create | User, 2026-11-10 | Client-side id remap | Phases 3, 6, 9 |
 | Missing grocery list/item returns 404 | User, 2026-11-10 | Matching error text on 400 | Phases 3, 6 |
 | Offline mode is browser/PWA runtime only; desktop local and remote unchanged | User, 2026-11-10 | Desktop remote offline | D1; all phases |
-| Phase 13 (meal plan write lock) must wait for `docs/plans/meal-bank-drawer-redesign/meal-bank-drawer-redesign-orchestrate-plan.md` (APPROVED, NOT_RUN) and `docs/plans/meal-plan-slot-cleanup/meal-plan-slot-cleanup-plan.md` (DRAFT, 0/17) to finish, because they rework `MealBankSidecar`, `WeekView`, `DayView`, `EditModal`, `SlotManagerModal` and `meal-plan.tsx`. Do not edit those plans or their files. | User, 2026-11-10 | None | Phase 13 dependencies and first task |
-| Run on Copilot: gpt-6.1-terra orchestrator, gpt-6-luna Implementer and Validator (medium) | User, 2026-11-10 | Default "workers inherit orchestrator model" | Section 3 |
-| This Helm plan is derived from `docs/plans/offline-mode/offline-mode-orchestrate-plan.md` (same phases and decisions). Run only one of the two; this Helm plan is the one for Copilot. | pace-helm, 2026-11-10 | None | Whole plan |
-| Added an `Orchestrator` row to the Roles table (template lists Planner, Implementer, Validator) because the user specified a distinct orchestrator model | pace-helm, 2026-11-10 | None | Section 3 |
+| Phase 13 (meal plan write lock) must wait for `docs/plans/meal-bank-drawer-redesign/meal-bank-drawer-redesign-orchestrate-plan.md` and `docs/plans/meal-plan-slot-cleanup/meal-plan-slot-cleanup-plan.md` to finish, because they rework meal-plan controls. Recheck their current status; do not edit those plans. | User, 2026-11-10 | None | Phase 13 dependencies and first task |
+| Use this document as a Codex Pace source brief; the session plan and current Pace workflow govern execution. | User, 2026-11-11 | Earlier Copilot/Helm execution and model instructions | Section 3 and handoff |
 
 ---
 
@@ -179,7 +180,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 - **Exit Deliverable:** The interfaces in D2, D3, D6 exist exactly as named below; later phases import them.
 
 ### Tasks
-- [ ] Run `npx tsc --noEmit -p tsconfig.web.json` and `npx tsc --noEmit -p tsconfig.node.json`. Record in the Phase Record whether each runs. If one fails because of configuration (not code), record that and rely on lint, test and build for later phases.
+- [ ] Run `npx tsc --noEmit -p tsconfig.web.json` and `npx tsc --noEmit -p tsconfig.node.json`. Record in the session phase record whether each runs. If one fails because of configuration (not code), record that and rely on lint, test and build for later phases.
 - [ ] Create `src/renderer/lib/offline/errors.ts`: `class ServerUnreachableError extends Error` (name "ServerUnreachableError", default message "Server is unreachable") and `isServerUnreachableError(e)`.
 - [ ] Create `src/renderer/lib/offline/offline-store.ts` (import nothing from `lib/api` or `lib/platform`):
   - Types `OfflineTier`, `Reachability`, `SkippedChange {label, reason}`, `OfflineState {tier, reachability, lastSyncedAt: number|null, pendingCount, replaying, skipped: SkippedChange[], snapshotReady}`. Defaults: tier "none", reachability "online", null, 0, false, [], true.
@@ -208,8 +209,8 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 ### Scope & Diff Guardrails
 - Only new files under `src/renderer/lib/offline/`. No existing file is edited.
 
-### Phase Record
-- **Artifacts created/modified:** [To be filled by the orchestrator after the phase.]
+### Session phase record template
+- **Artifacts created/modified:** [To be recorded in the session after verification.]
 - **Decisions/deviations:** [None, or link to the decision/change log entry.]
 - **Next-phase context:** Phase 2 imports `isServerUnreachable`, `ServerUnreachableError`, `requestConnectionRecheck`, `waitForQueueDrain`, `getOfflineState` from these files.
 
@@ -241,7 +242,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 - Raw fetches (health, sync-stream, runtime-config, pairing, `verifyConnection`) must remain unguarded.
 - Electron `QueryClient` options must be unchanged.
 
-### Phase Record
+### Session phase record template
 - **Artifacts created/modified:** [To be filled.]
 - **Decisions/deviations:** [None, or link.]
 - **Next-phase context:** Phase 7 registers the queue drainer and recheck; Phase 6 provides the outbox that `waitForQueueDrain` waits on.
@@ -273,7 +274,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 ### Scope & Diff Guardrails
 - No Prisma schema change. No renderer file changes. Success status codes and response shapes stay as today.
 
-### Phase Record
+### Session phase record template
 - **Artifacts created/modified:** [To be filled.]
 - **Decisions/deviations:** [None, or link.]
 - **Next-phase context:** The outbox (Phase 6) sends `id` on creates and treats 404/409 per D14.
@@ -304,7 +305,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 ### Scope & Diff Guardrails
 - Only new files under `src/renderer/lib/offline/`.
 
-### Phase Record
+### Session phase record template
 - **Artifacts created/modified:** [To be filled.]
 - **Decisions/deviations:** [None, or link.]
 - **Next-phase context:** Phase 7 calls `saveSnapshot`/`restoreSnapshot`.
@@ -317,7 +318,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 ### Tasks
 - [ ] Create `src/renderer/lib/offline/snapshot-queries.ts`. For each key below, move the page's inline `queryFn` body verbatim into an exported function and make the page call it. Keys, options and behavior stay the same: `fetchGroceryLists`, `fetchGroceryList(id)`, `fetchPreferences`, `fetchMealTypeProfiles`, `fetchMealSubTypes` (from `app.tsx`), `fetchPrepLists`, `fetchPrepList(id)`, `fetchUnscheduledMeals`, `fetchMealsInRange(fromISO, toISO)`, `fetchAllRecipes` (the `["recipes","all"]` query), `fetchRecipeDetail(id)`.
 - [ ] Pages to edit (only to replace the inline `queryFn`): `pages/grocery-list.tsx`, `pages/grocery-list/shop.tsx`, `pages/recipes.tsx`, `pages/recipes/detail.tsx`, `pages/meal-plan.tsx`, `pages/prep-lists.tsx`, `pages/prep-lists/prep.tsx`, `app.tsx`.
-- [ ] If two pages have differing `["preferences"]` `queryFn` bodies, STOP and record the difference in the Phase Record. Do not pick one.
+- [ ] If two pages have differing `["preferences"]` `queryFn` bodies, STOP and record the difference in the session phase record. Do not pick one.
 - [ ] Export `mealsRangeKey(view, date)` returning `["meals", view, fromISO, toISO]` using `toRangeByView` from `lib/calendar.ts` exactly as `pages/meal-plan.tsx` builds its key; make `meal-plan.tsx` use it.
 - [ ] Create `snapshot-warmer.ts`: `createSnapshotWarmer(queryClient, {delayMs = 400, now = () => new Date()})` with a single-flight `run(): Promise<void>` implementing D10. It checks `isServerUnreachable()` before each request, catches and stops on any error, and never throws.
 - [ ] Create `snapshot-warmer.test.ts` (fetch stubbed, `delayMs` 0, fixed `now`).
@@ -334,7 +335,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 ### Scope & Diff Guardrails
 - Page edits are limited to replacing `queryFn` bodies and the meal-plan key helper; no other behavior change in those pages.
 
-### Phase Record
+### Session phase record template
 - **Artifacts created/modified:** [To be filled.]
 - **Decisions/deviations:** [None, or link.]
 - **Next-phase context:** Phase 7 runs the warmer; Phases 9 to 14 reuse the shared functions.
@@ -369,7 +370,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 ### Scope & Diff Guardrails
 - No page code is changed in this phase; only new files under `src/renderer/lib/offline/`.
 
-### Phase Record
+### Session phase record template
 - **Artifacts created/modified:** [To be filled.]
 - **Decisions/deviations:** [None, or link.]
 - **Next-phase context:** Phase 7 creates and loads the outbox; Phases 9 and 10 call `submit`.
@@ -405,7 +406,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 - Edits to `connect.tsx`/`settings.tsx` are limited to adding the `purgeOfflineData()` calls.
 - Tier "none" must take an early return with no side effects.
 
-### Phase Record
+### Session phase record template
 - **Artifacts created/modified:** [To be filled.]
 - **Decisions/deviations:** [None, or link.]
 - **Next-phase context:** Pages can now read `getGroceryOutbox()` and the lock hook with real state.
@@ -441,7 +442,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 - **Requested measurements:** None.
 - **Preview limitations/fallbacks:** Tier `full` needs a secure context (`http://localhost` counts). If the preview cannot force offline, rely on the unit tests.
 
-### Phase Record
+### Session phase record template
 - **Artifacts created/modified:** [To be filled.]
 - **Decisions/deviations:** [None, or link.]
 - **Next-phase context:** Phases 9 to 14 use `NeedsConnectionState`, `WriteLockFieldset` and `useOfflineLock()`.
@@ -477,7 +478,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 - **Requested measurements:** None.
 - **Preview limitations/fallbacks:** Unit tests cover offline states if the preview cannot simulate them.
 
-### Phase Record
+### Session phase record template
 - **Artifacts created/modified:** [To be filled.]
 - **Decisions/deviations:** [None, or link.]
 - **Next-phase context:** Phase 10 applies the same pattern to the shop view.
@@ -512,7 +513,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 - **Requested measurements:** None.
 - **Preview limitations/fallbacks:** Unit tests cover offline states if the preview cannot simulate them.
 
-### Phase Record
+### Session phase record template
 - **Artifacts created/modified:** [To be filled.]
 - **Decisions/deviations:** [None, or link.]
 
@@ -544,7 +545,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 - **Requested measurements:** None.
 - **Preview limitations/fallbacks:** Use unit tests if the preview cannot force offline.
 
-### Phase Record
+### Session phase record template
 - **Artifacts created/modified:** [To be filled.]
 - **Decisions/deviations:** [None, or link.]
 
@@ -579,7 +580,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 - **Requested measurements:** None.
 - **Preview limitations/fallbacks:** Unit tests cover offline states if the preview cannot force offline.
 
-### Phase Record
+### Session phase record template
 - **Artifacts created/modified:** [To be filled.]
 - **Decisions/deviations:** [None, or link.]
 
@@ -589,7 +590,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 - **Dependencies:** Phases 5 and 8. GATED: do not start until BOTH `docs/plans/meal-bank-drawer-redesign/meal-bank-drawer-redesign-orchestrate-plan.md` and `docs/plans/meal-plan-slot-cleanup/meal-plan-slot-cleanup-plan.md` are finished (their status is COMPLETED, or the user confirms they will not run). If either is still pending, mark this phase `BLOCKED` and ask the user.
 
 ### Tasks
-- [ ] Revalidate first: read the CURRENT `pages/meal-plan.tsx` and `components/meal-plan/*` (WeekView, DayView, MonthView, MealBankSidecar, EditModal, SlotManagerModal, DuplicateMealModal, DeleteConfirmationModal, DropIntentPopover, RecipeSearchModal, TrashDropZone, `use-meal-undo-redo.ts`). If a component named below was renamed, removed or restructured by those plans, map each task to the equivalent current control and record the mapping in the Phase Record. Do not edit the other plans.
+- [ ] Revalidate first: read the CURRENT `pages/meal-plan.tsx` and `components/meal-plan/*` (WeekView, DayView, MonthView, MealBankSidecar, EditModal, SlotManagerModal, DuplicateMealModal, DeleteConfirmationModal, DropIntentPopover, RecipeSearchModal, TrashDropZone, `use-meal-undo-redo.ts`). If a component named below was renamed, removed or restructured by those plans, map each task to the equivalent current control and record the mapping in the session phase record. Do not edit the other plans.
 - [ ] `pages/meal-plan.tsx`: `writesLocked` disables Add Meal, Undo and Redo; the Ctrl/Cmd+Z/Y keydown handler returns early when locked; pass `dragDisabled={writesLocked}` where `false` is passed today; each mutation handler (find handlers that call `fetchJson` with a non-GET method) starts with `if (isServerUnreachable()) return;`.
 - [ ] `use-meal-undo-redo.ts`: add a `locked` argument; when locked, `canUndo` and `canRedo` are false and undo/redo are no-ops.
 - [ ] `WeekView`, `DayView`, `MonthView`, `MealBankSidecar`, `TrashDropZone`: add `writesDisabled?: boolean` disabling every raw button that adds, moves, edits, duplicates, removes or schedules. Drag and drop is covered by `dragDisabled`. Opening a meal to view stays enabled.
@@ -616,7 +617,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 - **Requested measurements:** None.
 - **Preview limitations/fallbacks:** Unit tests cover offline states if the preview cannot force offline.
 
-### Phase Record
+### Session phase record template
 - **Artifacts created/modified:** [To be filled.]
 - **Decisions/deviations:** [Record the gate check result and any component mapping.]
 
@@ -646,7 +647,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 - **Requested measurements:** None.
 - **Preview limitations/fallbacks:** Unit tests cover offline states if the preview cannot force offline.
 
-### Phase Record
+### Session phase record template
 - **Artifacts created/modified:** [To be filled.]
 - **Decisions/deviations:** [None, or link.]
 
@@ -676,7 +677,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 - The plugin is registered only in `vite.web.config.mts`, not in the Electron build config.
 - `sw.js` itself cannot be unit-tested here; it is verified by build inspection and the manual checklist in Phase 19.
 
-### Phase Record
+### Session phase record template
 - **Artifacts created/modified:** [To be filled.]
 - **Decisions/deviations:** [None, or link.]
 - **Next-phase context:** Phase 17 edits `browser.ts` for the https same-origin rule.
@@ -707,7 +708,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 - Do not edit `src/main/server/start.ts` (the server's own `apiUrl` is unchanged).
 - Do not relax LAN-enabled gating.
 
-### Phase Record
+### Session phase record template
 - **Artifacts created/modified:** [To be filled.]
 - **Decisions/deviations:** [None, or link.]
 
@@ -742,7 +743,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 - **Requested measurements:** None.
 - **Preview limitations/fallbacks:** The LAN settings UI is Electron-only; use unit tests and the browser `/connect` page if the preview cannot open settings.
 
-### Phase Record
+### Session phase record template
 - **Artifacts created/modified:** [To be filled.]
 - **Decisions/deviations:** [None, or link.]
 
@@ -769,7 +770,7 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 ### Scope & Diff Guardrails
 - Documentation files only. Do not edit `docs/plans/**`.
 
-### Phase Record
+### Session phase record template
 - **Artifacts created/modified:** [To be filled.]
 - **Decisions/deviations:** [None, or link.]
 
@@ -780,9 +781,9 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 
 ### Tasks
 - [ ] Create `src/renderer/lib/offline/offline-flow.integration.test.ts` (memory storage, real QueryClient, stubbed fetch): seed and save a snapshot; go offline; submit a create-list, a create-item in that list, a toggle, an edit and a delete; simulate reopen (new QueryClient, restore, outbox load) and assert the cache shows the offline edits; go online with one 404 response and assert the request order, that no grocery GET happens before the last queued request, the skipped-notice content, and that the queue is empty; assert restore under a different token is empty; assert storage is intact after a network failure.
-- [ ] Run the full checks (see ledger). Fix only defects found in earlier phases; record each fix in the Phase Record.
+- [ ] Run the full checks (see ledger). Fix only defects found in earlier phases; record each fix in the session phase record.
 - [ ] Verify `out/web/sw.js` has the injected manifest and that `/index.html` is listed.
-- [ ] Record the manual checklist below in the Phase Record as "pending user". Do not attempt it.
+- [ ] Record the manual checklist below in the session phase record as "pending user". Do not attempt it.
 
 ### Outcome & Evidence Ledger
 | Outcome / acceptance criterion | Check | Verification method | Result / evidence |
@@ -806,6 +807,6 @@ Responses are never written to the cache. After the queue drains, invalidate `["
 - Fixes are limited to defects found; no new features.
 - Do not mark any **Manual Validation** row passed without the user's attestation.
 
-### Phase Record
+### Session phase record template
 - **Artifacts created/modified:** [To be filled.]
 - **Decisions/deviations:** [None, or link.]

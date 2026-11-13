@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import RecipeDetailPage from "./detail";
+import { setOfflineState } from "@/lib/offline/offline-store";
 
 const { deleteRecipeMock, fetchJsonMock } = vi.hoisted(() => ({
   deleteRecipeMock: vi.fn(),
@@ -67,6 +68,7 @@ describe("RecipeDetailPage", () => {
     fetchJsonMock.mockReset();
     deleteRecipeMock.mockReset();
     vi.restoreAllMocks();
+    setOfflineState({ tier: "none", reachability: "online", ownership: "unsupported", snapshotReady: true, queueReady: true, pendingCount: 0 });
   });
 
   it("uses the custom delete dialog from the detail view", async () => {
@@ -141,5 +143,14 @@ describe("RecipeDetailPage", () => {
     });
     expect(deleteRecipeMock.mock.calls[0]?.[0]).toBe("recipe-1");
     expect(await screen.findByText("Recipes Index")).toBeTruthy();
+  });
+
+  it("shows the no-snapshot connection state for a missing offline detail", async () => {
+    setOfflineState({ tier: "readonly", reachability: "offline", ownership: "other-tab", snapshotReady: true, queueReady: true, pendingCount: 0 });
+    fetchJsonMock.mockRejectedValue(new Error("offline"));
+    renderRecipeDetailPage();
+
+    expect(await screen.findByRole("heading", { name: "Not available offline yet" })).toBeInTheDocument();
+    expect(screen.queryByText("Recipe not found")).not.toBeInTheDocument();
   });
 });

@@ -1,6 +1,8 @@
 {
   "name": "Local Recipe Book",
   "short_name": "LRB",
+  "id": "/",
+  "scope": "/",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#fffaf1",

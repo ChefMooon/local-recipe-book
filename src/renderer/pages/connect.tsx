@@ -19,6 +19,7 @@ import {
   loadServerConfig,
   resetConfigCache,
 } from "@/lib/config";
+import { OfflinePurgeError, purgeOfflineData } from "@/lib/offline/purge";
 
 type ConnectionState = "idle" | "checking" | "connected" | "error";
 
@@ -35,8 +36,43 @@ function normalizeApiUrl(value: string): string {
   return value.trim().replace(/\/+$/, "");
 }
 
+function isFullUrl(value: string): boolean {
+  return /^https?:\/\//i.test(value.trim());
+}
+
+const PATH_ERROR = "Enter the address without a path";
+
+function parseFullUrl(
+  value: string
+): { ok: true; origin: string } | { ok: false; error: string } {
+  try {
+    const parsed = new URL(value.trim());
+    if (parsed.pathname !== "/" || parsed.search || parsed.hash) {
+      return { ok: false, error: PATH_ERROR };
+    }
+    return { ok: true, origin: parsed.origin };
+  } catch {
+    return { ok: false, error: "Enter a valid server address." };
+  }
+}
+
 function composeApiUrl(host: string, port: string): string {
+  if (isFullUrl(host)) {
+    const parsed = parseFullUrl(host);
+    return parsed.ok ? parsed.origin : normalizeApiUrl(host);
+  }
   return normalizeApiUrl(`http://${host.trim()}:${port.trim() || "3001"}`);
+}
+
+function parsePastedAddress(
+  pasted: string
+): { host: string; port: string } | null {
+  const withPort = /^https?:\/\/([^/:]+):(\d{1,5})/.exec(pasted);
+  if (withPort) return { host: withPort[1], port: withPort[2] };
+  if (/^https:\/\/[^/:]+\/?$/i.test(pasted)) {
+    return { host: pasted.replace(/\/+$/, ""), port: "" };
+  }
+  return null;
 }
 
 function parseApiUrlParts(url: string): { host: string; port: string } {
@@ -44,6 +80,9 @@ function parseApiUrlParts(url: string): { host: string; port: string } {
     const parsed = new URL(
       normalizeApiUrl(url).startsWith("http") ? normalizeApiUrl(url) : `http://${normalizeApiUrl(url)}`,
     );
+    if (parsed.protocol === "https:") {
+      return { host: parsed.origin, port: "" };
+    }
     return {
       host: parsed.hostname,
       port: parsed.port || "3001",
@@ -83,7 +122,10 @@ export default function ConnectPage() {
   const saved = imported ?? getBrowserConnection();
   const metadata = getBrowserConnectionMetadata();
   const cachedConfig = getCachedConfig();
-  const initialUrl = saved?.apiUrl ?? cachedConfig?.url ?? "";
+  const initialUrl =
+    saved?.apiUrl ??
+    cachedConfig?.url ??
+    (window.location.protocol === "https:" ? window.location.origin : "");
   const [host, setHost] = useState(parseApiUrlParts(initialUrl).host);
   const [port, setPort] = useState(parseApiUrlParts(initialUrl).port);
   const [showToken, setShowToken] = useState(false);
@@ -93,7 +135,30 @@ export default function ConnectPage() {
   const [issuedPairingExpiry, setIssuedPairingExpiry] = useState<string | null>(null);
   const [hasSavedConnection, setHasSavedConnection] = useState(Boolean(saved));
   const [state, setState] = useState<ConnectionState>("idle");
-  const [error, setError] = useState<string | null>(metadata.staleReason);
+  const cleanupWarning = new URLSearchParams(window.location.search).get("offlineCleanup") === "unverified"
+    ? "Offline data cleanup could not be verified. Cached data may remain on this device."
+    : null;
+  const [error, setError] = useState<string | null>(
+    [metadata.staleReason, cleanupWarning].filter(Boolean).join(" ") || null
+  );
+
+  function validateAddress(): boolean {
+    if (isFullUrl(host)) {
+      const parsed = parseFullUrl(host);
+      if (!parsed.ok) {
+        setState("error");
+        setError(parsed.error);
+        return false;
+      }
+      return true;
+    }
+    if (!/^\d{1,5}$/.test(port.trim()) || Number(port) < 1 || Number(port) > 65535) {
+      setState("error");
+      setError("Enter a valid port (1-65535).");
+      return false;
+    }
+    return true;
+  }
 
   async function handleConnect() {
     const nextApiUrl = composeApiUrl(host, port);
@@ -105,11 +170,7 @@ export default function ConnectPage() {
       return;
     }
 
-    if (!/^\d{1,5}$/.test(port.trim()) || Number(port) < 1 || Number(port) > 65535) {
-      setState("error");
-      setError("Enter a valid port (1-65535).");
-      return;
-    }
+    if (!validateAddress()) return;
 
     setState("checking");
     setError(null);
@@ -120,17 +181,26 @@ export default function ConnectPage() {
       setHasSavedConnection(true);
       resetConfigCache();
       await loadServerConfig();
-      queryClient.clear();
+      await purgeOfflineData(queryClient);
       setState("connected");
       navigate("/");
     } catch (connectionError) {
       if (connectionError instanceof TokenRejectedError) {
         markBrowserConnectionStale(connectionError.message);
+        try {
+          await purgeOfflineData(queryClient);
+        } catch {
+          setError(`${connectionError.message} Offline data cleanup could not be verified because browser storage is unavailable. It may remain on this device.`);
+          setState("error");
+          return;
+        }
       }
 
       setState("error");
       setError(
-        connectionError instanceof Error
+        connectionError instanceof OfflinePurgeError
+          ? connectionError.message
+          : connectionError instanceof Error
           ? connectionError.message
           : "Could not connect to Local Recipe Book."
       );
@@ -146,11 +216,7 @@ export default function ConnectPage() {
       return;
     }
 
-    if (!/^\d{1,5}$/.test(port.trim()) || Number(port) < 1 || Number(port) > 65535) {
-      setState("error");
-      setError("Enter a valid port (1-65535).");
-      return;
-    }
+    if (!validateAddress()) return;
 
     setState("checking");
     setError(null);
@@ -164,13 +230,15 @@ export default function ConnectPage() {
       setHasSavedConnection(true);
       resetConfigCache();
       await loadServerConfig();
-      queryClient.clear();
+      await purgeOfflineData(queryClient);
       setState("connected");
       navigate("/");
     } catch (connectionError) {
       setState("error");
       setError(
-        connectionError instanceof Error
+        connectionError instanceof OfflinePurgeError
+          ? connectionError.message
+          : connectionError instanceof Error
           ? connectionError.message
           : "Could not pair this app."
       );
@@ -205,16 +273,21 @@ export default function ConnectPage() {
     }
   }
 
-  function handleDisconnect() {
-    clearBrowserConnection();
-    setHasSavedConnection(false);
-    resetConfigCache();
-    queryClient.clear();
-    setHost("");
-    setPort("3001");
-    setToken("");
-    setState("idle");
-    setError(null);
+  async function handleDisconnect() {
+    try {
+      await purgeOfflineData(queryClient);
+      clearBrowserConnection();
+      setHasSavedConnection(false);
+      resetConfigCache();
+      setHost("");
+      setPort("3001");
+      setToken("");
+      setState("idle");
+      setError(null);
+    } catch {
+      setState("error");
+      setError("Could not verify removal of offline data. Browser storage may be unavailable, so cached data could remain on this device. The saved connection was kept.");
+    }
   }
 
   useEffect(() => {
@@ -256,11 +329,11 @@ export default function ConnectPage() {
               onChange={(event) => setHost(event.target.value)}
               onPaste={(event) => {
                 const pasted = event.clipboardData.getData("text").trim();
-                const match = /^https?:\/\/([^/:]+):(\d{1,5})/.exec(pasted);
+                const match = parsePastedAddress(pasted);
                 if (match) {
                   event.preventDefault();
-                  setHost(match[1]);
-                  setPort(match[2]);
+                  setHost(match.host);
+                  setPort(match.port);
                 }
               }}
               placeholder="192.168.1.25"
@@ -273,15 +346,16 @@ export default function ConnectPage() {
             <span className="text-sm font-semibold text-text">Port</span>
             <input
               className="mt-1 w-full rounded-md border border-cream-dark px-3 py-2 text-sm outline-none focus:border-green"
+              disabled={isFullUrl(host)}
               inputMode="numeric"
               onChange={(event) => setPort(event.target.value.replace(/\D/g, "").slice(0, 5))}
               onPaste={(event) => {
                 const pasted = event.clipboardData.getData("text").trim();
-                const match = /^https?:\/\/([^/:]+):(\d{1,5})/.exec(pasted);
+                const match = parsePastedAddress(pasted);
                 if (match) {
                   event.preventDefault();
-                  setHost(match[1]);
-                  setPort(match[2]);
+                  setHost(match.host);
+                  setPort(match.port);
                 }
               }}
               placeholder="3001"

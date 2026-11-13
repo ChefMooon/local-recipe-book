@@ -2,10 +2,13 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { PantryCompletionApplySchema } from "@shared/schemas/grocery-pantry-review-schemas";
 import { groceryService } from "../services.js";
+import { groceryErrorStatus } from "../lib/grocery-errors";
 
 export const groceryListsRoutes = new Hono();
 
+export const clientIdSchema = z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9_-]+$/);
 const createGroceryListSchema = z.object({
+  id: clientIdSchema.optional(),
   name: z.string().trim().min(1, "List name is required"),
   date: z.string().datetime().nullable().optional(),
   favourite: z.boolean().optional(),
@@ -55,7 +58,7 @@ groceryListsRoutes.post("/grocery-lists", async (c) => {
         error:
           error instanceof Error ? error.message : "Unable to create grocery list",
       },
-      400
+      groceryErrorStatus(error)
     );
   }
 });
@@ -102,7 +105,7 @@ groceryListsRoutes.patch("/grocery-lists/:id", async (c) => {
         error:
           error instanceof Error ? error.message : "Unable to update grocery list",
       },
-      400
+      groceryErrorStatus(error)
     );
   }
 });
@@ -118,7 +121,7 @@ groceryListsRoutes.delete("/grocery-lists/:id", async (c) => {
         error:
           error instanceof Error ? error.message : "Unable to delete grocery list",
       },
-      400
+      groceryErrorStatus(error)
     );
   }
 });
@@ -127,7 +130,14 @@ groceryListsRoutes.delete("/grocery-lists/:id", async (c) => {
 groceryListsRoutes.post("/grocery-lists/:id/items", async (c) => {
   try {
     const id = c.req.param("id");
-    const body = (await c.req.json()) as {
+    const rawBody = await c.req.json();
+    const parsedId = clientIdSchema.optional().safeParse(rawBody.id);
+    if (!parsedId.success) return c.json({ error: "Invalid grocery item id" }, 400);
+    const body = {
+      ...rawBody,
+      id: parsedId.data,
+    } as {
+      id?: string;
       name: string;
       qty?: string;
       unit?: string;
@@ -144,7 +154,7 @@ groceryListsRoutes.post("/grocery-lists/:id/items", async (c) => {
         error:
           error instanceof Error ? error.message : "Unable to create grocery item",
       },
-      400
+      groceryErrorStatus(error)
     );
   }
 });
@@ -171,7 +181,7 @@ groceryListsRoutes.patch("/grocery-lists/:id/items/:itemId", async (c) => {
         error:
           error instanceof Error ? error.message : "Unable to update grocery item",
       },
-      400
+      groceryErrorStatus(error)
     );
   }
 });
@@ -188,7 +198,7 @@ groceryListsRoutes.delete("/grocery-lists/:id/items/:itemId", async (c) => {
         error:
           error instanceof Error ? error.message : "Unable to delete grocery item",
       },
-      400
+      groceryErrorStatus(error)
     );
   }
 });
@@ -208,7 +218,7 @@ groceryListsRoutes.post("/grocery-lists/:id/reorder", async (c) => {
         error:
           error instanceof Error ? error.message : "Unable to reorder grocery items",
       },
-      400
+      groceryErrorStatus(error)
     );
   }
 });

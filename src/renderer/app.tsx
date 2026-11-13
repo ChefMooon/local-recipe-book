@@ -2,7 +2,7 @@ import { Outlet } from "react-router";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { listMealSubTypeDefinitions, listMealTypeProfiles } from "@/lib/api";
+import { fetchMealSubTypes, fetchMealTypeProfiles } from "@/lib/offline/snapshot-queries";
 
 import { QueryProvider } from "@/components/providers/query-provider";
 import { ToastProvider } from "@/components/providers/toast-provider";
@@ -11,6 +11,9 @@ import { AppShell } from "@/components/layout/app-shell";
 import { ConnectionBanner } from "@/components/layout/connection-banner";
 import { useServerConnection } from "@/lib/connection";
 import { useLiveSync } from "@/lib/use-live-sync";
+import { useOfflineRuntime } from "@/lib/offline/use-offline-runtime";
+import { useOfflineState } from "@/lib/offline/use-offline";
+import { ReplayNotice } from "@/components/offline/ReplayNotice";
 import {
   ConfigNotReadyError,
   isServerConfigReady,
@@ -28,18 +31,20 @@ type ServerConfig = {
 function AppContent({ config }: { config: ServerConfig }) {
   const { status, retry } = useServerConnection(config.url);
   const syncStatus = useLiveSync(isServerConfigReady(config));
+  const { snapshotReady } = useOfflineRuntime(config, status, retry);
+  const offlineState = useOfflineState();
   const queryClient = useQueryClient();
 
   useEffect(() => {
     void queryClient.prefetchQuery({
       queryKey: ["meal-types", "profiles"],
       staleTime: 5 * 60 * 1000,
-      queryFn: listMealTypeProfiles,
+      queryFn: fetchMealTypeProfiles,
     });
     void queryClient.prefetchQuery({
       queryKey: ["meal-sub-types"],
       staleTime: 5 * 60 * 1000,
-      queryFn: listMealSubTypeDefinitions,
+      queryFn: fetchMealSubTypes,
     });
   }, []);
 
@@ -49,10 +54,14 @@ function AppContent({ config }: { config: ServerConfig }) {
         status={status}
         onRetry={retry}
         syncStatus={syncStatus}
+        offline={offlineState.tier !== "none"}
+        offlineTier={offlineState.tier}
+        lastSyncedAt={offlineState.lastSyncedAt}
+        pendingCount={offlineState.pendingCount}
+        replaying={offlineState.replaying}
       />
-      <AppShell>
-        <Outlet />
-      </AppShell>
+      <ReplayNotice changes={offlineState.skipped} />
+      <AppShell>{snapshotReady ? <Outlet /> : null}</AppShell>
     </>
   );
 }
@@ -95,7 +104,9 @@ export function AuthenticatedAppLayout() {
           return;
         }
         setLoadError(null);
-        setConfig((previous) => (areConfigsEqual(previous, cfg) ? previous : cfg));
+        setConfig((previous) =>
+          areConfigsEqual(previous, cfg) ? previous : cfg
+        );
       } catch (error) {
         if (cancelled) {
           return;

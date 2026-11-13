@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { swPrecache } from "./vite-plugins/sw-precache.mts";
 
 export default defineConfig({
   root: "src/renderer",
@@ -11,7 +12,7 @@ export default defineConfig({
       "@shared": resolve("src/shared"),
     },
   },
-  plugins: [react()],
+  plugins: [react(), swPrecache()],
   build: {
     outDir: resolve("out/web"),
     emptyOutDir: true,

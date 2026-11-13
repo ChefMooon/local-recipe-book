@@ -1,3 +1,4 @@
+import { fetchPrepLists } from "@/lib/offline/snapshot-queries";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -55,6 +56,9 @@ import {
 } from "@/lib/prep-lists";
 import { QUICK_FILTER_ICON_REGISTRY } from "@/lib/icon-registry";
 import { LIST_REFETCH_INTERVAL_MS } from "@/lib/query-intervals";
+import { useOfflineLock } from "@/lib/offline/use-offline";
+import { isServerUnreachable } from "@/lib/offline/offline-store";
+import { NeedsConnectionState } from "@/components/offline/NeedsConnectionState";
 
 import styles from "@/components/grocery-list/grocery-list.module.css";
 
@@ -247,6 +251,7 @@ export default function PrepListsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { offline, writesLocked } = useOfflineLock();
   const listsQueryKey = ["prep-lists"] as const;
   const today = toLocalDateInput(new Date());
 
@@ -296,17 +301,14 @@ export default function PrepListsPage() {
 
   const listsQuery = useQuery({
     queryKey: listsQueryKey,
-    enabled: apiReady,
+    enabled: apiReady && !offline,
     refetchInterval: LIST_REFETCH_INTERVAL_MS,
-    queryFn: () =>
-      fetchJson<{ data: PrepList[] }>("/api/prep-lists").then(
-        (response) => response.data
-      ),
+    queryFn: fetchPrepLists,
   });
 
   const mealOptionsQuery = useQuery({
     queryKey: ["prep-generator-meals", rangeAnchor],
-    enabled: apiReady && showModal,
+    enabled: apiReady && showModal && !offline,
     queryFn: () => {
       const from = new Date(toLocalStartIso(rangeAnchor));
       from.setDate(from.getDate() - 14);
@@ -322,6 +324,7 @@ export default function PrepListsPage() {
     () => sortPrepLists(listsQuery.data ?? []),
     [listsQuery.data]
   );
+  const missingOfflineSnapshot = offline && !listsQuery.data;
 
   const nearbyMeals = useMemo(
     () => mealOptionsQuery.data ?? [],
@@ -499,6 +502,7 @@ export default function PrepListsPage() {
   };
 
   const patchList = async (id: string, payload: Partial<PrepList>) => {
+    if (writesLocked || isServerUnreachable()) return;
     const previousLists = queryClient.getQueryData<PrepList[]>(listsQueryKey);
     const previousList = queryClient.getQueryData<PrepList>(["prep-list", id]);
 
@@ -526,6 +530,7 @@ export default function PrepListsPage() {
   };
 
   const saveListNotes = async (listId: string, notes: string | null) => {
+    if (writesLocked || isServerUnreachable()) return;
     try {
       await patchList(listId, { notes });
     } catch (error) {
@@ -541,6 +546,12 @@ export default function PrepListsPage() {
   };
 
   const flushPendingListNotes = () => {
+    if (writesLocked) {
+      if (notesSaveTimeoutRef.current) clearTimeout(notesSaveTimeoutRef.current);
+      notesSaveTimeoutRef.current = null;
+      pendingNotesSaveRef.current = null;
+      return;
+    }
     if (notesSaveTimeoutRef.current) {
       clearTimeout(notesSaveTimeoutRef.current);
       notesSaveTimeoutRef.current = null;
@@ -557,6 +568,7 @@ export default function PrepListsPage() {
   };
 
   const scheduleListNotesSave = (listId: string, nextValue: string) => {
+    if (writesLocked || isServerUnreachable()) return;
     const normalizedNext = normalizeListNotes(nextValue);
     const currentList = lists.find((list) => list.id === listId);
     const normalizedCurrent = normalizeListNotes(currentList?.notes ?? null);
@@ -587,13 +599,22 @@ export default function PrepListsPage() {
       const pending = pendingNotesSaveRef.current;
       pendingNotesSaveRef.current = null;
 
-      if (!pending) {
+      if (!pending || isServerUnreachable()) {
         return;
       }
 
       void saveListNotes(pending.listId, pending.notes);
     }, 500);
   };
+
+  useEffect(() => {
+    if (!writesLocked) return;
+    if (notesSaveTimeoutRef.current) {
+      clearTimeout(notesSaveTimeoutRef.current);
+      notesSaveTimeoutRef.current = null;
+    }
+    pendingNotesSaveRef.current = null;
+  }, [writesLocked]);
 
   const selectList = (listId: string | null) => {
     flushPendingListNotes();
@@ -610,6 +631,7 @@ export default function PrepListsPage() {
     itemId: string,
     payload: Partial<PrepItem>
   ) => {
+    if (writesLocked) return;
     const previousLists = queryClient.getQueryData<PrepList[]>(listsQueryKey);
     const previousList = queryClient.getQueryData<PrepList>([
       "prep-list",
@@ -648,7 +670,7 @@ export default function PrepListsPage() {
   };
 
   const reorderSelectedItems = async (itemIds: string[]) => {
-    if (!selectedList || !isManualSort) {
+    if (writesLocked || !selectedList || !isManualSort) {
       return;
     }
 
@@ -680,7 +702,7 @@ export default function PrepListsPage() {
   };
 
   const movePrepItem = async (itemId: string, delta: -1 | 1) => {
-    if (!selectedList || !isManualSort) {
+    if (writesLocked || !selectedList || !isManualSort) {
       return;
     }
 
@@ -704,6 +726,7 @@ export default function PrepListsPage() {
     targetItemId: string,
     position: "before" | "after"
   ) => {
+    if (writesLocked) { clearDragState(); return; }
     if (
       !selectedList ||
       !isManualSort ||
@@ -742,6 +765,7 @@ export default function PrepListsPage() {
   };
 
   const createManualList = async () => {
+    if (writesLocked) return;
     const response = await fetchJson<{ data: PrepList }>("/api/prep-lists", {
       method: "POST",
       body: JSON.stringify({
@@ -754,6 +778,7 @@ export default function PrepListsPage() {
   };
 
   const generateList = async () => {
+    if (writesLocked) return;
     const range = computeRange(generatedMode, rangeAnchor, rangeFrom, rangeTo);
     const payload: PrepListGenerateInput = {
       name: newName.trim() || undefined,
@@ -786,7 +811,7 @@ export default function PrepListsPage() {
   };
 
   const submitNewList = async () => {
-    if (isSubmittingList) {
+    if (writesLocked || isSubmittingList) {
       return;
     }
 
@@ -822,6 +847,7 @@ export default function PrepListsPage() {
   };
 
   const deleteList = async (listId: string) => {
+    if (writesLocked) return;
     const previousLists = queryClient.getQueryData<PrepList[]>(listsQueryKey);
     setListsCache((current) => removePrepListFromCollection(current, listId));
     if (selectedId === listId) {
@@ -843,7 +869,7 @@ export default function PrepListsPage() {
   };
 
   const confirmDeleteList = async () => {
-    if (!deleteCandidate) {
+    if (writesLocked || !deleteCandidate) {
       return;
     }
 
@@ -862,7 +888,7 @@ export default function PrepListsPage() {
   };
 
   const createItem = async () => {
-    if (!selectedList || !newItemName.trim()) {
+    if (writesLocked || !selectedList || !newItemName.trim()) {
       return;
     }
 
@@ -883,6 +909,7 @@ export default function PrepListsPage() {
   };
 
   const deleteItem = async (listId: string, itemId: string) => {
+    if (writesLocked) return;
     const response = await fetchJson<{ data: PrepList }>(
       `/api/prep-lists/${listId}/items/${itemId}`,
       {
@@ -893,7 +920,7 @@ export default function PrepListsPage() {
   };
 
   const regenerateSelectedList = async () => {
-    if (!selectedList || selectedList.sourceMode === "manual") {
+    if (writesLocked || !selectedList || selectedList.sourceMode === "manual") {
       return;
     }
 
@@ -935,7 +962,8 @@ export default function PrepListsPage() {
         actions={
           <button
             className={styles.btnNewList}
-            onClick={() => setShowModal(true)}
+            disabled={writesLocked}
+            onClick={() => { if (!writesLocked) setShowModal(true); }}
             type="button"
           >
             + New Prep List
@@ -949,6 +977,9 @@ export default function PrepListsPage() {
         }
         title="Prep Workflows"
       />
+
+      {writesLocked ? <p className={styles.offlineWriteNotice} role="status">Prep lists are read-only while offline.</p> : null}
+      {missingOfflineSnapshot ? <NeedsConnectionState variant="no-snapshot" /> : null}
 
       <div className={styles.sectionLabel}>Quick Reference</div>
       <div className={styles.filterTabs}>
@@ -997,7 +1028,7 @@ export default function PrepListsPage() {
             >
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <button aria-label={`${list.favourite ? "Remove" : "Add"} ${list.name} ${list.favourite ? "from" : "to"} favourites`} className={`${styles.quickCardFav} ${list.favourite ? styles.quickCardFavActive : ""}`} onClick={(event) => { event.stopPropagation(); void patchList(list.id, { favourite: !list.favourite }); }} type="button">
+                  <button aria-label={`${list.favourite ? "Remove" : "Add"} ${list.name} ${list.favourite ? "from" : "to"} favourites`} className={`${styles.quickCardFav} ${list.favourite ? styles.quickCardFavActive : ""}`} disabled={writesLocked} onClick={(event) => { event.stopPropagation(); if (!writesLocked) void patchList(list.id, { favourite: !list.favourite }); }} type="button">
                     <Star aria-hidden="true" size={18} weight={list.favourite ? "bold" : "regular"} />
                   </button>
                 </TooltipTrigger>
@@ -1050,7 +1081,7 @@ export default function PrepListsPage() {
               </div>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <button aria-label={`${list.favourite ? "Remove" : "Add"} ${list.name} ${list.favourite ? "from" : "to"} favourites`} className={`${styles.listRowFav} ${list.favourite ? styles.listRowFavOn : ""}`} onClick={(event) => { event.stopPropagation(); void patchList(list.id, { favourite: !list.favourite }); }} type="button">
+                  <button aria-label={`${list.favourite ? "Remove" : "Add"} ${list.name} ${list.favourite ? "from" : "to"} favourites`} className={`${styles.listRowFav} ${list.favourite ? styles.listRowFavOn : ""}`} disabled={writesLocked} onClick={(event) => { event.stopPropagation(); if (!writesLocked) void patchList(list.id, { favourite: !list.favourite }); }} type="button">
                     <Star aria-hidden="true" size={18} weight={list.favourite ? "bold" : "regular"} />
                   </button>
                 </TooltipTrigger>
@@ -1070,6 +1101,7 @@ export default function PrepListsPage() {
                 <textarea
                   aria-label="Prep list name"
                   className={styles.editorNameInput}
+                  disabled={writesLocked}
                   onBlur={(event) => {
                     if (
                       event.target.value.trim() &&
@@ -1112,6 +1144,7 @@ export default function PrepListsPage() {
                 {selectedList.sourceMode !== "manual" ? (
                   <button
                     className={styles.btnGhost}
+                    disabled={writesLocked}
                     onClick={() => void regenerateSelectedList()}
                     type="button"
                   >
@@ -1124,6 +1157,7 @@ export default function PrepListsPage() {
                     <select
                       aria-label="Sort prep items"
                       className={`${styles.itemCatSelect} ${styles.sortSelect}`}
+                      disabled={writesLocked}
                       onChange={(event) =>
                         void patchList(selectedList.id, {
                           sortMode: event.target.value as PrepList["sortMode"],
@@ -1143,6 +1177,7 @@ export default function PrepListsPage() {
                     <select
                       aria-label="Group prep items"
                       className={`${styles.itemCatSelect} ${styles.groupSelect}`}
+                      disabled={writesLocked}
                       onChange={(event) =>
                         void patchList(selectedList.id, {
                           groupBy: event.target.value as PrepList["groupBy"],
@@ -1160,7 +1195,7 @@ export default function PrepListsPage() {
                 </div>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <button aria-label={`Delete list ${selectedList.name}`} className={styles.btnDeleteList} onClick={() => setDeleteCandidateId(selectedList.id)} type="button">
+                    <button aria-label={`Delete list ${selectedList.name}`} className={styles.btnDeleteList} disabled={writesLocked} onClick={() => { if (!writesLocked) setDeleteCandidateId(selectedList.id); }} type="button">
                       <Trash aria-hidden="true" size={18} />
                     </button>
                   </TooltipTrigger>
@@ -1196,6 +1231,7 @@ export default function PrepListsPage() {
               <textarea
                 aria-label="List notes"
                 className={styles.listNotesInput}
+                disabled={writesLocked}
                 onChange={(event) => {
                   const nextValue = event.target.value;
                   setNotesDraft(nextValue);
@@ -1212,7 +1248,7 @@ export default function PrepListsPage() {
                 <div
                   className={`${styles.itemRow} ${draggedItemId === item.id ? styles.itemRowDragging : ""} ${dragOverState?.itemId === item.id && dragOverState.position === "before" ? styles.itemRowDropBefore : ""} ${dragOverState?.itemId === item.id && dragOverState.position === "after" ? styles.itemRowDropAfter : ""}`}
                   data-prep-list-drag-source="prep-item"
-                  draggable={isManualSort}
+                  draggable={isManualSort && !writesLocked}
                   key={item.id}
                   onDragEnd={clearDragState}
                   onDragOver={(event) => {
@@ -1260,6 +1296,7 @@ export default function PrepListsPage() {
                       aria-label={`Mark ${item.name} complete`}
                       checked={item.checked}
                       className={styles.itemCheck}
+                      disabled={writesLocked}
                       onChange={(event) =>
                         void patchItem(selectedList.id, item.id, {
                           checked: event.target.checked,
@@ -1271,6 +1308,7 @@ export default function PrepListsPage() {
                       aria-label="Prep item name"
                       className={`${styles.itemNameInput} ${item.checked ? styles.itemDone : ""}`}
                       defaultValue={item.name}
+                      disabled={writesLocked}
                       onBlur={(event) => {
                         const nextName = event.target.value.trim();
                         if (nextName && nextName !== item.name) {
@@ -1285,6 +1323,7 @@ export default function PrepListsPage() {
                         aria-label={`Quantity for ${item.name}`}
                         className={styles.itemQtyInput}
                         defaultValue={item.qty ?? ""}
+                        disabled={writesLocked}
                         onBlur={(event) =>
                           void patchItem(selectedList.id, item.id, {
                             qty: event.target.value || null,
@@ -1296,6 +1335,7 @@ export default function PrepListsPage() {
                         aria-label={`Unit for ${item.name}`}
                         className={styles.itemUnitSelect}
                         defaultValue={item.unit ?? ""}
+                        disabled={writesLocked}
                         onBlur={(event) =>
                           void patchItem(selectedList.id, item.id, {
                             unit: event.target.value || null,
@@ -1307,7 +1347,7 @@ export default function PrepListsPage() {
                     <div className={styles.itemRowActions}>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <button aria-label={`Move ${item.name} up`} aria-disabled={!isManualSort || index === 0} className={styles.iconBtn} disabled={isManualSort && index === 0} onClick={() => { if (isManualSort) void movePrepItem(item.id, -1); }} type="button">
+                          <button aria-label={`Move ${item.name} up`} aria-disabled={writesLocked || !isManualSort || index === 0} className={styles.iconBtn} disabled={writesLocked || (isManualSort && index === 0)} onClick={() => { if (!writesLocked && isManualSort) void movePrepItem(item.id, -1); }} type="button">
                             <ArrowUp aria-hidden="true" size={18} />
                           </button>
                         </TooltipTrigger>
@@ -1315,7 +1355,7 @@ export default function PrepListsPage() {
                       </Tooltip>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <button aria-label={`Move ${item.name} down`} aria-disabled={!isManualSort || index === orderedItems.length - 1} className={styles.iconBtn} disabled={isManualSort && index === orderedItems.length - 1} onClick={() => { if (isManualSort) void movePrepItem(item.id, 1); }} type="button">
+                          <button aria-label={`Move ${item.name} down`} aria-disabled={writesLocked || !isManualSort || index === orderedItems.length - 1} className={styles.iconBtn} disabled={writesLocked || (isManualSort && index === orderedItems.length - 1)} onClick={() => { if (!writesLocked && isManualSort) void movePrepItem(item.id, 1); }} type="button">
                             <ArrowDown aria-hidden="true" size={18} />
                           </button>
                         </TooltipTrigger>
@@ -1323,7 +1363,7 @@ export default function PrepListsPage() {
                       </Tooltip>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <button aria-label={`Remove ${item.name}`} className={`${styles.iconBtn} ${styles.itemDeleteBtn}`} onClick={() => void deleteItem(selectedList.id, item.id)} type="button">
+                          <button aria-label={`Remove ${item.name}`} className={`${styles.iconBtn} ${styles.itemDeleteBtn}`} disabled={writesLocked} onClick={() => { if (!writesLocked) void deleteItem(selectedList.id, item.id); }} type="button">
                             <X aria-hidden="true" size={18} />
                           </button>
                         </TooltipTrigger>
@@ -1337,6 +1377,7 @@ export default function PrepListsPage() {
                       <select
                         aria-label={`Type for ${item.name}`}
                         className={styles.itemCatSelect}
+                        disabled={writesLocked}
                         onChange={(event) =>
                           void patchItem(selectedList.id, item.id, {
                             kind: event.target.value as PrepItem["kind"],
@@ -1354,6 +1395,7 @@ export default function PrepListsPage() {
                         aria-label={`Dish for ${item.name}`}
                         className={styles.itemExtraInput}
                         defaultValue={item.dish ?? ""}
+                        disabled={writesLocked}
                         onBlur={(event) =>
                           void patchItem(selectedList.id, item.id, {
                             dish: event.target.value || null,
@@ -1372,6 +1414,7 @@ export default function PrepListsPage() {
                         defaultValue={
                           item.ingredientType ?? item.prepGroup ?? ""
                         }
+                        disabled={writesLocked}
                         onBlur={(event) =>
                           void patchItem(selectedList.id, item.id, {
                             ingredientType: event.target.value || null,
@@ -1386,6 +1429,7 @@ export default function PrepListsPage() {
                         aria-label={`Notes for ${item.name}`}
                         className={styles.itemExtraInput}
                         defaultValue={item.notes ?? ""}
+                        disabled={writesLocked}
                         onBlur={(event) =>
                           void patchItem(selectedList.id, item.id, {
                             notes: event.target.value || null,
@@ -1403,6 +1447,7 @@ export default function PrepListsPage() {
               <select
                 aria-label="New prep item kind"
                 className={styles.itemCatSelect}
+                disabled={writesLocked}
                 onChange={(event) =>
                   setNewItemKind(event.target.value as PrepItem["kind"])
                 }
@@ -1414,6 +1459,7 @@ export default function PrepListsPage() {
               <input
                 aria-label="Add prep item"
                 className={styles.editorAddInput}
+                disabled={writesLocked}
                 onChange={(event) => setNewItemName(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
@@ -1425,7 +1471,8 @@ export default function PrepListsPage() {
               />
               <button
                 className={styles.btnAddItem}
-                onClick={() => void createItem()}
+                disabled={writesLocked}
+                onClick={() => { if (!writesLocked) void createItem(); }}
                 type="button"
               >
                 + Add
@@ -1464,14 +1511,14 @@ export default function PrepListsPage() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel asChild>
+              <AlertDialogCancel asChild>
               <Button disabled={isDeletingList} type="button" variant="outline">
                 Cancel
               </Button>
             </AlertDialogCancel>
             <AlertDialogAction asChild>
               <Button
-                disabled={isDeletingList || !deleteCandidate}
+                disabled={writesLocked || isDeletingList || !deleteCandidate}
                 onClick={() => void confirmDeleteList()}
                 type="button"
                 variant="accent"
@@ -1502,7 +1549,7 @@ export default function PrepListsPage() {
           footerRight={
             <button
               className={styles.btnCreate}
-              disabled={isSubmittingList}
+              disabled={writesLocked || isSubmittingList}
               onClick={() => void submitNewList()}
               type="button"
             >
@@ -1516,6 +1563,7 @@ export default function PrepListsPage() {
             </button>
           }
         >
+          <fieldset className="m-0 min-w-0 border-0 p-0" disabled={writesLocked}>
           <div className={styles.formGroup}>
             <label className={styles.formLabel}>Mode</label>
             <div className={styles.inlineActionRow}>
@@ -1784,6 +1832,7 @@ export default function PrepListsPage() {
               </div>
             </>
           )}
+          </fieldset>
         </ModalShell>
       ) : null}
 
@@ -1808,6 +1857,7 @@ export default function PrepListsPage() {
           <textarea
             aria-label="Prep list detailed notes"
             className={styles.notesModalInput}
+            disabled={writesLocked}
             onChange={(event) => {
               const nextValue = event.target.value;
               setNotesDraft(nextValue);

@@ -1,3 +1,4 @@
+import { fetchPreferences, fetchRecipeDetail } from "@/lib/offline/snapshot-queries";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useParams } from "react-router";
@@ -17,20 +18,11 @@ import {
   type RecipePayload,
 } from "@/lib/api";
 import { recipeKeys } from "@/lib/query-keys";
-
-type RecipeDetailResponse = {
-  data: RecipePayload;
-};
+import { NeedsConnectionState } from "@/components/offline/NeedsConnectionState";
+import { useOfflineLock } from "@/lib/offline/use-offline";
 
 type RecipeMadeHistoryResponse = {
   data: RecipeMadeHistoryPayload;
-};
-
-type PreferencesResponse = {
-  data: {
-    defaultUnitMode?: string;
-    defaultRecipeView?: string;
-  };
 };
 
 function RecipeDetailContent({
@@ -85,6 +77,7 @@ function RecipeDetailContent({
 
 export default function RecipeDetailPage() {
   const config = useServerConfig();
+  const offline = useOfflineLock();
   const apiReady = isServerConfigReady(config);
   const location = useLocation();
   const navigate = useNavigate();
@@ -96,20 +89,14 @@ export default function RecipeDetailPage() {
 
   const recipeQuery = useQuery({
     queryKey: recipeId ? recipeKeys.detail(recipeId) : recipeKeys.detail(""),
-    queryFn: () =>
-      fetchJson<RecipeDetailResponse>(`/api/recipes/${recipeId}`).then(
-        (response) => response.data
-      ),
+    queryFn: () => fetchRecipeDetail(recipeId!),
     enabled: apiReady && Boolean(recipeId),
   });
 
   const preferencesQuery = useQuery({
     queryKey: ["preferences"],
     enabled: apiReady,
-    queryFn: () =>
-      fetchJson<PreferencesResponse>("/api/preferences").then(
-        (response) => response.data
-      ),
+    queryFn: fetchPreferences,
   });
 
   const iterationsQuery = useQuery({
@@ -140,7 +127,7 @@ export default function RecipeDetailPage() {
     },
   });
 
-  if (recipeQuery.isLoading) {
+  if (recipeQuery.isLoading && !offline.offline) {
     return (
       <div className="p-4 md:p-6">
         <p className="text-sm text-text-muted">Loading recipe...</p>
@@ -149,6 +136,7 @@ export default function RecipeDetailPage() {
   }
 
   if (!recipeQuery.data) {
+    if (offline.offline) return <NeedsConnectionState variant="no-snapshot" />;
     return (
       <div className="p-4 md:p-6">
         <div className="rounded-[16px] border border-[rgba(59,94,69,0.1)] bg-white p-6 shadow-card">
@@ -193,7 +181,7 @@ export default function RecipeDetailPage() {
       <RecipeDeleteDialog
         isDeleting={deleteMutation.isPending}
         onConfirm={() => {
-          if (!recipePendingDelete) {
+          if (offline.writesLocked || !recipePendingDelete) {
             return;
           }
 

@@ -36,6 +36,7 @@ import { RecipeSearchModal } from "./RecipeSearchModal";
 import { AuthenticatedImage } from "@/components/ui/AuthenticatedImage";
 import { ModalShell } from "@/components/ui/ModalShell";
 import { Button } from "@/components/ui/button";
+import { WriteLockFieldset } from "@/components/offline/WriteLockFieldset";
 
 import styles from "./meal-plan.module.css";
 
@@ -50,6 +51,7 @@ type EditModalProps = {
   onSaveAsRecipe?: (meal: EditableMeal) => void;
   onUnlinkRecipe?: (meal: EditableMeal) => Promise<void>;
   onViewLinkedRecipe?: (recipeId: string) => void;
+  readOnly?: boolean;
 };
 
 export function EditModal({
@@ -63,6 +65,7 @@ export function EditModal({
   onSaveAsRecipe,
   onUnlinkRecipe,
   onViewLinkedRecipe,
+  readOnly = false,
 }: EditModalProps) {
   const [form, setForm] = useState<EditableMeal>({ ...meal });
   const [isSaving, setIsSaving] = useState(false);
@@ -416,7 +419,7 @@ export function EditModal({
   );
 
   const handleDeleteConfirm = async () => {
-    if (!form.id) {
+    if (readOnly || !form.id) {
       return;
     }
 
@@ -439,7 +442,7 @@ export function EditModal({
   };
 
   const handlePhotoChange = async (file: File | null) => {
-    if (!file) {
+    if (readOnly || !file) {
       return;
     }
 
@@ -502,7 +505,7 @@ export function EditModal({
               <button
                 aria-label="Save as Recipe"
                 className={`${styles.btnSaveAsRecipe} ${styles.footerActionButton}`}
-                disabled={isSaving || !form.name.trim()}
+                disabled={readOnly || isSaving || !form.name.trim()}
                 onClick={() => onSaveAsRecipe({ ...form, name: form.name.trim() })}
                 title="Save as Recipe"
                 type="button"
@@ -514,7 +517,7 @@ export function EditModal({
               <button
                 aria-label="Delete"
                 className={`${styles.btnDelete} ${styles.footerActionButton}`}
-                disabled={isSaving || isDeleting}
+                disabled={readOnly || isSaving || isDeleting}
                 onClick={() => {
                   setDeleteError(undefined);
                   setShowDeleteConfirmation(true);
@@ -529,7 +532,7 @@ export function EditModal({
               <button
                 aria-label="Link Recipe"
                 className={`${styles.btnLinkRecipe} ${styles.footerActionButton}`}
-                disabled={isSaving || isDeleting}
+                disabled={readOnly || isSaving || isDeleting}
                 onClick={() => {
                   setRecipeLinkError(null);
                   setShowRecipeSearchModal(true);
@@ -559,8 +562,9 @@ export function EditModal({
             </Button>
             <button
               className={`${styles.btnSave} ${styles.footerActionButton}`}
-              disabled={isSaving || !hasRequiredMealFields}
+              disabled={readOnly || isSaving || !hasRequiredMealFields}
               onClick={async () => {
+                if (readOnly) return;
                 setIsSaving(true);
                 try {
                   await onSave({ ...form, name: isLinked ? (form.linkedRecipe?.title ?? form.name) : form.name.trim() });
@@ -584,7 +588,7 @@ export function EditModal({
             style={{ "--meal-type-color": typeConfig.dot } as React.CSSProperties}
           />
         ) : null}
-        <div className={styles.modalBody}>
+        <WriteLockFieldset className={styles.modalBody} locked={readOnly}>
 
               {/* ── Mode B: Recipe-linked header ─────────────────────── */}
               {isLinked && linkedRecipe ? (
@@ -619,7 +623,7 @@ export function EditModal({
                       className={styles.btnUnlink}
                       disabled={isUnlinking}
                       onClick={async () => {
-                        if (!onUnlinkRecipe) return;
+                        if (readOnly || !onUnlinkRecipe) return;
                         setIsUnlinking(true);
                         try {
                           await onUnlinkRecipe(form);
@@ -1211,7 +1215,7 @@ export function EditModal({
 
                 </>
               )}
-            </div>
+        </WriteLockFieldset>
 
       </ModalShell>
 
@@ -1222,6 +1226,7 @@ export function EditModal({
         mealName={form.name.trim()}
         onCancel={() => setShowDeleteConfirmation(false)}
         onConfirm={handleDeleteConfirm}
+        writesDisabled={readOnly}
       />
 
       <RecipeSearchModal
@@ -1259,6 +1264,7 @@ export function EditModal({
           }
         }}
         open={showRecipeSearchModal}
+        writesDisabled={readOnly}
       />
     </>
   );

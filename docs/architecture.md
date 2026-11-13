@@ -100,7 +100,9 @@ When LAN is enabled:
 
 - API binds to `0.0.0.0` and advertises the selected LAN IPv4 address.
 - Static web process starts on port 4173.
-- CORS is extended to include the static web origin.
+- CORS is extended to include the static web origin (and the optional public HTTPS origin, `lan_public_base_url`).
+
+Browser clients derive an offline tier: `none` (Electron), `full` (browser on a secure context with IndexedDB and a service worker) or `readonly` (any other browser). See `docs/lan-browser-access.md` for behaviour and `docs/tailscale-https-setup.md` for the HTTPS setup.
 
 ---
 
@@ -283,8 +285,9 @@ The renderer requires an active server connection. In local mode that server run
 
 When disconnected:
 
-- A banner is shown: "Server connection lost. Retrying..."
-- Mutation buttons are disabled; cached UI data remains visible
+- A banner is shown: "Server connection lost. Retrying..." (browser tiers also show the last synced time)
+- On browser tiers, `lib/offline/offline-store.ts` records reachability from `useServerConnection` status. While unreachable, the request guard in `lib/api.ts` throws `ServerUnreachableError` before any request is sent, so no write leaves the device; write controls are disabled explicitly. Cached data stays visible via a 24-hour query `gcTime` and, on the `full` tier, a persisted snapshot.
+- On the `full` tier, grocery writes go through a persisted outbox (`lib/offline/grocery-outbox.ts`): they apply optimistically, coalesce, and replay in order on reconnect. Replay runs before the refresh: grocery GETs and live-sync invalidations wait for the queue to drain.
 - On reconnection the live-sync channel re-establishes and revision reconciliation triggers a cache sweep when needed (see below)
 
 ### Live multi-client sync
@@ -297,7 +300,7 @@ Multiple connected clients (desktop renderer, mobile browser, installed PWA) sta
 4. **Renderer invalidation** — a singleton fetch-based stream consumer in `src/renderer/lib/sync-stream.ts` maps change events onto React Query key prefixes via `ENTITY_TO_QUERY_KEYS` in `src/renderer/lib/query-invalidation.ts` (the single invalidation authority). A served revision that differs from last seen — including a *lower* revision, treated as "unknown" — triggers a full sweep of all data queries.
 5. **Fallbacks** — focus refetch plus a conservative 20 s poll interval on list-level queries act as a safety net beneath event delivery. If the stream fails repeatedly (3 rapid failures), the client polls `/api/sync/revision` on a jittered 20–25 s interval and sweeps on any change, retrying the stream periodically.
 
-Concurrent edits remain last-write-wins; there is no conflict resolution or offline mutation queue.
+Concurrent edits remain last-write-wins; there is no conflict resolution. The only offline mutation queue is the grocery outbox on the `full` tier; replayed entries the server rejects are skipped and reported.
 
 ---
 

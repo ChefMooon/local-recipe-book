@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ToastProvider } from "@/components/providers/toast-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { setOfflineState } from "@/lib/offline/offline-store";
 import {
   type RecipeIterationPayload,
   type RecipeMadeHistoryPayload,
@@ -111,6 +112,57 @@ function renderRecipeDetail({
 }
 
 describe("RecipeDetail duplicate draft flow", () => {
+  beforeEach(() => {
+    setOfflineState({ tier: "none", reachability: "online", ownership: "unsupported", snapshotReady: true, queueReady: true, pendingCount: 0 });
+  });
+
+  afterEach(() => {
+    cleanup();
+    setOfflineState({ tier: "none", reachability: "online", ownership: "unsupported", snapshotReady: true, queueReady: true, pendingCount: 0 });
+    createRecipeMock.mockReset();
+    updateRecipeMock.mockReset();
+  });
+
+  it("lets a pending edit close after going offline and keeps it open while online", async () => {
+    updateRecipeMock.mockReset();
+    updateRecipeMock.mockReturnValue(new Promise(() => {}));
+    renderRecipeDetail();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit recipe" });
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    await screen.findAllByRole("button", { name: "Saving..." });
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(dialog).toBeInTheDocument();
+
+    act(() => setOfflineState({ tier: "readonly", reachability: "offline", ownership: "other-tab", snapshotReady: true, queueReady: true, pendingCount: 0 }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(updateRecipeMock).toHaveBeenCalledTimes(1);
+    setOfflineState({ tier: "none", reachability: "online", ownership: "unsupported", snapshotReady: true, queueReady: true, pendingCount: 0 });
+  });
+
+  it("lets a pending duplicate close after going offline without creating another recipe", async () => {
+    createRecipeMock.mockReset();
+    createRecipeMock.mockReturnValue(new Promise(() => {}));
+    renderRecipeDetail();
+
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit recipe" });
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    await screen.findAllByRole("button", { name: "Saving..." });
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(dialog).toBeInTheDocument();
+
+    act(() => setOfflineState({ tier: "readonly", reachability: "offline", ownership: "other-tab", snapshotReady: true, queueReady: true, pendingCount: 0 }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(createRecipeMock).toHaveBeenCalledTimes(1);
+    setOfflineState({ tier: "none", reachability: "online", ownership: "unsupported", snapshotReady: true, queueReady: true, pendingCount: 0 });
+  });
+
   it("wraps the hero actions below the content on narrow screens", () => {
     const rendered = renderRecipeDetail();
 

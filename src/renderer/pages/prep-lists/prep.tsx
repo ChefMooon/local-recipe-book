@@ -1,3 +1,4 @@
+import { fetchPrepList } from "@/lib/offline/snapshot-queries";
 import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -6,6 +7,8 @@ import { Check, CookingPot, X } from "@phosphor-icons/react";
 import { fetchJson } from "@/lib/api";
 import { isServerConfigReady } from "@/lib/config";
 import { useServerConfig } from "@/lib/use-server-config";
+import { useOfflineLock } from "@/lib/offline/use-offline";
+import { NeedsConnectionState } from "@/components/offline/NeedsConnectionState";
 import { groupPrepItems, sortPrepItems, type PrepItem, type PrepList } from "@/lib/prep-lists";
 
 import styles from "../grocery-list/shop.module.css";
@@ -13,15 +16,15 @@ import styles from "../grocery-list/shop.module.css";
 export default function PrepViewPage() {
   const config = useServerConfig();
   const apiReady = isServerConfigReady(config);
+  const { offline, writesLocked } = useOfflineLock();
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const [showNotes, setShowNotes] = useState(false);
 
   const listQuery = useQuery({
     queryKey: ["prep-list", id],
-    enabled: apiReady && Boolean(id),
-    queryFn: () =>
-      fetchJson<{ data: PrepList }>(`/api/prep-lists/${id}`).then((response) => response.data),
+    enabled: apiReady && Boolean(id) && !offline,
+    queryFn: () => fetchPrepList(id!),
   });
 
   const list = listQuery.data;
@@ -35,7 +38,7 @@ export default function PrepViewPage() {
   );
 
   const toggleItem = async (item: PrepItem) => {
-    if (!list) {
+    if (writesLocked || !list) {
       return;
     }
 
@@ -47,7 +50,7 @@ export default function PrepViewPage() {
   };
 
   const markAllComplete = async () => {
-    if (!list) {
+    if (writesLocked || !list) {
       return;
     }
 
@@ -65,6 +68,7 @@ export default function PrepViewPage() {
   };
 
   if (!list) {
+    if (offline) return <NeedsConnectionState variant="no-snapshot" />;
     return (
       <div className={styles.overlay}>
         <div className={styles.body}>Loading prep view...</div>
@@ -110,7 +114,7 @@ export default function PrepViewPage() {
           <button className={styles.backBtn} onClick={() => navigate("/prep-lists")} type="button">
             Back to Prep Lists
           </button>
-          <button className={styles.completeBtn} onClick={() => void markAllComplete()} type="button">
+          <button className={styles.completeBtn} disabled={writesLocked} onClick={() => { if (!writesLocked) void markAllComplete(); }} type="button">
             Mark All Complete
           </button>
         </div>
@@ -121,6 +125,7 @@ export default function PrepViewPage() {
             {groupItems.map((item) => (
               <button
                 className={`${styles.item} ${item.checked ? styles.itemDone : ""}`}
+                disabled={writesLocked}
                 key={item.id}
                 onClick={() => void toggleItem(item)}
                 type="button"

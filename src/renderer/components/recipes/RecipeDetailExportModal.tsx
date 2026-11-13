@@ -7,6 +7,7 @@ import { convertIngredient, type UnitMode } from "@/lib/recipe-units";
 import { formatFraction } from "@/lib/fractions";
 import { getPlatform } from "@/lib/platform";
 import type { RecipeIterationPayload, RecipePayload } from "@/lib/api";
+import { useOfflineLock } from "@/lib/offline/use-offline";
 import {
   buildRecipeDocument,
   DEFAULT_RECIPE_EXPORT_SELECTION,
@@ -114,6 +115,7 @@ export function RecipeDetailExportModal({
   iterations,
   onClose,
 }: RecipeDetailExportModalProps) {
+  const { writesLocked } = useOfflineLock();
   const platform = getPlatform();
   const [format, setFormat] = useState<ExportFormat>("pdf");
   const [selection, setSelection] = useState<RecipeExportSelection>(
@@ -160,6 +162,7 @@ export function RecipeDetailExportModal({
   }
 
   async function handleExport() {
+    if (writesLocked) return;
     setError(null);
     setNotice(null);
     if (!optionalGroupSelected) {
@@ -201,7 +204,7 @@ export function RecipeDetailExportModal({
       closeDisabled={isExporting}
       closeLabel="Close recipe export dialog"
       eyebrow="Recipe Export"
-      footerRight={<><Button disabled={isExporting} onClick={onClose} type="button" variant="outline">Close</Button><Button autoFocus disabled={isExporting} onClick={() => void handleExport()} type="button" variant="accent">{isExporting ? "Preparing export..." : format === "print" ? "Print" : `Download ${format.toUpperCase()}`}</Button></>}
+      footerRight={<><Button disabled={isExporting} onClick={onClose} type="button" variant="outline">Close</Button><Button autoFocus disabled={isExporting || writesLocked} onClick={() => void handleExport()} type="button" variant="accent">{isExporting ? "Preparing export..." : format === "print" ? "Print" : `Download ${format.toUpperCase()}`}</Button></>}
       onClose={onClose}
       open
       subtitle="Choose the format and recipe sections for this export."

@@ -106,6 +106,7 @@ export function registerIpcHandlers(): void {
         port: getStaticWebInfo().port ?? settings.webPort,
       },
       lanEnabled: settings.lanEnabled,
+      publicBaseUrl: settings.publicBaseUrl,
       firewallWarning,
       candidates: settings.candidates,
       machineToken: getMachineTokenMetadata(),

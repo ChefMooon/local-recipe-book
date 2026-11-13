@@ -27,6 +27,7 @@ type DayViewProps = {
   mealTypeProfiles: MealTypeProfilePayload[];
   highlightedProfileId?: string | null;
   dragDisabled?: boolean;
+  writesDisabled?: boolean;
   setDate: (date: Date) => void;
   onEdit: (meal: EditableMeal) => void;
   onAddMeal?: (meal: EditableMeal) => void;
@@ -44,6 +45,7 @@ export function DayView({
   mealTypeProfiles,
   highlightedProfileId,
   dragDisabled = false,
+  writesDisabled = false,
   setDate,
   onEdit,
   onAddMeal = onEdit,
@@ -125,6 +127,7 @@ export function DayView({
                 {slotMeals.length === 0 ? (
                   <SlotEmpty
                     className={styles.timelineEmptySlot}
+                    disabled={writesDisabled}
                     drag={drag}
                     onAdd={() =>
                       onAddMeal(createEmptyMealForSlot(date, type, mealTypes))
@@ -165,6 +168,7 @@ export function DayView({
                     <SlotActionsRow
                       addVariant="day-text"
                       drag={drag}
+                      writesDisabled={writesDisabled}
                       onAdd={() =>
                         onAddMeal(createEmptyMealForSlot(date, type, mealTypes))
                       }

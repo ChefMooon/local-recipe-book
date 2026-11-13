@@ -243,6 +243,7 @@ app.whenReady().then(async () => {
   ensureSetting("lan_web_host", "127.0.0.1");
   ensureSetting("lan_web_port", 4173);
   ensureSetting("lan_allowed_origins", []);
+  ensureSetting("lan_public_base_url", "");
 
   // Start in-process Hono server (unless remote mode)
   const serverMode = getSetting("server_mode") ?? "local";

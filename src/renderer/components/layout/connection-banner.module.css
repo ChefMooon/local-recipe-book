@@ -35,6 +35,12 @@
   flex: 1;
 }
 
+.detail {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.8rem;
+}
+
 .retryBtn {
   border: 1px solid #92400e;
   border-radius: 6px;
@@ -50,6 +56,18 @@
 .retryBtn:hover {
   background: #92400e;
   color: #fef3c7;
+}
+
+@media (max-width: 600px) {
+  .banner {
+    align-items: flex-start;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.8rem;
+  }
+
+  .retryBtn {
+    flex: none;
+  }
 }
 
 @keyframes pulse {

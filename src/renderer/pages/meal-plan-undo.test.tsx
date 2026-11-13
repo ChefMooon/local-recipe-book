@@ -83,3 +83,19 @@ describe("delete undo arbitration", () => {
     expect(restoreFirst).toHaveBeenCalledOnce(); expect(restoreSecond).toHaveBeenCalledOnce();
   });
 });
+
+describe("locked undo/redo", () => {
+  it("disables undo and redo and makes them no-ops when locked", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useMealUndoRedo(true), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}><ToastProvider>{children}</ToastProvider></QueryClientProvider>
+      ),
+    });
+    act(() => { result.current.recordAction(deleted("a")); });
+    expect(result.current.canUndo).toBe(false);
+    expect(result.current.canRedo).toBe(false);
+    await act(async () => { await result.current.undo(); await result.current.redo(); });
+    expect(fetchJson).not.toHaveBeenCalled();
+  });
+});

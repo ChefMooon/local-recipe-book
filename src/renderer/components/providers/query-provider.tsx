@@ -3,11 +3,15 @@ import { type PropsWithChildren, useState } from "react";
 
 import { ApiError } from "@/lib/api";
 import { ConfigNotReadyError } from "@/lib/config";
+import { ServerUnreachableError } from "@/lib/offline/errors";
+import { getPlatform } from "@/lib/platform";
 
 function shouldRetryQuery(failureCount: number, error: unknown): boolean {
   if (error instanceof ConfigNotReadyError) {
     return false;
   }
+
+  if (error instanceof ServerUnreachableError) return false;
 
   if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
     return false;
@@ -17,6 +21,7 @@ function shouldRetryQuery(failureCount: number, error: unknown): boolean {
 }
 
 export function QueryProvider({ children }: PropsWithChildren) {
+  const browserRuntime = getPlatform().runtime === "browser";
   const [client] = useState(
     () =>
       new QueryClient({
@@ -25,7 +30,11 @@ export function QueryProvider({ children }: PropsWithChildren) {
             staleTime: 30_000,
             refetchOnWindowFocus: true,
             retry: shouldRetryQuery,
+            ...(browserRuntime
+              ? { gcTime: 24 * 60 * 60 * 1000, networkMode: "always" as const }
+              : {}),
           },
+          ...(browserRuntime ? { mutations: { networkMode: "always" as const } } : {}),
         },
       })
   );

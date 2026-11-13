@@ -2,6 +2,7 @@ import { createConnection } from "node:net";
 import { networkInterfaces } from "node:os";
 
 import { resolveEffectiveRuntimeConfig } from "../../../shared/config/runtime-config";
+import { normalizePublicBaseUrl } from "../../../shared/config/public-base-url";
 import { getSetting } from "../../settings/store";
 
 export const LOOPBACK_HOST = "127.0.0.1";
@@ -25,6 +26,7 @@ export type LanRuntimeSettings = {
   webPort: number;
   webUrl: string;
   allowedOrigins: string[];
+  publicBaseUrl: string | null;
   candidates: LanIpv4Candidate[];
 };
 
@@ -96,6 +98,7 @@ export function resolveLanRuntimeSettings(apiPortFallback: number): LanRuntimeSe
     lan_web_port: getNumberSetting("lan_web_port", DEFAULT_WEB_PORT),
     server_port: getNumberSetting("server_port", apiPortFallback),
     lan_allowed_origins: getStringArraySetting("lan_allowed_origins"),
+    lan_public_base_url: getStringSetting("lan_public_base_url") ?? "",
   };
 
   const runtimeConfig = resolveEffectiveRuntimeConfig({
@@ -124,6 +127,10 @@ export function resolveLanRuntimeSettings(apiPortFallback: number): LanRuntimeSe
     buildOrigin("localhost", webPort),
     buildOrigin(webAdvertisedHost, webPort),
   ];
+  const publicBaseUrlResult = normalizePublicBaseUrl(settings.lan_public_base_url);
+  const publicBaseUrl = publicBaseUrlResult.ok && publicBaseUrlResult.value
+    ? publicBaseUrlResult.value
+    : null;
 
   return {
     lanEnabled,
@@ -142,9 +149,11 @@ export function resolveLanRuntimeSettings(apiPortFallback: number): LanRuntimeSe
         "app://localhost",
         "null",
         ...staticOrigins,
+        ...(publicBaseUrl ? [publicBaseUrl] : []),
         ...settings.lan_allowed_origins,
       ])
     ),
     candidates: runtimeConfig.lan.candidates,
+    publicBaseUrl,
   };
 }

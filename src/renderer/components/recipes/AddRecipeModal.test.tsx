@@ -51,6 +51,51 @@ describe("AddRecipeModal", () => {
     }).not.toThrow();
   });
 
+  it("keeps cancel available and blocks save while offline", () => {
+    const onClose = vi.fn();
+    const onSave = vi.fn();
+    render(
+      <ToastProvider>
+        <AddRecipeModal onClose={onClose} onSave={onSave} open writesLocked />
+      </ToastProvider>
+    );
+
+    expect(screen.getByRole("button", { name: "Save Recipe" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("allows closing a pending save after connectivity drops", async () => {
+    let resolveSave!: () => void;
+    const onClose = vi.fn();
+    const onSave = vi.fn(() => new Promise<void>((resolve) => { resolveSave = resolve; }));
+    const { rerender } = render(
+      <ToastProvider>
+        <AddRecipeModal onClose={onClose} onSave={onSave} open isSaving={false} writesLocked={false} />
+      </ToastProvider>
+    );
+
+    fireEvent.change(screen.getByPlaceholderText("Weeknight Lemon Pasta"), { target: { value: "Pasta" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add Step" }));
+    fireEvent.change(screen.getByPlaceholderText("Describe this step"), { target: { value: "Cook pasta" } });
+    fireEvent.change(screen.getByPlaceholderText("Ingredient name"), { target: { value: "Pasta" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Recipe" }));
+    expect(onSave).toHaveBeenCalledOnce();
+
+    rerender(
+      <ToastProvider>
+        <AddRecipeModal onClose={onClose} onSave={onSave} open isSaving writesLocked />
+      </ToastProvider>
+    );
+
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onSave).toHaveBeenCalledOnce();
+    resolveSave();
+  });
+
   it("surfaces duplicate-name conflicts through onConflict", async () => {
     const conflict: RecipeConflict = {
       error: 'A recipe named "Pasta" already exists.',

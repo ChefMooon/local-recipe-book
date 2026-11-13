@@ -14,6 +14,8 @@ import {
   type MealPlanDragPayload,
 } from "@/lib/calendar";
 import type { RecipePayload } from "@/lib/api";
+import { setOfflineState, resetOfflineStoreForTests } from "@/lib/offline/offline-store";
+import { mealsRangeKey } from "@/lib/offline/snapshot-queries";
 import MealPlanPage from "./meal-plan";
 
 const mocks = vi.hoisted(() => ({
@@ -278,6 +280,7 @@ function getWeekProps() {
   expect(mocks.weekProps.current).not.toBeNull();
   return mocks.weekProps.current as {
     meals: EditableMeal[];
+    dragDisabled?: boolean;
     onAddMeal: (meal: EditableMeal) => void;
     onEdit: (meal: EditableMeal) => void;
     onDuplicateMeal: (meal: EditableMeal) => void;
@@ -309,13 +312,18 @@ function expectJsonBody(
   expect(body).toBe(JSON.stringify(expected));
 }
 
-function renderMealPlanPage() {
+function renderMealPlanPage(view: "day" | "week" | "month" = "week", seedRange = false) {
   const client = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
       mutations: { retry: false },
     },
   });
+
+  localStorage.setItem("cal_view", view);
+  if (seedRange) {
+    client.setQueryData(mealsRangeKey(view, new Date()), []);
+  }
 
   render(
     <QueryClientProvider client={client}>
@@ -324,6 +332,7 @@ function renderMealPlanPage() {
       </MemoryRouter>
     </QueryClientProvider>
   );
+  return client;
 }
 
 function getEditProps() {
@@ -331,6 +340,8 @@ function getEditProps() {
   return mocks.editProps.current as {
     onDelete: (mealId: string) => Promise<void>;
     onSave: (meal: EditableMeal) => Promise<void>;
+    onClose: () => void;
+    readOnly?: boolean;
   };
 }
 
@@ -354,6 +365,7 @@ function getSidecarProps() {
     onDelete: (meal: BankMeal) => void;
     onDuplicate: (meal: BankMeal) => void;
     onEdit: (meal: BankMeal) => void;
+    writesDisabled?: boolean;
   };
 }
 
@@ -508,6 +520,8 @@ describe("MealPlanPage slot drops", () => {
   let mealApiResponse: ReturnType<typeof apiMealFixture>[];
 
   beforeEach(() => {
+    resetOfflineStoreForTests();
+    localStorage.clear();
     mealApiResponse = [
       apiMealFixture("m1", "breakfast", 10),
       apiMealFixture("m2", "breakfast", 20),
@@ -551,7 +565,64 @@ describe("MealPlanPage slot drops", () => {
 
   afterEach(() => {
     cleanup();
+    resetOfflineStoreForTests();
     vi.clearAllMocks();
+  });
+
+  it.each(["day", "week", "month"] as const)("shows an offline range message for an unsaved %s", async (view) => {
+    setOfflineState({ tier: "readonly", reachability: "offline" });
+    mocks.fetchJson.mockRejectedValue(new Error("offline"));
+    renderMealPlanPage(view);
+    await screen.findByText("This period isn’t saved for offline use.");
+    expect(screen.queryByRole("button", { name: "Add Meal" })).toBeDisabled();
+  });
+
+  it.each(["day", "week", "month"] as const)("keeps a seeded %s range available offline and locks writes", async (view) => {
+    setOfflineState({ tier: "readonly", reachability: "offline" });
+    mocks.fetchJson.mockRejectedValue(new Error("offline"));
+    renderMealPlanPage(view, true);
+    await waitFor(() => expect(screen.queryByText("This period isn’t saved for offline use.")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Add Meal" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Undo last meal plan action" })).toBeDisabled();
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(mocks.undo).not.toHaveBeenCalled();
+  });
+
+  it("guards page mutation handlers while offline", async () => {
+    setOfflineState({ tier: "readonly", reachability: "offline" });
+    mocks.fetchJson.mockRejectedValue(new Error("offline"));
+    renderMealPlanPage("week", true);
+    await waitFor(() => expect(mocks.weekProps.current).not.toBeNull());
+    await act(async () => {
+      await getWeekProps().onDropPayload(
+        { kind: "meal", mealId: "m1" },
+        { kind: "slot", slotDate, slotType: "dinner" },
+        anchor
+      );
+    });
+    expect(getWeekProps().dragDisabled).toBe(true);
+    expect((getSidecarProps() as { writesDisabled?: boolean }).writesDisabled).toBe(true);
+    expect(mocks.fetchJson.mock.calls.filter(([, init]) => init?.method && init.method !== "GET")).toHaveLength(0);
+    expect(mocks.reorderSlotMeals).not.toHaveBeenCalled();
+  });
+
+  it("opens saved meals for viewing offline but ignores edits", async () => {
+    setOfflineState({ tier: "readonly", reachability: "offline" });
+    renderMealPlanPage("week", true);
+    await waitFor(() => expect(mocks.weekProps.current).not.toBeNull());
+    await act(async () => getWeekProps().onEdit(payloadMealFixture("m1")));
+    expect(getEditProps().readOnly).toBe(true);
+    await act(async () => getEditProps().onSave(payloadMealFixture("m1")));
+    expect(mocks.fetchJson.mock.calls.filter(([, init]) => init?.method && init.method !== "GET")).toHaveLength(0);
+    expect(getEditProps().onClose).toBeTypeOf("function");
+  });
+
+  it("keeps online add and keyboard undo available", async () => {
+    renderMealPlanPage("week", true);
+    await waitForFourMeals();
+    expect(screen.getByRole("button", { name: "Add Meal" })).toBeEnabled();
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(mocks.undo).toHaveBeenCalledOnce();
   });
 
   it("same-slot meal drop reorders", async () => {

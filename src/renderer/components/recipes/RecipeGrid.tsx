@@ -9,6 +9,7 @@ type RecipeGridProps = {
   onToggleFavourite?: (recipe: RecipePayload, nextValue: boolean) => void;
   onEdit?: (recipe: RecipePayload) => void;
   onDelete?: (recipe: RecipePayload) => void;
+  writesLocked?: boolean;
 };
 
 export function RecipeGrid({
@@ -18,6 +19,7 @@ export function RecipeGrid({
   onToggleFavourite,
   onEdit,
   onDelete,
+  writesLocked,
 }: RecipeGridProps) {
   if (recipes.length === 0) {
     return (
@@ -38,6 +40,7 @@ export function RecipeGrid({
           onToggleSelect={onToggleSelect}
           recipe={recipe}
           selected={selectedIds?.has(recipe.id)}
+          writesLocked={writesLocked}
         />
       ))}
     </div>
