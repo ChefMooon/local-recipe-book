@@ -52,3 +52,7 @@ temp/
 Thumbs.db
 
 *.tsbuildinfo
+
+# Playwright CLI / snap-basic
+screenshots/
+.playwright-cli/
