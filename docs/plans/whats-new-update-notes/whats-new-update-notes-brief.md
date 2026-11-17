@@ -79,7 +79,7 @@ The same feature was built and independently verified in `personal-news` (local 
   - Whether a packaged-build smoke/verification step exists to extend (see `scripts/check-data-management-build.mjs --package`, `npm run build:unpack`); otherwise a bundle-content check in a build script.
   - How the renderer learns the running app version (existing platform call vs. a new one) and where the first-launch dialog should mount in the provider tree.
   - Whether the settings store is local to the Electron client in remote mode (so a client's last-seen version is per machine) and how generic settings IPC validates new keys.
-  - Whether the dev environment can simulate update states (updater is likely disabled unless packaged) and what harness exists for Electron-level checks; `docs/plans/browser-qa/` and `dev:web` are the nearest precedents and may not cover Electron-only flows.
+  - Whether the dev environment can simulate update states (updater is likely disabled unless packaged) and what harness exists for Electron-level checks; `docs/archive/plans/browser-qa/` (archived; superseded by `npm run qa:pages`) and `dev:web` are the nearest precedents and may not cover Electron-only flows.
   - Whether `docs/STRUCTURE.md`, `docs/ipc-channels.md`, `docs/local-recipe-book-config.md`, `docs/release-guide.md` and the `publish-release` skill need updates (very likely yes; list them in the plan).
 
 ## Verification routes (to be planned)

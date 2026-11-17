@@ -98,7 +98,7 @@ Produces a standalone browser-ready build in `out/web/`. Used by the static web 
 
 The web build also runs the `swPrecachePlugin` (`vite-plugins/sw-precache.mts`), which prepends `self.__LRB_PRECACHE__ = {buildId, urls};` to `out/web/sw.js` so the installed PWA can launch offline. In dev the service worker stays pass-through.
 
-Type-check (no npm script): `npx tsc --noEmit -p tsconfig.web.json` and `npx tsc --noEmit -p tsconfig.node.json`. Both currently report pre-existing errors unrelated to the offline work, so compare against a baseline rather than expecting zero.
+Type-check: `npm run typecheck` (or `typecheck:web` / `typecheck:node` for one project). Both currently report pre-existing errors (web 72, node 51), so compare against that baseline rather than expecting zero. See `docs/TEST.md` for the validation baseline.
 
 ### Browser UI dev server
 
@@ -107,6 +107,8 @@ npm run dev:web
 ```
 
 Starts a Vite dev server for the browser renderer only (no Electron). Useful for rapid browser UI iteration. Connect to a running local API via the connection page.
+
+For page-level screenshot checks across routes and sizes, use `npm run qa:pages` (quick preset: `npm run qa:pages -- --preset quick`). It needs the global `playwright-cli` and Chrome or Edge. Do not run it while Electron dev is serving the browser build. Details are in `docs/TEST.md` under "Page QA".
 
 ### Recipe presentation exports
 

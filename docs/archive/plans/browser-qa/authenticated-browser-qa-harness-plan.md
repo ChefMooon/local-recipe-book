@@ -1,10 +1,12 @@
 ---
 title: "Authenticated Browser QA Harness - Implementation Plan"
-status: DRAFT
+status: SUPERSEDED
 current_phase: 1
 created: 2026-09-01
 last_updated: 2026-09-01
 ---
+
+> Superseded by `npm run qa:pages` (CLI, no Playwright dependency, no test-only auth hook).
 
 # Specification & Overview
 
