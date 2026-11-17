@@ -3,7 +3,11 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import yaml from "js-yaml";
-import { findVersionSection, validateChangelogSubset } from "../src/shared/changelog-notes.mjs";
+import {
+  findVersionSection,
+  formatViolations,
+  parseReleaseNotes,
+} from "../src/shared/release-notes-markdown.mjs";
 
 const projectRoot = process.cwd();
 const packagePath = path.join(projectRoot, "package.json");
@@ -39,6 +43,7 @@ export function hasExpectedReleaseNotesInMetadata(metadata, expectedVersion, exp
 
 export function extractChangelogSection(content, version) {
   const { body } = findVersionSection(content, version);
+  if (!body.trim()) throw new Error("CHANGELOG.md entry is empty.");
   return `${body.trim()}\n`;
 }
 
@@ -52,12 +57,12 @@ async function getExpectedReleaseNotes({
 
   const changelog = await fs.readFile(changelogFilePath, "utf8");
   const section = findVersionSection(changelog, version);
-  const violations = validateChangelogSubset(section.body, section.bodyStartLine);
+  const violations = parseReleaseNotes(section.body, { lineOffset: section.bodyStartLine - 1 }).violations;
   if (violations.length > 0) {
     throw new Error(
-      `CHANGELOG.md entry for version ${version} violates the release notes format:\n${violations
-        .map((violation) => `CHANGELOG.md:${violation.line}: ${violation.message}`)
-        .join("\n")}`
+      `CHANGELOG.md entry for version ${version} violates the release notes format:\n${formatViolations(
+        violations
+      ).join("\n")}`
     );
   }
   const notes = `${section.body.trim()}\n`;

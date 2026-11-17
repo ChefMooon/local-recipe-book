@@ -55,7 +55,7 @@ describe("electron platform archive dialogs", () => {
     const payload = {
       version: "1.3.2",
       releaseDate: "2026-11-09",
-      sections: [{ heading: "Added", items: ["A feature"] }],
+      sections: [{ heading: "Added", blocks: [{ type: "list", items: [{ inline: [{ type: "text", value: "A feature" }], children: [] }] }] }],
     };
     invoke.mockResolvedValueOnce(payload).mockResolvedValueOnce(undefined);
     const platform = createElectronPlatform();

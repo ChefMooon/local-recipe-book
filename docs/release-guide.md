@@ -17,7 +17,7 @@ The publish-release skill prepares the release commit, creates a draft against t
 - Ensure the release metadata is committed on `main` with a message such as `chore: prepare v1.1.1 release`, then push that commit to `origin` before creating the draft or tag.
 - Update `package.json` `version` to match the intended release.
 - Update `CHANGELOG.md` if you are maintaining release notes.
-- Release notes support `### ` headings and single-level plain `- ` bullets. Inline formatting, links, HTML, nested lists, and wrapped lines are rejected. Run `npm run check:changelog` to validate the current package version's entry; `npm run prepare:release-notes` also fails when the entry violates this subset.
+- Release notes use the `release-notes-md-v1` format: `### ` headings, paragraphs, `- ` bullets with at most one nested bullet level, and inline **bold**, *italic*, `code`, and `[text](https://...)` links. Links must use `https`; HTML and wrapped lines are not supported. Limits are 500 characters per line, 8,000 characters per entry, and 60 bullets. Run `npm run check:changelog` to validate the current package version's entry; violations are reported as `CHANGELOG.md:<line>: <message>`, and an invalid entry fails `check:changelog`.
 - Run `npm run prepare:release-notes` to extract the matching version section from `CHANGELOG.md`. The generated `release-notes-windows.md` file is disposable packaging input and is ignored by git.
 - Verify local validation passes:
 

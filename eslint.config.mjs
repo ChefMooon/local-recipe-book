@@ -15,6 +15,8 @@ export default tseslint.config(
       "**/next-env.d.ts",
       "**/.github/**",
       "src/renderer/public/**",
+      // CANONICAL parser copy; keep byte-identical to the release skill template.
+      "src/shared/release-notes-markdown.mjs",
     ],
   },
   js.configs.recommended,

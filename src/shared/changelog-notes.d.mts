@@ -1,20 +1,7 @@
-export type ChangelogNotes = {
-  sections: Array<{ heading: string | null; items: string[] }>;
-};
+import type { Violation } from "./release-notes-markdown.mjs";
 
-export type ChangelogViolation = {
-  line: number;
-  message: string;
-};
+export { findVersionSection } from "./release-notes-markdown.mjs";
 
-export function findVersionSection(
-  content: string,
-  version: string
-): { date: string; body: string; bodyStartLine: number };
+export type ChangelogViolation = Violation;
 
-export function validateChangelogSubset(
-  body: string,
-  bodyStartLine: number
-): ChangelogViolation[];
-
-export function parseChangelogNotes(text: string): ChangelogNotes;
+export function validateChangelogSubset(body: string, bodyStartLine: number): Violation[];

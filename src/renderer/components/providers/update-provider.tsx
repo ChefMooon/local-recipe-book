@@ -13,37 +13,11 @@ import { useNavigate } from "react-router";
 import { useToast } from "./toast-provider";
 import { WhatsNewDialog } from "@/components/whats-new/WhatsNewDialog";
 import { getPlatform, type UpdateInfo, type UpdateProgress, type UpdateState } from "@/lib/platform";
-import { releaseNotesToDocument } from "@/lib/release-notes";
-import type { ChangelogNotes } from "@shared/changelog-notes.mjs";
+import { releaseNotesToDocument } from "@/lib/updater-release-notes";
+import type { ReleaseNotes } from "@shared/release-notes-markdown.mjs";
 
 const initialState: UpdateState = { status: "idle" };
 const CHANGELOG_URL = "https://github.com/ChefMooon/local-recipe-book/blob/main/CHANGELOG.md";
-
-export function normalizeReleaseNotes(value: unknown): string {
-  const toPlainText = (text: string) =>
-    text
-      .replace(/<[^>]+>/g, "")
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-      .replace(/^\s{0,3}#{1,6}\s*/gm, "")
-      .replace(/^\s*[-*+]\s+/gm, "• ")
-      .trim();
-
-  if (typeof value === "string" && value.trim()) return toPlainText(value);
-  if (Array.isArray(value)) {
-    const notes = value
-      .map((entry) => {
-        if (typeof entry === "string") return entry.trim();
-        if (!entry || typeof entry !== "object") return "";
-        const item = entry as { version?: unknown; note?: unknown };
-        const note = typeof item.note === "string" ? item.note.trim() : "";
-        const version = typeof item.version === "string" ? item.version.trim() : "";
-        return note ? (version ? `${version}\n${toPlainText(note)}` : toPlainText(note)) : "";
-      })
-      .filter(Boolean);
-    if (notes.length) return notes.join("\n\n");
-  }
-  return "Release notes are not available for this update.";
-}
 
 type UpdateContextValue = {
   supported: boolean;
@@ -80,7 +54,8 @@ export function UpdateProvider({ children }: PropsWithChildren) {
   const [dialog, setDialog] = useState<{
     source: "update" | "launch";
     version: string;
-    notes: ChangelogNotes | null;
+    notes: ReleaseNotes | null;
+    fallbackText: string | null;
   } | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const toastKeysRef = useRef(new Set<string>());
@@ -96,7 +71,7 @@ export function UpdateProvider({ children }: PropsWithChildren) {
     const nextDialog = {
       source: "update" as const,
       version: info?.version ?? "",
-      notes: releaseNotesToDocument(info?.releaseNotes),
+      ...releaseNotesToDocument(info?.releaseNotes),
     };
     dialogRef.current = nextDialog;
     dialogOpenRef.current = true;
@@ -132,7 +107,8 @@ export function UpdateProvider({ children }: PropsWithChildren) {
         const nextDialog = {
           source: "launch" as const,
           version: payload.version,
-          notes: { sections: payload.sections },
+          notes: payload.sections.length ? { sections: payload.sections } : null,
+          fallbackText: payload.fallbackText ?? null,
         };
         dialogRef.current = nextDialog;
         dialogOpenRef.current = true;
@@ -309,6 +285,7 @@ export function UpdateProvider({ children }: PropsWithChildren) {
         onClose={closeDialog}
         version={dialog?.version ?? ""}
         notes={dialog?.notes ?? null}
+        fallbackText={dialog?.fallbackText ?? null}
         source={dialog?.source ?? "update"}
         changelogUrl={CHANGELOG_URL}
       />

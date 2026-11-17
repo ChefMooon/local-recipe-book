@@ -3,9 +3,9 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import {
   findVersionSection,
-  parseChangelogNotes,
-  validateChangelogSubset,
-} from "../src/shared/changelog-notes.mjs";
+  formatViolations,
+  parseReleaseNotes,
+} from "../src/shared/release-notes-markdown.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -67,23 +67,20 @@ export function findBundledChangelogEntry(bundleText, version) {
 
     try {
       const section = findVersionSection(changelog, version);
-      const violations = validateChangelogSubset(section.body, section.bodyStartLine);
-      if (violations.length > 0) {
+      const parsed = parseReleaseNotes(section.body, { lineOffset: section.bodyStartLine - 1 });
+      if (!parsed.valid) {
         lastFailure = {
           ok: false,
-          reason: violations
-            .map((violation) => `CHANGELOG.md:${violation.line}: ${violation.message}`)
-            .join("\n"),
+          reason: formatViolations(parsed.violations).join("\n"),
         };
         continue;
       }
 
-      const notes = parseChangelogNotes(section.body);
-      if (notes.sections.length === 0 || !notes.sections.some((section) => section.items.length > 0)) {
-        lastFailure = { ok: false, reason: "bundled CHANGELOG entry contains no parsed items" };
+      if (parsed.notes.sections.length === 0) {
+        lastFailure = { ok: false, reason: "bundled CHANGELOG entry contains no parsed sections" };
         continue;
       }
-      return { ok: true, sections: notes.sections };
+      return { ok: true, sections: parsed.notes.sections };
     } catch (error) {
       lastFailure = {
         ok: false,

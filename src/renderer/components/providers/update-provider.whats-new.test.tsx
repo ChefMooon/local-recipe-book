@@ -55,7 +55,7 @@ vi.mock("@/components/whats-new/WhatsNewDialog", async (importOriginal) => {
 const launchPayload: WhatsNewPayload = {
   version: "2.0.0",
   releaseDate: null,
-  sections: [{ heading: "Added", items: ["A new meal planner"] }],
+  sections: [{ heading: "Added", blocks: [{ type: "list", items: [{ inline: [{ type: "text", value: "A new meal planner" }], children: [] }] }] }],
 };
 
 const updateInfo: UpdateInfo = {
@@ -66,7 +66,8 @@ const updateInfo: UpdateInfo = {
 const maliciousPayload: WhatsNewPayload = {
   version: "2.0.0",
   releaseDate: null,
-  sections: [{ heading: "Added", items: ["<img src=x onerror=alert(1)>"] }],
+  sections: [],
+  fallbackText: "<img src=x onerror=alert(1)>",
 };
 
 let fakePlatform: Partial<RendererPlatform>;
@@ -291,5 +292,29 @@ describe("UpdateProvider what's-new flows", () => {
 
     expect(await screen.findByText("<img src=x onerror=alert(1)>")).toBeInTheDocument();
     expect(container.querySelector("img")).toBeNull();
+  });
+
+  it("passes an invalid launch payload through as fallback text", async () => {
+    vi.mocked(fakePlatform.getWhatsNew!).mockResolvedValue({
+      version: "2.0.0", releaseDate: null, sections: [], fallbackText: "Original updater notes",
+    });
+    renderProvider();
+    expect(await screen.findByText("Original updater notes")).toBeInTheDocument();
+  });
+
+  it("renders HTML updater strings as safe rich notes", async () => {
+    const htmlInfo: UpdateInfo = {
+      version: "3.1.0",
+      releaseNotes: "<h3>Added</h3><ul><li>Try <strong>bold</strong> safely</li></ul><img src=x onerror=alert(1)>",
+    };
+    renderProvider();
+    await screen.findByRole("dialog", { name: "What's new in 2.0.0" });
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    act(() => updateHandlers?.onAvailable?.(htmlInfo));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
+    await act(async () => { await findToast("Update available").action?.onClick(); });
+    expect(await screen.findByText("bold")).toBeInTheDocument();
+    expect(screen.getByText("bold").tagName).toBe("STRONG");
+    expect(document.querySelector("img")).toBeNull();
   });
 });

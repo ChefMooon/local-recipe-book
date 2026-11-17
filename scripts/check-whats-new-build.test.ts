@@ -13,7 +13,12 @@ describe("findBundledChangelogEntry", () => {
 
     expect(findBundledChangelogEntry(bundle(changelog), version)).toEqual({
       ok: true,
-      sections: [{ heading: "Added", items: ["Bundled item."] }],
+      sections: [
+        {
+          heading: "Added",
+          blocks: [{ type: "list", items: [{ inline: [{ type: "text", value: "Bundled item." }], children: [] }] }],
+        },
+      ],
     });
   });
 
@@ -24,11 +29,11 @@ describe("findBundledChangelogEntry", () => {
   });
 
   it("rejects a malformed target entry", () => {
-    const changelog = `## [${version}] - 2026-11-09\n### Added\n\n- **Formatted**.`;
+    const changelog = `## [${version}] - 2026-11-09\n### Added\n\n- <b>Formatted</b>.`;
 
     expect(findBundledChangelogEntry(bundle(changelog), version)).toMatchObject({
       ok: false,
-      reason: expect.stringContaining("Bold or italic not allowed"),
+      reason: expect.stringContaining("raw HTML is not supported"),
     });
   });
 

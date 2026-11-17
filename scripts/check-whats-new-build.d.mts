@@ -1,7 +1,7 @@
-import type { ChangelogNotes } from "../src/shared/changelog-notes.mjs";
+import type { ReleaseNotesSection } from "../src/shared/release-notes-markdown.mjs";
 
 export type BundledChangelogResult =
-  | { ok: true; sections: ChangelogNotes["sections"] }
+  | { ok: true; sections: ReleaseNotesSection[] }
   | { ok: false; reason: string };
 
 export function findBundledChangelogEntry(

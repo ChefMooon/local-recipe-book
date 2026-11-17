@@ -1,5 +1,8 @@
 import type { WhatsNewPayload } from "../../shared/ipc";
-import { findVersionSection, parseChangelogNotes } from "../../shared/changelog-notes.mjs";
+import {
+  findVersionSection,
+  parseReleaseNotes,
+} from "../../shared/release-notes-markdown.mjs";
 
 export function parseReleaseVersion(value: unknown): [number, number, number] | null {
   if (typeof value !== "string") return null;
@@ -38,13 +41,27 @@ export function buildWhatsNewPayload(
 ): WhatsNewPayload | null {
   try {
     const section = findVersionSection(changelog, version);
-    const notes = parseChangelogNotes(section.body);
-    if (notes.sections.length === 0) return null;
+    const hasContent = section.body
+      .split(/\r\n|\r|\n/)
+      .some((line) => line.trim() !== "" && !/^#{1,6}\s/.test(line.trim()));
+    if (!hasContent) return null;
+
+    const parsed = parseReleaseNotes(section.body, {
+      lineOffset: section.bodyStartLine - 1,
+    });
+    if (!parsed.valid) {
+      return {
+        version,
+        releaseDate: section.date,
+        sections: [],
+        fallbackText: section.body.trim().slice(0, 8000),
+      };
+    }
 
     return {
       version,
       releaseDate: section.date,
-      sections: notes.sections,
+      sections: parsed.notes.sections,
     };
   } catch {
     return null;

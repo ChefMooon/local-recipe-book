@@ -1,7 +1,8 @@
-import type { ChangelogNotes } from "@shared/changelog-notes.mjs";
+import type { ReleaseNotes } from "@shared/release-notes-markdown.mjs";
 
 import { Button } from "@/components/ui/button";
 import { ModalShell } from "@/components/ui/ModalShell";
+import { ReleaseNotesView } from "./ReleaseNotesView";
 
 import styles from "./WhatsNewDialog.module.css";
 
@@ -9,7 +10,8 @@ export type WhatsNewDialogProps = {
   open: boolean;
   onClose: () => void;
   version: string;
-  notes: ChangelogNotes | null;
+  notes: ReleaseNotes | null;
+  fallbackText?: string | null;
   source: "update" | "launch";
   changelogUrl: string;
 };
@@ -19,10 +21,10 @@ export function WhatsNewDialog({
   onClose,
   version,
   notes,
+  fallbackText,
   source,
   changelogUrl,
 }: WhatsNewDialogProps) {
-  const sections = notes?.sections ?? [];
   const subtitle =
     source === "update"
       ? "Review these release notes before downloading or installing the update."
@@ -42,26 +44,7 @@ export function WhatsNewDialog({
       }
       bodyClassName={styles.body}
     >
-      {sections.length > 0 ? (
-        <div className={styles.sections}>
-          {sections.map((section, index) => (
-            <section className={styles.section} key={`${section.heading ?? "notes"}-${index}`}>
-              {section.heading ? (
-                <h3 className={styles.heading}>{section.heading}</h3>
-              ) : null}
-              <ul className={styles.items}>
-                {section.items.map((item, itemIndex) => (
-                  <li key={`${item}-${itemIndex}`}>{item}</li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
-      ) : (
-        <p className={styles.unavailable}>
-          Release notes are not available for this update.
-        </p>
-      )}
+      <ReleaseNotesView notes={notes} fallbackText={fallbackText} />
       <p className={styles.changelogLink}>
         <a href={changelogUrl} rel="noopener noreferrer" target="_blank">
           Read the full changelog on GitHub

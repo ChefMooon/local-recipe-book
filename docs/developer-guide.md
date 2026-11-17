@@ -155,6 +155,8 @@ The build check confirms that the running version's CHANGELOG entry is present a
 
 Set `LRB_SIMULATE_UPDATE` to `available` or `downloaded` to simulate an update state. Set `LRB_SIMULATE_LAST_SEEN` to a prior `x.y.z` version to simulate first-launch release notes. The hook works only in unpackaged builds, and a simulated last-seen version is never written to settings.
 
+The What's New dialog renders the parsed release notes tree through `ReleaseNotesView`. Invalid entries fall back to plain text. The canonical release-notes parser and fixtures in `src/shared/` define the format; do not edit or reformat those files. The simulated changelog entry exercises every supported block and inline construct.
+
 ```powershell
 $env:LRB_SIMULATE_UPDATE = "downloaded"
 $env:LRB_SIMULATE_LAST_SEEN = "1.3.1"

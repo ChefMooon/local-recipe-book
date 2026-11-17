@@ -1,4 +1,4 @@
-import type { ChangelogNotes } from "./changelog-notes.mjs";
+import type { ReleaseNotesSection } from "./release-notes-markdown.mjs";
 
 export const IPC_CHANNELS = [
   "server:getConfig",
@@ -64,7 +64,8 @@ export type DataArchiveSaveResult =
 export type WhatsNewPayload = {
   version: string;
   releaseDate: string | null;
-  sections: ChangelogNotes["sections"];
+  sections: ReleaseNotesSection[];
+  fallbackText?: string;
 };
 
 export type IpcInvokeMap = {

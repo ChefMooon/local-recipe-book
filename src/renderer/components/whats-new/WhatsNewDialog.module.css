@@ -4,33 +4,6 @@
   max-height: min(60vh, 36rem);
 }
 
-.sections {
-  display: grid;
-  gap: 1.25rem;
-}
-
-.section {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.heading {
-  margin: 0;
-  color: var(--green);
-  font-family: Georgia, serif;
-  font-size: 1.1rem;
-}
-
-.items {
-  display: grid;
-  gap: 0.55rem;
-  margin: 0;
-  padding-left: 1.25rem;
-  color: var(--foreground);
-  line-height: 1.5;
-}
-
-.unavailable,
 .changelogLink {
   margin: 0;
   color: var(--muted-foreground);

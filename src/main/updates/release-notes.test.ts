@@ -45,7 +45,7 @@ describe("buildWhatsNewPayload", () => {
     expect(buildWhatsNewPayload(goodChangelog, "1.3.2")).toEqual({
       version: "1.3.2",
       releaseDate: "2026-11-09",
-      sections: [{ heading: "Added", items: ["Release notes item."] }],
+      sections: [{ heading: "Added", blocks: [{ type: "list", items: [{ inline: [{ type: "text", value: "Release notes item." }], children: [] }] }] }],
     });
   });
 
@@ -53,8 +53,32 @@ describe("buildWhatsNewPayload", () => {
     ["missing section", "# Changelog"],
     ["duplicate section", `${goodChangelog}\n## [1.3.2] - 2026-11-09\n- Duplicate.`],
     ["bad date", goodChangelog.replace("2026-11-09", "2026-02-30")],
-    ["empty section", "# Changelog\n\n## [1.3.2] - 2026-11-09\n### Added"],
+    ["heading only", "# Changelog\n\n## [1.3.2] - 2026-11-09\n### Added"],
   ])("returns null for %s", (_name, changelog) => {
     expect(buildWhatsNewPayload(changelog, "1.3.2")).toBeNull();
+  });
+
+  it("returns structured rich release notes", () => {
+    const result = buildWhatsNewPayload(
+      "## [1.3.2] - 2026-11-09\n### Added\n\n- **Better** recipes.\n  - Faster search.\n",
+      "1.3.2"
+    );
+
+    expect(result?.sections).toHaveLength(1);
+    expect(result?.sections[0].heading).toBe("Added");
+    expect(result?.sections[0].blocks[0].type).toBe("list");
+  });
+
+  it("uses bounded raw text when release notes are invalid", () => {
+    const changelog = "## [1.3.2] - 2026-11-09\n- A <b>malformed</b> change.";
+    expect(buildWhatsNewPayload(changelog, "1.3.2")).toEqual({
+      version: "1.3.2",
+      releaseDate: "2026-11-09",
+      sections: [],
+      fallbackText: "- A <b>malformed</b> change.",
+    });
+
+    const long = `## [1.3.2] - 2026-11-09\n- ${"x".repeat(9000)}`;
+    expect(buildWhatsNewPayload(long, "1.3.2")?.fallbackText).toHaveLength(8000);
   });
 });

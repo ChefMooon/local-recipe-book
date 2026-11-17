@@ -41,8 +41,18 @@ export function setupSimulatedUpdates(
   const info: UpdateInfo = {
     version: "99.0.0",
     releaseDate: new Date().toISOString(),
-    releaseNotes:
-      "### Added\n\n- Simulated update note.\n\n### Fixed\n\n- Simulated fix with <b>markup</b> shown as text.",
+    releaseNotes: [
+      "### Added",
+      "",
+      "The simulated update includes formatted notes.",
+      "",
+      "- Added **bold**, *italic*, and `code` formatting.",
+      "  - Read the [release guide](https://example.com/release-guide).",
+      "",
+      "### Fixed",
+      "",
+      "- Improved the simulated update flow.",
+    ].join("\n"),
   };
   let state: UpdateState = simulation.update
     ? { status: simulation.update, info }
