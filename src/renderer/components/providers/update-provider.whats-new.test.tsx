@@ -302,6 +302,16 @@ describe("UpdateProvider what's-new flows", () => {
     expect(await screen.findByText("Original updater notes")).toBeInTheDocument();
   });
 
+  it("caps an oversized launch fallback at 8000 characters", async () => {
+    vi.mocked(fakePlatform.getWhatsNew!).mockResolvedValue({
+      version: "2.0.0", releaseDate: null, sections: [], fallbackText: "x".repeat(20000),
+    });
+    renderProvider();
+    const dialog = await screen.findByRole("dialog", { name: "What's new in 2.0.0" });
+    const pre = dialog.querySelector("pre");
+    expect(pre?.textContent).toHaveLength(8000);
+  });
+
   it("renders HTML updater strings as safe rich notes", async () => {
     const htmlInfo: UpdateInfo = {
       version: "3.1.0",

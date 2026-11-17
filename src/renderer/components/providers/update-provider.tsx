@@ -13,7 +13,7 @@ import { useNavigate } from "react-router";
 import { useToast } from "./toast-provider";
 import { WhatsNewDialog } from "@/components/whats-new/WhatsNewDialog";
 import { getPlatform, type UpdateInfo, type UpdateProgress, type UpdateState } from "@/lib/platform";
-import { releaseNotesToDocument } from "@/lib/updater-release-notes";
+import { MAX_FALLBACK_LENGTH, releaseNotesToDocument } from "@/lib/updater-release-notes";
 import type { ReleaseNotes } from "@shared/release-notes-markdown.mjs";
 
 const initialState: UpdateState = { status: "idle" };
@@ -108,7 +108,7 @@ export function UpdateProvider({ children }: PropsWithChildren) {
           source: "launch" as const,
           version: payload.version,
           notes: payload.sections.length ? { sections: payload.sections } : null,
-          fallbackText: payload.fallbackText ?? null,
+          fallbackText: payload.fallbackText?.slice(0, MAX_FALLBACK_LENGTH) ?? null,
         };
         dialogRef.current = nextDialog;
         dialogOpenRef.current = true;

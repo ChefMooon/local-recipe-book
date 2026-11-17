@@ -1,7 +1,7 @@
 import { parseReleaseNotes } from "@shared/release-notes-markdown.mjs";
 import type { ReleaseNotes } from "@shared/release-notes-markdown.mjs";
 
-const MAX_FALLBACK_LENGTH = 8000;
+export const MAX_FALLBACK_LENGTH = 8000;
 const HTML_TAG = /<\/?[a-z][a-z0-9]*(\s[^>]*)?>/i;
 
 export type ReleaseNotesDocument = {
