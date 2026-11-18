@@ -52,10 +52,15 @@ function getDateOnlyParts(value: string | Date) {
     }
   }
 
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) {
+    throw new Error(`Invalid date value "${String(value)}".`);
+  }
+
   return {
-    year: value.getUTCFullYear(),
-    month: value.getUTCMonth() + 1,
-    day: value.getUTCDate(),
+    year: date.getUTCFullYear(),
+    month: date.getUTCMonth() + 1,
+    day: date.getUTCDate(),
   };
 }
 
@@ -205,6 +210,10 @@ function inDateRange(date: Date, startDate: Date | null, endDate: Date | null) {
   const value = toCalendarDayValue(date);
   const start = toCalendarDayValue(startDate);
   const end = toCalendarDayValue(endDate);
+
+  if (value === null) {
+    return false;
+  }
 
   if (start !== null && value < start) {
     return false;
@@ -814,6 +823,9 @@ export class MealTypeService {
 
     await publishCommittedChange("mealType", "bulk", profileId);
     const profile = await this.getProfile(profileId);
+    if (!profile) {
+      throw new Error(`Meal type profile with id "${profileId}" not found.`);
+    }
     return profile.mealTypes;
   }
 }

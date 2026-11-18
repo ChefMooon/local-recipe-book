@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import { bootstrapDatabase } from "../lib/bootstrap";
 import { classifyCuisine } from "../lib/cuisine-classifier";
 import { addDays, formatDayKey, startOfDay, startOfWeek } from "../lib/date";
@@ -1089,13 +1090,13 @@ export class MealService {
         input.sortOrder ??
         (await this.getNextSortOrder(tx, normalizedDate === undefined ? null : normalizedDate, mealType));
 
-      const created = await tx.meal.create({
-        data: {
+      const data: Prisma.MealUncheckedCreateInput = {
           id: mealId,
           name: input.name,
           ...(normalizedDate === undefined ? {} : { date: normalizedDate }),
           ...mealTypeFields,
           ...mealSubTypeFields,
+          mealType,
           sortOrder,
           notes: input.notes ?? null,
           ingredientsJson: stringifyMealIngredients(input.ingredients),
@@ -1108,7 +1109,9 @@ export class MealService {
           servingsOverride: input.servingsOverride ?? null,
           ...photoInput,
           ...(input.recipeId !== undefined ? { recipeId: input.recipeId } : {}),
-        },
+      };
+      const created = await tx.meal.create({
+        data,
         include: this.mealInclude,
       });
 

@@ -21,6 +21,10 @@ type WindowApi = {
   ) => Promise<Awaited<ReturnType<IpcInvokeMap["data-management:saveArchive"]>>>;
 };
 
-interface Window {
-  api?: WindowApi;
+declare global {
+  interface Window {
+    api?: WindowApi;
+  }
 }
+
+export {};
