@@ -164,11 +164,13 @@ const disabledTypeMeal: EditableMeal = {
   name: "Leftover Lunch",
   date: new Date("2026-04-22T12:00:00"),
   type: "lunch",
+  sortOrder: 0,
   mealTypeDefinitionId: "filtered-lunch",
   mealTypeDefinition: filteredProfile.mealTypes[1],
   notes: "planned earlier",
   ingredients: [],
   description: "",
+  cuisine: null,
   instructions: [],
   servings: 1,
   prepTime: null,
@@ -184,11 +186,13 @@ const sampleMeals: EditableMeal[] = [
     name: "Sheet Pan Dinner",
     date: new Date("2026-04-18T12:00:00"),
     type: "dinner",
+    sortOrder: 0,
     mealTypeDefinitionId: "weekend-dinner",
     mealTypeDefinition: weekendProfile.mealTypes[1],
     notes: "Use leftovers",
     ingredients: [],
     description: "",
+    cuisine: null,
     instructions: [],
     servings: 2,
     prepTime: null,
@@ -206,11 +210,13 @@ const denseMonthMeals: EditableMeal[] = Array.from(
     name: `Dense Meal ${index + 1}`,
     date: new Date("2026-04-22T12:00:00"),
     type: "breakfast",
+    sortOrder: 0,
     mealTypeDefinitionId: "filtered-breakfast",
     mealTypeDefinition: filteredProfile.mealTypes[0],
     notes: "",
     ingredients: [],
     description: "",
+    cuisine: null,
     instructions: [],
     servings: 1,
     prepTime: null,
@@ -259,6 +265,7 @@ describe("profile-aware meal plan views", () => {
     const dayPrevious = vi.fn();
     const { unmount: unmountDay } = render(
       <DayView
+        onOpenSlotManager={vi.fn()}
         date={new Date("2026-04-18T12:00:00")}
         meals={[]}
         mealTypeProfiles={[defaultProfile]}
@@ -287,6 +294,8 @@ describe("profile-aware meal plan views", () => {
     const weekPrevious = vi.fn();
     render(
       <WeekView
+        onDuplicateMeal={vi.fn()}
+        onOpenSlotManager={vi.fn()}
         date={new Date("2026-04-18T12:00:00")}
         meals={[]}
         mealTypeProfiles={[defaultProfile]}
@@ -342,6 +351,8 @@ describe("profile-aware meal plan views", () => {
   it("renders mixed-profile week headers and unavailable slots", () => {
     render(
       <WeekView
+        onDuplicateMeal={vi.fn()}
+        onOpenSlotManager={vi.fn()}
         date={new Date("2026-04-17T12:00:00")}
         meals={sampleMeals}
         mealTypeProfiles={[defaultProfile, weekendProfile]}
@@ -369,6 +380,8 @@ describe("profile-aware meal plan views", () => {
   it("renders configured custom meal-type names in the shared week rows", () => {
     render(
       <WeekView
+        onDuplicateMeal={vi.fn()}
+        onOpenSlotManager={vi.fn()}
         date={new Date("2026-04-22T12:00:00")}
         meals={[]}
         mealTypeProfiles={[customLabelProfile]}
@@ -386,6 +399,7 @@ describe("profile-aware meal plan views", () => {
   it("uses meal-type tinting without a left color bar in day and week views", () => {
     const { container } = render(
       <DayView
+        onOpenSlotManager={vi.fn()}
         date={new Date("2026-04-18T12:00:00")}
         meals={sampleMeals}
         mealTypeProfiles={[defaultProfile, weekendProfile]}
@@ -409,6 +423,8 @@ describe("profile-aware meal plan views", () => {
 
     const { container: weekContainer } = render(
       <WeekView
+        onDuplicateMeal={vi.fn()}
+        onOpenSlotManager={vi.fn()}
         date={new Date("2026-04-17T12:00:00")}
         meals={sampleMeals}
         mealTypeProfiles={[defaultProfile, weekendProfile]}
@@ -768,6 +784,8 @@ describe("profile-aware meal plan views", () => {
   it("shows only enabled rows in week view unless a disabled type has planned meals", () => {
     const { rerender } = render(
       <WeekView
+        onDuplicateMeal={vi.fn()}
+        onOpenSlotManager={vi.fn()}
         date={new Date("2026-04-22T12:00:00")}
         meals={[]}
         mealTypeProfiles={[filteredProfile]}
@@ -783,6 +801,8 @@ describe("profile-aware meal plan views", () => {
 
     rerender(
       <WeekView
+        onDuplicateMeal={vi.fn()}
+        onOpenSlotManager={vi.fn()}
         date={new Date("2026-04-22T12:00:00")}
         meals={[disabledTypeMeal]}
         mealTypeProfiles={[filteredProfile]}
@@ -801,6 +821,8 @@ describe("profile-aware meal plan views", () => {
 
     render(
       <WeekView
+        onDuplicateMeal={vi.fn()}
+        onOpenSlotManager={vi.fn()}
         date={new Date("2026-04-17T12:00:00")}
         meals={[]}
         mealTypeProfiles={[defaultProfile, weekendProfile]}
@@ -826,6 +848,8 @@ describe("profile-aware meal plan views", () => {
   it("uses the full + Add button for week slots with a single meal", () => {
     render(
       <WeekView
+        onDuplicateMeal={vi.fn()}
+        onOpenSlotManager={vi.fn()}
         date={new Date("2026-04-17T12:00:00")}
         meals={[
           {
@@ -834,7 +858,7 @@ describe("profile-aware meal plan views", () => {
             type: "breakfast",
             name: "Avocado Toast",
             mealTypeDefinitionId: "default-breakfast",
-          },
+          } as EditableMeal,
         ]}
         mealTypeProfiles={[defaultProfile, weekendProfile]}
         setDate={vi.fn()}
@@ -925,6 +949,7 @@ describe("profile-aware meal plan views", () => {
   it("dims the day view when the focused profile is not active on the selected date", () => {
     const { container } = render(
       <DayView
+        onOpenSlotManager={vi.fn()}
         date={new Date("2026-04-17T12:00:00")}
         highlightedProfileId="weekend-profile"
         meals={[]}
@@ -943,6 +968,7 @@ describe("profile-aware meal plan views", () => {
   it("shows only enabled slots in day view unless a disabled type has planned meals", () => {
     const { rerender } = render(
       <DayView
+        onOpenSlotManager={vi.fn()}
         date={new Date("2026-04-22T12:00:00")}
         highlightedProfileId={null}
         meals={[]}
@@ -959,6 +985,7 @@ describe("profile-aware meal plan views", () => {
 
     rerender(
       <DayView
+        onOpenSlotManager={vi.fn()}
         date={new Date("2026-04-22T12:00:00")}
         highlightedProfileId={null}
         meals={[disabledTypeMeal]}

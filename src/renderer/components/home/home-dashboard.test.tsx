@@ -212,7 +212,7 @@ describe("HomeDashboard upcoming meals", () => {
     ).toBeTruthy();
 
     const upcomingQuery = useQueryMock.mock.calls
-      .map(([options]) => options as { queryKey: string[]; queryFn: () => Promise<unknown> })
+      .map(([options]) => options as { queryKey: (string | number)[]; queryFn: () => Promise<unknown> })
       .find(({ queryKey }) => queryKey[1] === "upcoming" && queryKey[2] === 14);
 
     expect(upcomingQuery).toBeDefined();

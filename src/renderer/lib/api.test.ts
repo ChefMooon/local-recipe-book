@@ -323,7 +323,7 @@ describe("offline API request guard", () => {
   });
 
   it("keeps desktop requests unguarded", async () => {
-    (window as Window & { api?: unknown }).api = {};
+    window.api = {} as NonNullable<Window["api"]>;
     setOfflineState({ tier: "none" });
     vi.mocked(fetch).mockResolvedValue(new Response("{}", { status: 200 }));
     await expect(fetchJson("/api/meals")).resolves.toEqual({});

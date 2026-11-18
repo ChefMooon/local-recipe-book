@@ -134,7 +134,7 @@ function createDataTransfer() {
     },
     effectAllowed: "",
     dropEffect: "",
-  } as DataTransfer & { setDragRestriction: (value: boolean) => void };
+  } as unknown as DataTransfer & { setDragRestriction: (value: boolean) => void };
 }
 
 describe("meal plan drag prompt paths", () => {
@@ -157,6 +157,7 @@ describe("meal plan drag prompt paths", () => {
 
     render(
       <WeekView
+        onDuplicateMeal={vi.fn()}
         date={new Date("2026-04-22T12:00:00")}
         meals={dayMeals}
         mealTypeProfiles={[profile]}
@@ -192,6 +193,7 @@ describe("meal plan drag prompt paths", () => {
 
     render(
       <WeekView
+        onDuplicateMeal={vi.fn()}
         date={new Date("2026-04-22T12:00:00")}
         meals={dayMeals}
         mealTypeProfiles={[profile]}
@@ -222,6 +224,7 @@ describe("meal plan drag prompt paths", () => {
 
     render(
       <WeekView
+        onDuplicateMeal={vi.fn()}
         date={new Date("2026-04-22T12:00:00")}
         meals={[{ ...dayMeals[0], id: "meal-solo" }]}
         mealTypeProfiles={[profile]}
@@ -250,6 +253,7 @@ describe("meal plan drag prompt paths", () => {
   it("dismisses the slot overflow menu with Escape and outside pointer input", () => {
     render(
       <WeekView
+        onDuplicateMeal={vi.fn()}
         date={new Date("2026-04-22T12:00:00")}
         meals={dayMeals}
         mealTypeProfiles={[profile]}
@@ -277,6 +281,7 @@ describe("meal plan drag prompt paths", () => {
 
     render(
       <WeekView
+        onDuplicateMeal={vi.fn()}
         date={new Date("2026-04-22T12:00:00")}
         meals={dayMeals}
         mealTypeProfiles={[profile]}
@@ -509,6 +514,7 @@ describe("meal plan drag prompt paths", () => {
 
     render(
       <WeekView
+        onDuplicateMeal={vi.fn()}
         date={new Date("2026-04-22T12:00:00")}
         meals={dayMeals}
         mealTypeProfiles={[profile]}
@@ -566,6 +572,7 @@ describe("meal plan drag prompt paths", () => {
 
     const { container } = render(
       <WeekView
+        onDuplicateMeal={vi.fn()}
         date={new Date("2026-04-22T12:00:00")}
         meals={dayMeals}
         mealTypeProfiles={[profile]}
@@ -619,6 +626,7 @@ describe("meal plan drag prompt paths", () => {
 
     render(
       <WeekView
+        onDuplicateMeal={vi.fn()}
         date={new Date("2026-04-22T12:00:00")}
         meals={dayMeals}
         mealTypeProfiles={[profile]}
@@ -656,6 +664,7 @@ describe("meal plan drag prompt paths", () => {
 
     render(
       <WeekView
+        onDuplicateMeal={vi.fn()}
         date={new Date("2026-04-22T12:00:00")}
         meals={breakfastOnlyMeals}
         mealTypeProfiles={[profile]}
@@ -700,6 +709,7 @@ describe("meal plan drag prompt paths", () => {
 
     render(
       <WeekView
+        onDuplicateMeal={vi.fn()}
         date={new Date("2026-04-22T12:00:00")}
         meals={dayMeals}
         mealTypeProfiles={[profile]}
@@ -721,6 +731,7 @@ describe("meal plan drag prompt paths", () => {
 
     render(
       <WeekView
+        onDuplicateMeal={vi.fn()}
         date={new Date("2026-04-22T12:00:00")}
         meals={dayMeals}
         mealTypeProfiles={[profile]}

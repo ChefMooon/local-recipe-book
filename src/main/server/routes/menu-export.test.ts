@@ -16,6 +16,7 @@ const meal: MealPayload = {
   name: "Pasta Night",
   date: "2026-04-01T12:00:00.000Z",
   mealType: "DINNER",
+  sortOrder: 0,
   mealTypeDefinitionId: null,
   mealTypeDefinition: null,
   notes: null,

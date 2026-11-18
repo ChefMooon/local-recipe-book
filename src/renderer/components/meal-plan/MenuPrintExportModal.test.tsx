@@ -18,6 +18,7 @@ const meal: MealPayload = {
   name: "Pasta Night",
   date: "2026-04-01T12:00:00.000Z",
   mealType: "DINNER",
+  sortOrder: 0,
   mealTypeDefinitionId: null,
   mealTypeDefinition: null,
   notes: "Use the good parmesan",
@@ -75,7 +76,7 @@ describe("MenuPrintExportModal", () => {
       invoke: vi.fn().mockResolvedValue({ status: "saved", filePath: "C:/Users/justi/Documents/menu.pdf" }),
       on: vi.fn(),
       off: vi.fn(),
-    };
+    } as unknown as NonNullable<Window["api"]>;
   });
 
   afterEach(() => {
@@ -244,7 +245,7 @@ describe("MenuPrintExportModal", () => {
     fireEvent.click(screen.getByRole("button", { name: /download/i }));
 
     await waitFor(() => {
-      expect(window.api.invoke).toHaveBeenCalledWith(
+      expect(window.api?.invoke).toHaveBeenCalledWith(
         "menu:exportPdf",
         expect.objectContaining({
           suggestedFileName: expect.stringMatching(/\.pdf$/i),

@@ -23,6 +23,8 @@ const mealTypeDefinition: MealTypeDefinitionPayload = {
   color: "#22c55e",
   enabled: true,
   sortOrder: 1,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
 };
 
 const createMeal = (id: string, name: string): EditableMeal => ({

@@ -126,7 +126,11 @@ describe("RecipeDetailExportModal", () => {
 
   it("uses the existing Electron PDF capability", async () => {
     const invoke = vi.fn().mockResolvedValue({ status: "saved", filePath: "C:/recipe.pdf" });
-    window.api = { invoke, on: vi.fn(), off: vi.fn() };
+    window.api = {
+      invoke,
+      on: vi.fn(),
+      off: vi.fn(),
+    } as unknown as NonNullable<Window["api"]>;
     renderModal();
     fireEvent.change(screen.getByLabelText(/export format/i), { target: { value: "pdf" } });
     fireEvent.click(screen.getByRole("button", { name: /download pdf/i }));

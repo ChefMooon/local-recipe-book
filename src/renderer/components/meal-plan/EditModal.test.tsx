@@ -34,6 +34,7 @@ const recipeForLink: RecipePayload = {
   cookNotes: null,
   lastMadeAt: null,
   tags: [],
+  linkedSubRecipes: [],
   ingredients: [
     {
       id: "ingredient-link-1",
@@ -43,6 +44,10 @@ const recipeForLink: RecipePayload = {
       group: null,
       notes: null,
       order: 0,
+      quantityNumerator: null,
+      quantityDenominator: null,
+      parseConfidence: null,
+      parseRaw: null,
     },
   ],
 };
@@ -93,6 +98,8 @@ const mealTypeProfiles: MealTypeProfilePayload[] = [
     priority: 0,
     startDate: null,
     endDate: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
     mealTypes: [
       {
         id: "dinner",
@@ -102,6 +109,8 @@ const mealTypeProfiles: MealTypeProfilePayload[] = [
         color: "#22c55e",
         enabled: true,
         sortOrder: 1,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
       },
     ],
   },

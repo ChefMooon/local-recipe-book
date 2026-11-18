@@ -27,6 +27,8 @@ const mealTypes: MealTypeDefinitionPayload[] = [
     color: "#E8885A",
     enabled: true,
     sortOrder: 0,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
   },
   {
     id: "dinner",
@@ -36,6 +38,8 @@ const mealTypes: MealTypeDefinitionPayload[] = [
     color: "#3B5E45",
     enabled: true,
     sortOrder: 1,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
   },
 ];
 
@@ -100,7 +104,7 @@ function createDataTransfer() {
     },
     effectAllowed: "",
     dropEffect: "",
-  } as DataTransfer & { setDragRestriction: (value: boolean) => void };
+  } as unknown as DataTransfer & { setDragRestriction: (value: boolean) => void };
 }
 
 const ui = (props: Props) => (
