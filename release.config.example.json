@@ -3,7 +3,7 @@
   "stack": "electron",
   "productName": "Local Recipe Book",
   "releaseBranch": "main",
-  "releaseTitle": "{tag}",
+  "releaseTitle": "{version}",
   "versionFiles": ["package.json", "package-lock.json"],
   "changelog": { "file": "CHANGELOG.md", "style": "user", "format": "release-notes-md-v1" },
   "verify": ["npm run lint", "npm run test", "npm run build", "npm run test:release-scripts"],

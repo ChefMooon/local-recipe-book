@@ -65,7 +65,7 @@ export function loadConfig(root = process.cwd(), file = "release.config.json") {
   if (problems.length) throw new Error(`${file} is invalid:\n- ${problems.join("\n- ")}`);
   return {
     releaseBranch: "main",
-    releaseTitle: "{tag}",
+    releaseTitle: "{version}",
     verify: [],
     ...config,
     changelog: { file: "CHANGELOG.md", style: "user", format: "release-notes-md-v1", ...config.changelog },

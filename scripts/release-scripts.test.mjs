@@ -17,7 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const SHA = "a".repeat(40);
 
 const electronConfig = {
-  schema: 1, stack: "electron", productName: "Demo App", versionFiles: ["package.json", "package-lock.json"], releaseBranch: "main", releaseTitle: "{tag}",
+  schema: 1, stack: "electron", productName: "Demo App", versionFiles: ["package.json", "package-lock.json"], releaseBranch: "main", releaseTitle: "{version}",
   changelog: { file: "CHANGELOG.md", style: "user", format: "release-notes-md-v1" },
   platforms: { windows: { enabled: true, build: "ci", assets: ["{productName}-{version}-Setup-x64.exe", "{productName}-{version}-Setup-x64.exe.blockmap", "latest.yml"] }, macos: { enabled: false, build: "ci", assets: ["*.dmg"] } },
 };
@@ -90,7 +90,7 @@ test("checkVersions reads and writes package, lock, tauri, cargo and regex files
 });
 
 const asset = (name, extra = {}) => ({ name, state: "uploaded", size: 10, ...extra });
-const goodRelease = () => ({ id: 1, tag_name: "v1.2.0", name: "v1.2.0", draft: true, prerelease: false, body: "### Added\n\n- One.", assets: [asset("Demo App-1.2.0-Setup-x64.exe"), asset("Demo App-1.2.0-Setup-x64.exe.blockmap"), asset("latest.yml")] });
+const goodRelease = () => ({ id: 1, tag_name: "v1.2.0", name: "1.2.0", draft: true, prerelease: false, body: "### Added\n\n- One.", assets: [asset("Demo App-1.2.0-Setup-x64.exe"), asset("Demo App-1.2.0-Setup-x64.exe.blockmap"), asset("latest.yml")] });
 const verify = (release, extra = {}) => verifyReleases({ releases: [release], tag: "v1.2.0", version: "1.2.0", config: electronConfig, ...extra });
 
 test("releaseLinks uses the URL the API reports for the release, never a tag-built edit link", () => {
