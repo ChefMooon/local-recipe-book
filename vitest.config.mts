@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
@@ -12,5 +12,10 @@ export default defineConfig({
   test: {
     environment: "node",
     setupFiles: ["src/renderer/test/setup-tests.ts"],
+    exclude: [
+      ...configDefaults.exclude,
+      "scripts/release-scripts.test.mjs",
+      "scripts/release-notes-markdown.test.mjs",
+    ],
   },
 });

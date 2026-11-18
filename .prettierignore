@@ -1,0 +1,13 @@
+scripts/release-lib.mjs
+scripts/release-notes-markdown.mjs
+scripts/release-notes-markdown.d.mts
+scripts/release-notes-markdown.corpus.mjs
+scripts/check-changelog.mjs
+scripts/extract-release-notes.mjs
+scripts/check-version-consistency.mjs
+scripts/release-prepare.mjs
+scripts/verify-release-draft.mjs
+scripts/wait-for-run.mjs
+scripts/release-scripts.test.mjs
+scripts/release-notes-markdown.test.mjs
+fixtures/release-notes-md-v1/

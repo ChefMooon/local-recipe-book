@@ -27,6 +27,7 @@ Before making changes, review the focused documentation file for that domain.
 | App settings and environment configuration | `docs/local-recipe-book-config.md` | Settings keys/defaults, env vars, and preference contracts |
 | Frontend standards | `docs/STYLE-GUIDE.md` | Visual/UX implementation standards for frontend work |
 | Documentation navigation | `docs/STRUCTURE.md` | Single-page index for documentation ownership and maintenance |
+| Release preparation and draft verification | `/release-update` skill and `docs/release-guide.md` | Tag-triggered CI release flow, configuration, retries, and draft handoff |
 
 For frontend or UI changes, align with `docs/STYLE-GUIDE.md` before implementation.
 
@@ -49,5 +50,6 @@ Use focused docs as source of truth and avoid duplicating long-form details in t
 - **Remote mode**: In remote mode, `startServer()` is skipped entirely. Switching modes requires restarting the app.
 - **Tray lifecycle**: Closing the window hides it. The app only fully quits via "Quit" in the tray menu, which calls `stopServer()` via `before-quit`.
 - **Prisma in packaged builds**: `electron-builder extraResources` must include `.prisma/` and `@prisma/engines/` or the packaged app will fail to find query engine binaries.
+- **Release work**: use the `/release-update` skill and keep `docs/release-guide.md` aligned with its configured tag-triggered workflow.
 - **`window.api` direct calls**: Never call `window.api.invoke(...)` directly in renderer code outside `src/renderer/lib/platform/electron.ts`. Use `getPlatform()` from `src/renderer/lib/platform/` instead. Direct calls will throw in browser mode where `window.api` is undefined.
 

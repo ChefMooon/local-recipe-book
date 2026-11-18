@@ -294,7 +294,7 @@ npm run db:push       # apply schema change to SQLite (no migration files)
 npm run db:generate   # regenerate Prisma client
 ```
 
-> **Never skip `db:generate` after `db:push` during normal development.** Stale Prisma clients produce runtime type errors that look like import errors. On Windows, an active Electron process can lock the Prisma engine; stop it first, or use `npm run db:push -- --skip-generate` followed by `npx prisma generate --no-engine` when only client/types need updating.
+> **Never skip `db:generate` after `db:push` during normal development.** Stale Prisma clients produce runtime type errors that look like import errors. On Windows, an active Electron process can lock the Prisma engine DLL. Stop the dev process and retry generation. If only client/types need updating, use `npm run db:push -- --skip-generate` followed by `npx prisma generate --no-engine`.
 
 If you need to reset a local dev database, remove the SQLite file from the app data directory or point `LOCAL_RECIPE_BOOK_DATABASE_URL` at a fresh file and rerun setup.
 
@@ -339,11 +339,8 @@ If the server fails to start with `SQLITE_BUSY` or lock errors:
 
 ## 11. Release Process
 
-### Desktop app release
+Use the `/release-update` skill for release preparation, tagging, CI, and draft verification. The release workflow and maintainer-facing steps are documented in [Release Guide](release-guide.md); the skill's settings and expected assets are in `release.config.json`.
 
-```bash
-git tag v1.2.0
-git push origin v1.2.0
-```
+### Compatibility identifiers
 
-GitHub Actions (`release-client.yml`) rebuilds the app, reruns lint and tests as a validation gate, and then packages and publishes the Windows Electron installer.
+Routine releases must not rename compatibility identifiers or dependency names. The Local Recipe Book naming-break release is an explicit settled exception for the package, app, storage, configuration, browser, and protocol identifiers: those identifiers intentionally use the Local Recipe Book names, and old identifiers are unsupported. Existing installs do not retain update continuity across the app identity change. Users should export an `all` `.lrb` archive before upgrading, install the new identity, and re-import the archive. The archive restores supported content and allowlisted preferences, not raw settings, tokens, secrets, or device configuration.

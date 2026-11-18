@@ -10,6 +10,19 @@
 *.yaml text eol=lf
 *.sh text eol=lf
 *.bash text eol=lf
+scripts/release-lib.mjs text eol=lf
+scripts/release-notes-markdown.mjs text eol=lf
+scripts/release-notes-markdown.d.mts text eol=lf
+scripts/release-notes-markdown.corpus.mjs text eol=lf
+scripts/check-changelog.mjs text eol=lf
+scripts/extract-release-notes.mjs text eol=lf
+scripts/check-version-consistency.mjs text eol=lf
+scripts/release-prepare.mjs text eol=lf
+scripts/verify-release-draft.mjs text eol=lf
+scripts/wait-for-run.mjs text eol=lf
+scripts/release-scripts.test.mjs text eol=lf
+scripts/release-notes-markdown.test.mjs text eol=lf
+fixtures/release-notes-md-v1/cases.json text eol=lf
 
 # Windows-specific files
 *.bat text eol=crlf
