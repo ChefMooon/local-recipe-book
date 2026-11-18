@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { checkChangelog, validateV0 } from "./check-changelog.mjs";
 import { checkVersions } from "./check-version-consistency.mjs";
-import { verifyReleases } from "./verify-release-draft.mjs";
+import { releaseLinks, verifyReleases } from "./verify-release-draft.mjs";
+import { otherDrafts } from "./list-open-drafts.mjs";
 import { selectRuns } from "./wait-for-run.mjs";
 import { compareVersions, expandPlaceholders, normalizeTag, patternToRegExp, slugFromRemote, validateConfig } from "./release-lib.mjs";
 
@@ -91,6 +92,38 @@ test("checkVersions reads and writes package, lock, tauri, cargo and regex files
 const asset = (name, extra = {}) => ({ name, state: "uploaded", size: 10, ...extra });
 const goodRelease = () => ({ id: 1, tag_name: "v1.2.0", name: "v1.2.0", draft: true, prerelease: false, body: "### Added\n\n- One.", assets: [asset("Demo App-1.2.0-Setup-x64.exe"), asset("Demo App-1.2.0-Setup-x64.exe.blockmap"), asset("latest.yml")] });
 const verify = (release, extra = {}) => verifyReleases({ releases: [release], tag: "v1.2.0", version: "1.2.0", config: electronConfig, ...extra });
+
+test("releaseLinks uses the URL the API reports for the release, never a tag-built edit link", () => {
+  const releases = "https://github.com/o/r/releases";
+  const draft = `${releases}/tag/untagged-1db48b5dbf9eea10cf2a`;
+  assert.deepEqual(releaseLinks("o/r", { html_url: draft }), { release: draft, releases });
+  assert.deepEqual(releaseLinks("o/r", { html_url: `${releases}/tag/v1.2.0` }), { release: `${releases}/tag/v1.2.0`, releases });
+  for (const bad of [undefined, null, {}, { html_url: "" }, { html_url: 5 }, { html_url: "https://example.com/o/r/releases/tag/x" }, { html_url: "https://github.com/other/r/releases/tag/x" }, { html_url: `${releases}/tag/a b` }, { html_url: "javascript:alert(1)" }]) {
+    assert.deepEqual(releaseLinks("o/r", bad), { release: null, releases }, JSON.stringify(bad));
+  }
+  assert.ok(!("editor" in releaseLinks("o/r", { html_url: draft })));
+});
+
+test("otherDrafts lists only unpublished drafts other than the target tag, newest first", () => {
+  const base = "https://github.com/o/r/releases/tag";
+  const releases = [
+    { tag_name: "v1.6.2", name: "v1.6.2", draft: true, html_url: `${base}/untagged-aaa`, created_at: "2026-11-18T17:00:00Z" },
+    { tag_name: "v1.6.0", name: "1.6.0", draft: true, html_url: `${base}/untagged-bbb`, created_at: "2026-11-01T00:00:00Z" },
+    { tag_name: "v1.6.1", name: "1.6.1", draft: true, html_url: `${base}/untagged-ccc`, created_at: "2026-11-10T00:00:00Z" },
+    { tag_name: "v1.5.0", name: "1.5.0", draft: false, html_url: `${base}/v1.5.0`, created_at: "2026-10-01T00:00:00Z" },
+    { tag_name: "v1.4.0", name: "1.4.0", draft: true, html_url: "https://example.com/x", created_at: "2026-09-01T00:00:00Z" },
+    null,
+  ];
+  const result = otherDrafts({ releases, tag: "v1.6.2", repo: "o/r" });
+  assert.deepEqual(result.map((item) => item.tag), ["v1.6.1", "v1.6.0", "v1.4.0"]);
+  assert.equal(result[0].url, `${base}/untagged-ccc`);
+  assert.equal(result[2].url, null, "a URL outside this repo's releases is not shown");
+  assert.deepEqual(result.map((item) => item.stale), [false, false, false]);
+  const withPublished = [...releases, { tag_name: "v1.6.1", name: "1.6.1", draft: false, html_url: `${base}/v1.6.1`, created_at: "2026-11-10T00:00:00Z" }];
+  assert.deepEqual(otherDrafts({ releases: withPublished, tag: "v1.6.2", repo: "o/r" }).map((item) => [item.tag, item.stale]), [["v1.6.1", true], ["v1.6.0", false], ["v1.4.0", false]]);
+  assert.deepEqual(otherDrafts({ releases: [], tag: "v1.6.2", repo: "o/r" }), []);
+  assert.deepEqual(otherDrafts({ releases: [{ tag_name: "v1.6.2", draft: true }], tag: "v1.6.2", repo: "o/r" }), []);
+});
 
 test("verifyReleases accepts a good draft and rejects each kind of problem", () => {
   assert.equal(verify(goodRelease()).ok, true);

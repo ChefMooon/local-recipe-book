@@ -60,6 +60,18 @@ export function verifyReleases({ releases, tag, version, prerelease = false, con
   return { ok: problems.length === 0, problems, release };
 }
 
+/**
+ * Links to show the user. `release` is the release's own page exactly as the GitHub API reports it:
+ * a draft lives at .../releases/tag/untagged-<hash> (not .../releases/edit/<tag>, which resolves the
+ * already pushed git tag instead of the draft), a published release at .../releases/tag/<tag>.
+ * It is null when the API gave no usable URL for this repo; fall back to `releases`, the list page.
+ */
+export function releaseLinks(repo, release) {
+  const base = `https://github.com/${repo}/releases`;
+  const url = typeof release?.html_url === "string" ? release.html_url : "";
+  return { release: url.startsWith(`${base}/`) && !/\s/.test(url) ? url : null, releases: base };
+}
+
 function main() {
   let args;
   try {
@@ -89,7 +101,7 @@ function main() {
   }
   const releases = ghPaginate(`repos/${args.repo}/releases?per_page=100`);
   const result = verifyReleases({ releases, tag, version, prerelease, config, expect: args.expect ?? "draft", expectedNotes, builds: args.platforms ?? "all" });
-  const links = { editor: `https://github.com/${args.repo}/releases/edit/${tag}`, releases: `https://github.com/${args.repo}/releases` };
+  const links = releaseLinks(args.repo, result.release);
   for (const problem of result.problems) console.error(`FAIL ${problem}`);
   if (result.ok) console.error(`OK   ${tag}: ${result.release.assets.length} assets verified (${args.expect ?? "draft"})`);
   console.log(JSON.stringify({ ok: result.ok, tag, releaseId: result.release?.id ?? null, draft: result.release?.draft ?? null, problems: result.problems, links }));
