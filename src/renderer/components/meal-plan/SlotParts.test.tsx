@@ -186,6 +186,45 @@ describe("shared meal-plan slot parts", () => {
     );
   });
 
+  it("shows the accessible repeat badge only for tagged meals", () => {
+    const drag = createDrag({ canStartDrag: false });
+    const { rerender } = render(
+      <SlotMealCard
+        className="meal-card"
+        drag={drag}
+        includeMealIdAttribute={false}
+        meal={{ ...meal, recurrenceRunId: "run-1" }}
+        nameClassName="meal-name"
+        notesClassName="meal-notes"
+        onEdit={vi.fn()}
+        subTypeClassName="meal-sub-type"
+        targetKey="target"
+        typeColor="#3B5E45"
+      />
+    );
+
+    expect(screen.getByText("Part of a repeat run")).toHaveClass("sr-only");
+    expect(screen.getByRole("button")).toContainElement(
+      screen.getByText("Part of a repeat run").parentElement
+    );
+
+    rerender(
+      <SlotMealCard
+        className="meal-card"
+        drag={drag}
+        includeMealIdAttribute={false}
+        meal={meal}
+        nameClassName="meal-name"
+        notesClassName="meal-notes"
+        onEdit={vi.fn()}
+        subTypeClassName="meal-sub-type"
+        targetKey="target"
+        typeColor="#3B5E45"
+      />
+    );
+    expect(screen.queryByText("Part of a repeat run")).toBeNull();
+  });
+
   it("renders Day Add actions with one meal and adds without a Week aria label", () => {
     const onAdd = vi.fn();
     const slotDate = new Date("2026-04-22T12:00:00");

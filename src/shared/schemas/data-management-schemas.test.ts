@@ -5,6 +5,7 @@ import {
   ArchiveMetadataSchema,
   DATA_ARCHIVE_LAYOUT,
   DataArchivePayloadSchema,
+  MealArchiveRecordSchema,
   MealPlanPayloadSchema,
   SafePreferencesSchema,
   getArchiveLayoutPaths,
@@ -27,6 +28,34 @@ const idPolicy = {
 };
 
 describe("data-management archive schemas", () => {
+  it("defaults missing recurrence tags to null, preserves tags, and rejects unknown meal keys", () => {
+    const meal = {
+      id: "meal-1",
+      name: "Dinner",
+      date: null,
+      mealType: "DINNER",
+      mealTypeDefinitionId: null,
+      mealSubTypeDefinitionId: null,
+      notes: null,
+      ingredients: [],
+      description: null,
+      instructions: [],
+      sortOrder: 0,
+      servings: 2,
+      prepTime: null,
+      cookTime: null,
+      cuisine: null,
+      servingsOverride: null,
+      recipeId: null,
+      photoAssetId: null,
+      createdAt: "2026-08-19T12:00:00.000Z",
+    };
+
+    expect(MealArchiveRecordSchema.parse(meal).recurrenceRunId).toBeNull();
+    expect(MealArchiveRecordSchema.parse({ ...meal, recurrenceRunId: "run-1" }).recurrenceRunId).toBe("run-1");
+    expect(MealArchiveRecordSchema.safeParse({ ...meal, unknown: true }).success).toBe(false);
+  });
+
   it("rejects unknown metadata fields", () => {
     expect(
       ArchiveMetadataSchema.safeParse({ ...metadata, unexpected: true }).success

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -31,12 +31,14 @@ import type {
 } from "@shared/types";
 import { CUISINE_OPTIONS, getCuisineLabel } from "@shared/api/constants";
 
-import { DeleteConfirmationModal } from "./DeleteConfirmationModal";
+import { DeleteConfirmationModal, type DeleteScope } from "./DeleteConfirmationModal";
 import { RecipeSearchModal } from "./RecipeSearchModal";
 import { AuthenticatedImage } from "@/components/ui/AuthenticatedImage";
 import { ModalShell } from "@/components/ui/ModalShell";
 import { Button } from "@/components/ui/button";
 import { WriteLockFieldset } from "@/components/offline/WriteLockFieldset";
+import { RepeatSection, defaultRepeatRule } from "./repeat/RepeatSection";
+import type { RecurrenceRule } from "@shared/recurrence";
 
 import styles from "./meal-plan.module.css";
 
@@ -51,6 +53,8 @@ type EditModalProps = {
   onSaveAsRecipe?: (meal: EditableMeal) => void;
   onUnlinkRecipe?: (meal: EditableMeal) => Promise<void>;
   onViewLinkedRecipe?: (recipeId: string) => void;
+  onCreateRun?: (meal: EditableMeal, dates: Date[]) => Promise<void>;
+  onDeleteRun?: (meal: EditableMeal, scope: "all" | "following" | "after") => Promise<void>;
   readOnly?: boolean;
 };
 
@@ -65,6 +69,8 @@ export function EditModal({
   onSaveAsRecipe,
   onUnlinkRecipe,
   onViewLinkedRecipe,
+  onCreateRun,
+  onDeleteRun,
   readOnly = false,
 }: EditModalProps) {
   const [form, setForm] = useState<EditableMeal>({ ...meal });
@@ -76,7 +82,15 @@ export function EditModal({
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
   const [showRecipeSearchModal, setShowRecipeSearchModal] = useState(false);
   const [isPhotoSectionOpen, setIsPhotoSectionOpen] = useState(false);
+  const [repeatExpanded, setRepeatExpanded] = useState(false);
+  const [repeatActive, setRepeatActive] = useState(false);
+  const [repeatRule, setRepeatRule] = useState<RecurrenceRule>(() => defaultRepeatRule(meal.date));
+  const [repeatDates, setRepeatDates] = useState<Date[]>([]);
+  const [runError, setRunError] = useState<string | null>(null);
+  const [runPending, setRunPending] = useState(false);
+  const [confirmLargeRun, setConfirmLargeRun] = useState(false);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const largeRunConfirmRef = useRef<HTMLButtonElement | null>(null);
 
   const isLinked = form.recipeId !== null && form.linkedRecipe !== null;
   const isNewMeal = !form.id;
@@ -237,6 +251,39 @@ export function EditModal({
       definition.enabled || definition.id === form.mealSubTypeDefinitionId
   );
   const hasRequiredMealFields = form.name.trim().length > 0 && form.type.trim().length > 0;
+  const canCreateRun = isNewMeal && !!onCreateRun;
+  const runDates = repeatDates;
+  useEffect(() => {
+    if (confirmLargeRun) largeRunConfirmRef.current?.focus();
+  }, [confirmLargeRun]);
+  const submitMeal = async () => {
+    if (readOnly) return;
+    if (canCreateRun && repeatActive && runDates.length > 0) {
+      if (runDates.length > 25 && !confirmLargeRun) {
+        setConfirmLargeRun(true);
+        return;
+      }
+      setRunPending(true);
+      setRunError(null);
+      try {
+        await onCreateRun?.({ ...form, name: form.name.trim() }, runDates);
+        onClose();
+      } catch {
+        setRunError("Couldn't create the repeated meals. Nothing was added. Try again.");
+      } finally {
+        setRunPending(false);
+        setConfirmLargeRun(false);
+      }
+      return;
+    }
+    setIsSaving(true);
+    try {
+      await onSave({ ...form, name: isLinked ? (form.linkedRecipe?.title ?? form.name) : form.name.trim() });
+      onClose();
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   const mealContextFields = (
     <div className={styles.formRow}>
@@ -418,7 +465,7 @@ export function EditModal({
     </div>
   );
 
-  const handleDeleteConfirm = async () => {
+  const handleDeleteConfirm = async (scope: DeleteScope = "this") => {
     if (readOnly || !form.id) {
       return;
     }
@@ -427,7 +474,8 @@ export function EditModal({
     setDeleteError(undefined);
 
     try {
-      await onDelete(form.id);
+      if (scope === "this" || !onDeleteRun) await onDelete(form.id);
+      else await onDeleteRun(form, scope);
       setShowDeleteConfirmation(false);
       onClose();
     } catch (error) {
@@ -498,7 +546,12 @@ export function EditModal({
           month: "long",
           day: "numeric",
         })}
-        title={isLinked ? "Edit linked meal" : "Edit meal"}
+        title={
+          <span className={styles.modalTitleWithRun}>
+            {isLinked ? "Edit linked meal" : "Edit meal"}
+            {form.recurrenceRunId ? <span className={styles.repeatRunPill}>Repeat run</span> : null}
+          </span>
+        }
         footerLeft={
           <div className={styles.modalFooterSecondary}>
             {form.id && onSaveAsRecipe && !isLinked ? (
@@ -562,20 +615,11 @@ export function EditModal({
             </Button>
             <button
               className={`${styles.btnSave} ${styles.footerActionButton}`}
-              disabled={readOnly || isSaving || !hasRequiredMealFields}
-              onClick={async () => {
-                if (readOnly) return;
-                setIsSaving(true);
-                try {
-                  await onSave({ ...form, name: isLinked ? (form.linkedRecipe?.title ?? form.name) : form.name.trim() });
-                  onClose();
-                } finally {
-                  setIsSaving(false);
-                }
-              }}
+              disabled={readOnly || isSaving || runPending || !hasRequiredMealFields || (canCreateRun && repeatActive && runDates.length === 0)}
+              onClick={() => void submitMeal()}
               type="button"
             >
-              {isSaving ? "Saving..." : "Save Changes"}
+              {runPending ? "Creating…" : canCreateRun && repeatActive && runDates.length > 0 ? `Create ${runDates.length} meals` : isSaving ? "Saving..." : "Save Changes"}
             </button>
           </div>
         }
@@ -976,6 +1020,30 @@ export function EditModal({
                   </div>
 
                   {mealContextFields}
+                  {canCreateRun ? (
+                    <RepeatSection
+                      disabled={readOnly || runPending}
+                      active={repeatActive}
+                      expanded={repeatExpanded}
+                      onActiveChange={setRepeatActive}
+                      mealType={form.type}
+                      noun="meals"
+                      onExpandedChange={(expanded) => { setRepeatExpanded(expanded); setConfirmLargeRun(false); setRunError(null); }}
+                      onPreviewChange={setRepeatDates}
+                      onRuleChange={setRepeatRule}
+                      rule={repeatRule}
+                      startDate={form.date}
+                    />
+                  ) : null}
+                  {canCreateRun && activePhotoSrc ? <p className={styles.formHint}>Photos are not added to repeated meals.</p> : null}
+                  {confirmLargeRun ? (
+                    <div className={styles.runConfirmation}>
+                      <p>This adds {runDates.length} meals, last on {runDates[runDates.length - 1]?.toLocaleDateString("en", { month: "long", day: "numeric", year: "numeric" })}.</p>
+                      <Button ref={largeRunConfirmRef} disabled={runPending} onClick={() => void submitMeal()} type="button" variant="accent">Create {runDates.length} meals</Button>
+                      <Button disabled={runPending} onClick={() => { setConfirmLargeRun(false); document.querySelector<HTMLButtonElement>(`[aria-controls="repeat-section-controls"]`)?.focus(); }} type="button" variant="outline">Back</Button>
+                    </div>
+                  ) : null}
+                  {runError ? <p className={styles.confirmationError} role="alert">{runError}</p> : null}
                   {mealPhotoSection}
 
                   <div className={styles.formGroup}>
@@ -1225,7 +1293,8 @@ export function EditModal({
         isOpen={showDeleteConfirmation}
         mealName={form.name.trim()}
         onCancel={() => setShowDeleteConfirmation(false)}
-        onConfirm={handleDeleteConfirm}
+        onConfirm={(scope) => void handleDeleteConfirm(scope)}
+        run={form.id && form.recurrenceRunId && onDeleteRun ? { runId: form.recurrenceRunId, mealId: form.id } : undefined}
         writesDisabled={readOnly}
       />
 

@@ -48,6 +48,7 @@
   --muted-foreground: #7a6a58;
   --accent: #c5622a;
   --accent-foreground: #fffdf8;
+  --destructive: #b42318;
   --border: #ede6d6;
   --input: #ede6d6;
   --ring: #3b5e45;
@@ -112,6 +113,7 @@
   --muted-foreground: #edf4ee;
   --accent: #e29a68;
   --accent-foreground: #101613;
+  --destructive: #ff7b72;
   --border: #607568;
   --input: #607568;
   --ring: #b4e4c0;
@@ -159,6 +161,7 @@
   --muted-foreground: #7a6a58;
   --accent: #c5622a;
   --accent-foreground: #fffdf8;
+  --destructive: #b42318;
   --border: #ede6d6;
   --input: #ede6d6;
   --ring: #3b5e45;

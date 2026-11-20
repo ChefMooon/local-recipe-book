@@ -107,6 +107,7 @@ describe("calendar helpers", () => {
     expect(meal.type).toBe("dinner");
     expect(meal.mealTypeDefinition).toBe(definition);
     expect(meal.mealTypeDefinitionId).toBe(definition.id);
+    expect(meal.recurrenceRunId).toBeNull();
     expect(meal.date).toEqual(new Date(2026, 3, 22, 12));
     expect(meal.date).not.toBe(day);
     expect(day).toEqual(new Date(2026, 3, 22, 8, 30));

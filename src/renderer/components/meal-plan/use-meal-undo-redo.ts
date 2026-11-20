@@ -38,6 +38,7 @@ export type MealSnapshot = {
   cookTime?: number | null;
   servingsOverride?: number | null;
   recipeId?: string | null;
+  recurrenceRunId?: string | null;
   photoDataUrl?: string | null;
   photoFileName?: string | null;
 };
@@ -55,6 +56,23 @@ type DeleteAction = {
   snapshot: MealSnapshot;
   summary: string;
   onRestored?: () => void;
+};
+
+type BatchAddAction = {
+  type: "batch-add";
+  mealIds: string[];
+  snapshots: MealSnapshot[];
+  runId: string;
+  untagMealId?: string | null;
+  summary: string;
+};
+
+type BatchDeleteAction = {
+  type: "batch-delete";
+  mealIds: string[];
+  snapshots: MealSnapshot[];
+  runId: string;
+  summary: string;
 };
 
 type MoveAction = {
@@ -133,6 +151,8 @@ type CompositeAction = {
 export type MealUndoAction =
   | AddAction
   | DeleteAction
+  | BatchAddAction
+  | BatchDeleteAction
   | ReversibleMemberAction
   | CompositeAction;
 
@@ -156,6 +176,13 @@ export function rebindMealId(
       case "add":
       case "delete":
         if (action.mealId === oldId) action.mealId = newId;
+        break;
+      case "batch-add":
+      case "batch-delete":
+        action.mealIds = action.mealIds.map((id) => id === oldId ? newId : id);
+        if (action.type === "batch-add" && action.untagMealId === oldId) {
+          action.untagMealId = newId;
+        }
         break;
       case "move":
       case "bank-transfer":
@@ -186,6 +213,10 @@ export function rebindMealId(
       case "composite":
         rebindMealId(action.actions, oldId, newId);
         break;
+      default: {
+        const exhaustive: never = action;
+        return exhaustive;
+      }
     }
   }
 }
@@ -233,6 +264,7 @@ function createMealApi(snapshot: MealSnapshot) {
       cookTime: snapshot.cookTime,
       servingsOverride: snapshot.servingsOverride,
       recipeId: snapshot.recipeId,
+      recurrenceRunId: snapshot.recurrenceRunId,
       photoDataUrl: snapshot.photoDataUrl,
       photoFileName: snapshot.photoFileName,
     }),
@@ -241,6 +273,20 @@ function createMealApi(snapshot: MealSnapshot) {
 
 function deleteMealApi(mealId: string) {
   return fetchJson(`/api/meals/${mealId}`, { method: "DELETE" });
+}
+
+function createMealBatchApi(input: { runId: string; meals: MealSnapshot[] }) {
+  return fetchJson<{ data: { meals: Array<{ id: string }>; sourceTagChanged: boolean } }>("/api/meals/batch", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+function deleteMealBatchApi(input: { ids: string[]; untagMealId?: string }) {
+  return fetchJson("/api/meals/batch-delete", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }
 
 function patchMealApi(
@@ -486,6 +532,40 @@ export function useMealUndoRedo(locked = false) {
     return queued;
   }, [bump, locked]);
 
+  const restoreBatchDelete = useCallback((action: BatchDeleteAction) => {
+    const run = async () => {
+      if (locked) return false;
+      while (isProcessingRef.current) await activeOperationRef.current;
+      const index = undoStackRef.current.indexOf(action);
+      if (index < 0) return false;
+      undoStackRef.current.splice(index, 1);
+      isProcessingRef.current = true;
+      beginOperation();
+      bump();
+      try {
+        const result = (await createMealBatchApi({ runId: action.runId, meals: action.snapshots })).data;
+        const newIds = result.meals.map((meal) => meal.id);
+        const oldIds = action.mealIds;
+        action.mealIds = newIds;
+        for (let i = 0; i < oldIds.length; i++) {
+          rebindMealId(redoStackRef.current, oldIds[i], newIds[i]);
+          rebindMealId(undoStackRef.current, oldIds[i], newIds[i]);
+        }
+        return true;
+      } catch (error) {
+        undoStackRef.current.splice(Math.min(index, undoStackRef.current.length), 0, action);
+        throw error;
+      } finally {
+        isProcessingRef.current = false;
+        finishOperation();
+        bump();
+      }
+    };
+    const queued = restoreQueueRef.current.then(run, run);
+    restoreQueueRef.current = queued.then(() => undefined, () => undefined);
+    return queued;
+  }, [bump, locked]);
+
   // -------------------------------------------------------------------------
   // Undo
   // -------------------------------------------------------------------------
@@ -515,6 +595,23 @@ export function useMealUndoRedo(locked = false) {
           rebindMealId(redoStackRef.current, oldId, newId);
           redoStackRef.current.push(action);
           rebindMealId(undoStackRef.current, oldId, newId);
+          break;
+        }
+        case "batch-add": {
+          await deleteMealBatchApi({ ids: action.mealIds, ...(action.untagMealId ? { untagMealId: action.untagMealId } : {}) });
+          redoStackRef.current.push(action);
+          break;
+        }
+        case "batch-delete": {
+          const result = (await createMealBatchApi({ runId: action.runId, meals: action.snapshots })).data;
+          const oldIds = action.mealIds;
+          const newIds = result.meals.map((meal) => meal.id);
+          action.mealIds = newIds;
+          for (let i = 0; i < oldIds.length; i++) {
+            rebindMealId(redoStackRef.current, oldIds[i], newIds[i]);
+            rebindMealId(undoStackRef.current, oldIds[i], newIds[i]);
+          }
+          redoStackRef.current.push(action);
           break;
         }
         case "move":
@@ -576,6 +673,29 @@ export function useMealUndoRedo(locked = false) {
           undoStackRef.current.push(action);
           break;
         }
+        case "batch-add": {
+          const result = (await createMealBatchApi({
+            runId: action.runId,
+            meals: action.snapshots,
+            ...(action.untagMealId ? { tagMealId: action.untagMealId } : {}),
+          })).data;
+          // Only undo the source tag when this redo actually applied it.
+          action.untagMealId = result.sourceTagChanged ? action.untagMealId : undefined;
+          const oldIds = action.mealIds;
+          const newIds = result.meals.map((meal) => meal.id);
+          action.mealIds = newIds;
+          for (let i = 0; i < oldIds.length; i++) {
+            rebindMealId(undoStackRef.current, oldIds[i], newIds[i]);
+            rebindMealId(redoStackRef.current, oldIds[i], newIds[i]);
+          }
+          undoStackRef.current.push(action);
+          break;
+        }
+        case "batch-delete": {
+          await deleteMealBatchApi({ ids: action.mealIds });
+          undoStackRef.current.push(action);
+          break;
+        }
         case "move":
         case "swap":
         case "reorder":
@@ -609,6 +729,7 @@ export function useMealUndoRedo(locked = false) {
     recordAction,
     discardLast,
     restoreDelete,
+    restoreBatchDelete,
     undo: locked ? async () => {} : undo,
     redo: locked ? async () => {} : redo,
     canUndo: !locked && undoStackRef.current.length > 0 && !isProcessingRef.current,

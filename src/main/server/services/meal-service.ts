@@ -290,6 +290,7 @@ function serializeMeal(meal: {
     updatedAt: Date;
   } | null;
   mealSubTypeDefinitionId?: string | null;
+  recurrenceRunId?: string | null;
   mealSubTypeDefinition?: {
     id: string;
     name: string;
@@ -370,6 +371,7 @@ function serializeMeal(meal: {
     mealTypeDefinitionId: meal.mealTypeDefinitionId ?? null,
     mealTypeDefinition: serializeMealTypeDefinition(meal.mealTypeDefinition),
     mealSubTypeDefinitionId: meal.mealSubTypeDefinitionId ?? null,
+    recurrenceRunId: meal.recurrenceRunId ?? null,
     mealSubTypeDefinition: serializeMealSubTypeDefinition(meal.mealSubTypeDefinition),
     notes: meal.notes,
     ingredients: parseMealIngredients(meal.ingredientsJson),
@@ -457,7 +459,7 @@ export class MealService {
   private async resolveMealTypeInput(input: {
     mealType?: string;
     mealTypeDefinitionId?: string | null;
-  }) {
+  }, db: Pick<PrismaClientLike, "mealTypeDefinition"> = prisma) {
     if (input.mealTypeDefinitionId === undefined) {
       return input.mealType === undefined
         ? {}
@@ -479,7 +481,7 @@ export class MealService {
       };
     }
 
-    const definition = await prisma.mealTypeDefinition.findUnique({
+    const definition = await db.mealTypeDefinition.findUnique({
       where: { id: input.mealTypeDefinitionId },
     });
 
@@ -496,7 +498,7 @@ export class MealService {
   private async resolveCuisineInput(input: {
     cuisine?: string | null;
     recipeId?: string | null;
-  }) {
+  }, db: Pick<PrismaClientLike, "recipe"> = prisma) {
     if (input.cuisine !== undefined) {
       return input.cuisine;
     }
@@ -509,7 +511,7 @@ export class MealService {
       return null;
     }
 
-    const recipe = await prisma.recipe.findUnique({
+    const recipe = await db.recipe.findUnique({
       where: { id: input.recipeId },
       select: { cuisine: true },
     });
@@ -519,7 +521,7 @@ export class MealService {
 
   private async resolveMealSubTypeInput(input: {
     mealSubTypeDefinitionId?: string | null;
-  }) {
+  }, db: Pick<PrismaClientLike, "mealSubTypeDefinition"> = prisma) {
     if (input.mealSubTypeDefinitionId === undefined) {
       return {};
     }
@@ -528,7 +530,7 @@ export class MealService {
       return { mealSubTypeDefinitionId: null };
     }
 
-    const definition = await prisma.mealSubTypeDefinition.findUnique({
+    const definition = await db.mealSubTypeDefinition.findUnique({
       where: { id: input.mealSubTypeDefinitionId },
     });
 
@@ -599,6 +601,140 @@ export class MealService {
       photoMimeType: savedPhoto.photoMimeType,
       photoFileName: savedPhoto.photoFileName,
     };
+  }
+
+  async createMealBatchInTx(
+    tx: Prisma.TransactionClient,
+    input: { runId: string; meals: Array<Record<string, unknown>> }
+  ) {
+    const prepared = await Promise.all(input.meals.map(async (item) => {
+      const date = normalizeMealDateInput(item.date as string | null | undefined);
+      const db = tx as unknown as PrismaClientLike;
+      const typeFields = await this.resolveMealTypeInput({
+        mealType: item.mealType as string,
+        mealTypeDefinitionId: item.mealTypeDefinitionId as string | null | undefined,
+      }, db);
+      const subtype = await this.resolveMealSubTypeInput({
+        mealSubTypeDefinitionId: item.mealSubTypeDefinitionId as string | null | undefined,
+      }, db);
+      const recipeId = item.recipeId as string | null | undefined;
+      const cuisine = await this.resolveCuisineInput({ cuisine: item.cuisine as string | null | undefined, recipeId }, db);
+      const mealType = typeFields.mealType ?? normalizeMealType(item.mealType as string);
+      return { item, id: randomUUID(), date: date ?? null, typeFields, subtype, recipeId, cuisine, mealType };
+    }));
+    const sortOrders = new Map<string, number>();
+    const rows: Prisma.MealCreateManyInput[] = [];
+    for (const { item, id, date, typeFields, subtype, recipeId, cuisine, mealType } of prepared) {
+      const slot = `${date?.toISOString() ?? "unscheduled"}:${mealType}`;
+      const next = sortOrders.get(slot);
+      const sortOrder = typeof item.sortOrder === "number" ? item.sortOrder : next ?? await this.getNextSortOrder(tx as unknown as PrismaClientLike, date, mealType);
+      sortOrders.set(slot, Math.max(next ?? sortOrder, sortOrder) + 10);
+      rows.push({
+        id, name: item.name as string, date, mealType, sortOrder,
+        ...typeFields, ...subtype, recurrenceRunId: input.runId,
+        notes: (item.notes as string | null | undefined) ?? null,
+        ingredientsJson: stringifyMealIngredients(item.ingredients as MealIngredientInput[] | undefined),
+        description: (item.description as string | null | undefined) ?? null,
+        cuisine: cuisine ?? null, instructionsJson: JSON.stringify(item.instructions ?? []),
+        servings: (item.servings as number | undefined) ?? 2,
+        prepTime: (item.prepTime as number | null | undefined) ?? null,
+        cookTime: (item.cookTime as number | null | undefined) ?? null,
+        servingsOverride: (item.servingsOverride as number | null | undefined) ?? null,
+        photoDataUrl: null, photoPath: null, photoMimeType: null, photoFileName: null,
+        ...(recipeId !== undefined ? { recipeId } : {}),
+      });
+    }
+    await tx.meal.createMany({ data: rows });
+    const inserted = await tx.meal.findMany({ where: { id: { in: rows.map((row) => row.id as string) } }, include: this.mealInclude });
+    const byId = new Map(inserted.map((row) => [row.id, row]));
+    const meals = rows.map((row) => byId.get(row.id as string)).filter((row): row is NonNullable<typeof row> => !!row);
+    for (const recipeId of new Set(meals.map((meal) => meal.recipeId).filter((id): id is string => !!id))) {
+      await this.syncRecipeLastMadeAt(tx as unknown as PrismaClientLike, recipeId);
+    }
+    return meals;
+  }
+
+  async createMealBatch(input: { runId?: string; meals: Array<Record<string, unknown>>; tagMealId?: string }) {
+    await bootstrapDatabase();
+    const runId = input.runId ?? randomUUID();
+    const result = await prisma.$transaction(async (tx) => {
+      let taggedMeal = null;
+      let sourceTagChanged = false;
+      if (input.tagMealId) {
+        const source = await tx.meal.findUnique({ where: { id: input.tagMealId } });
+        if (!source) throw new Error(`Meal with id "${input.tagMealId}" not found.`);
+        if (!source.recurrenceRunId) {
+          taggedMeal = await tx.meal.update({ where: { id: input.tagMealId }, data: { recurrenceRunId: runId }, include: this.mealInclude });
+          sourceTagChanged = true;
+        } else {
+          taggedMeal = await tx.meal.findUnique({ where: { id: input.tagMealId }, include: this.mealInclude });
+        }
+      }
+      const actualRunId = taggedMeal?.recurrenceRunId ?? runId;
+      const created = await this.createMealBatchInTx(tx, { runId: actualRunId, meals: input.meals });
+      const change = await reserveCommittedChange(tx, "meal", "bulk", actualRunId);
+      return { actualRunId, created, taggedMeal, sourceTagChanged, change };
+    });
+    emitCommittedChange(result.change);
+    return { runId: result.actualRunId, meals: result.created.map(serializeMeal), taggedMeal: result.taggedMeal ? serializeMeal(result.taggedMeal) : null, sourceTagChanged: result.sourceTagChanged };
+  }
+
+  async deleteMealsInTx(tx: Prisma.TransactionClient, ids: string[], untagMealId?: string) {
+    const meals = await tx.meal.findMany({ where: { id: { in: ids } }, select: { id: true, recipeId: true, photoPath: true } });
+    await tx.meal.deleteMany({ where: { id: { in: ids } } });
+    if (untagMealId) await tx.meal.update({ where: { id: untagMealId }, data: { recurrenceRunId: null } });
+    for (const recipeId of new Set(meals.map((meal) => meal.recipeId).filter((id): id is string => !!id))) await this.syncRecipeLastMadeAt(tx as unknown as PrismaClientLike, recipeId);
+    return meals;
+  }
+
+  async deleteMealBatch(input: { ids: string[]; untagMealId?: string }) {
+    await bootstrapDatabase();
+    const result = await prisma.$transaction(async (tx) => {
+      const deleted = await this.deleteMealsInTx(tx, input.ids, input.untagMealId);
+      const change = await reserveCommittedChange(tx, "meal", "bulk");
+      return { deleted, change };
+    });
+    emitCommittedChange(result.change);
+    for (const meal of result.deleted) await deleteMealPhotoFile(meal.photoPath);
+    return { ids: result.deleted.map((meal) => meal.id), deleted: result.deleted.length };
+  }
+
+  private runScopeWhere(runId: string, anchor: { id: string; date: Date | null }, scope: "all" | "following" | "after") {
+    if (scope === "all") return { recurrenceRunId: runId };
+    if (!anchor.date) throw new Error("Anchor meal must have a date for this scope.");
+    if (scope === "after") return { recurrenceRunId: runId, date: { gt: anchor.date } };
+    return { recurrenceRunId: runId, OR: [{ id: anchor.id }, { date: { gt: anchor.date } }] };
+  }
+
+  async getRunScopeCounts(runId: string, mealId: string) {
+    await bootstrapDatabase();
+    const anchor = await prisma.meal.findUnique({ where: { id: mealId } });
+    if (!anchor) throw Object.assign(new Error("Meal not found."), { status: 404 });
+    if (anchor.recurrenceRunId !== runId) throw new Error("Meal must belong to this run.");
+    const all = await prisma.meal.count({ where: { recurrenceRunId: runId } });
+    const after = anchor.date ? await prisma.meal.count({ where: { recurrenceRunId: runId, date: { gt: anchor.date } } }) : 0;
+    return { all, after, following: anchor.date ? after + 1 : 1 };
+  }
+
+  async removeRunMeals(runId: string, mealId: string, scope: "all" | "following" | "after") {
+    await bootstrapDatabase();
+    const result = await prisma.$transaction(async (tx) => {
+      const anchor = await tx.meal.findUnique({ where: { id: mealId } });
+      if (!anchor) throw Object.assign(new Error("Meal not found."), { status: 404 });
+      if (anchor.recurrenceRunId !== runId) throw new Error("Anchor meal must belong to this run.");
+      if (scope === "after" && !anchor.date) throw new Error("Anchor meal must belong to this run and have a date.");
+      const snapshots = await tx.meal.findMany({ where: this.runScopeWhere(runId, anchor, scope), include: this.mealInclude, orderBy: { date: "asc" } });
+      const deleted = await this.deleteMealsInTx(tx, snapshots.map((meal) => meal.id));
+      const change = await reserveCommittedChange(tx, "meal", "bulk", runId);
+      return { deleted, snapshots, change };
+    });
+    emitCommittedChange(result.change);
+    for (const meal of result.deleted) await deleteMealPhotoFile(meal.photoPath);
+    return { meals: result.snapshots.map(serializeMeal), ids: result.deleted.map((meal) => meal.id), deleted: result.deleted.length };
+  }
+
+  async removeRunMealsAfter(runId: string, mealId: string) {
+    return this.removeRunMeals(runId, mealId, "after");
   }
 
   private async resolvePhotoUpdateInput(meal: {
@@ -1036,9 +1172,7 @@ export class MealService {
       : upcomingMeals.filter((meal) => meal.date?.slice(0, 10) !== todayKey);
   }
 
-  // FUTURE(recurring-meals): a recurrence rule would be stored or materialized here.
   //   Constraints: any new Meal column needs prisma/schema.prisma, the raw-SQL bootstrap in src/main/server/lib/schema.ts (and possibly rebuildMealTable); new fields must be optional or defaulted so MealArchiveRecordSchema (strict) can still import older .lrb archives; publish changes through publishCommittedChange (change-event-bus.ts).
-  // FUTURE(repeat-for-duration): creating N dated copies should happen in one transaction with one bulk change event.
   // FUTURE(meal-event): dish nodes, steps and arrows need new tables plus bootstrap SQL in schema.ts; they are also not exported by menu-export.ts or imported by MealArchiveRecordSchema until added there.
   async createMeal(input: {
     id?: string;
@@ -1048,6 +1182,7 @@ export class MealService {
     sortOrder?: number;
     mealTypeDefinitionId?: string | null;
     mealSubTypeDefinitionId?: string | null;
+    recurrenceRunId?: string | null;
     notes?: string | null;
     ingredients?: MealIngredientInput[];
     description?: string | null;
@@ -1096,6 +1231,9 @@ export class MealService {
           ...(normalizedDate === undefined ? {} : { date: normalizedDate }),
           ...mealTypeFields,
           ...mealSubTypeFields,
+          ...(input.recurrenceRunId !== undefined
+            ? { recurrenceRunId: input.recurrenceRunId }
+            : {}),
           mealType,
           sortOrder,
           notes: input.notes ?? null,
@@ -1525,8 +1663,6 @@ export class MealService {
     return order.map((index) => ({ day: DAY_NAMES[index], count: counts[index] }));
   }
 
-  // FUTURE(recurring-meals): stats count meal rows in the window; materialized occurrences count once per date, but an unmaterialized rule would be missed here.
-  // FUTURE(repeat-for-duration): N copies of one meal are N rows and N counts.
   async getPlanningWindowStats(days = 30) {
     await bootstrapDatabase();
 

@@ -1,0 +1,234 @@
+.section {
+  width: 100%;
+  color: var(--foreground);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.clearButton {
+  min-height: 2rem;
+  padding-inline: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+}
+
+/* Animates height via grid rows; content stays mounted so it can transition. */
+.collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 220ms ease, opacity 180ms ease;
+}
+
+.collapse[data-expanded="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.collapse > .controls {
+  min-height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  transition: visibility 0s linear 220ms, padding 220ms ease, border-color 220ms ease;
+}
+
+.collapse[data-expanded="true"] > .controls {
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.collapse:not([data-expanded="true"]) > .controls {
+  padding-block: 0;
+  border-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .collapse,
+  .collapse > .controls {
+    transition: none;
+  }
+}
+
+.disclosure {
+  min-height: 2.5rem;
+  padding-inline: 0.5rem;
+  justify-content: flex-start;
+}
+
+.disclosureHint {
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.controls {
+  display: grid;
+  gap: 0.75rem;
+  width: min(100%, 40rem);
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 0.8);
+  background: var(--card);
+}
+
+.frequencyRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  color: var(--foreground);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.intervalInput {
+  width: 5rem;
+  background: var(--card);
+}
+
+.select {
+  min-height: 2.5rem;
+  max-width: 100%;
+  padding: 0.45rem 2rem 0.45rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 0.8);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+}
+
+.select:focus-visible,
+.weekdayChip:focus-visible,
+.radioLabel input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.weekdayGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.weekdayChip {
+  display: inline-flex;
+  min-width: 2.5rem;
+  min-height: 2rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.weekdayChip[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.weekdayChip:disabled,
+.select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.endsFieldset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.endsFieldset legend {
+  margin-bottom: 0.45rem;
+  color: var(--muted-foreground);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.radioLabel {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--foreground);
+  font-size: 0.88rem;
+}
+
+.radioLabel input[type="radio"] {
+  accent-color: var(--primary);
+}
+
+.countInput {
+  width: 5rem;
+  background: var(--card);
+}
+
+.untilInput {
+  width: min(12rem, 100%);
+  background: var(--card);
+}
+
+.fieldError,
+.occupancyError {
+  color: var(--destructive);
+  font-size: 0.82rem;
+}
+
+.summary {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+  color: var(--foreground);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.monthHint,
+.noDateHint {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.84rem;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 600px) {
+  .controls {
+    padding: 0.65rem;
+  }
+
+  .endsFieldset {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

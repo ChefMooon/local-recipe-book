@@ -9,6 +9,12 @@ import type { MealTypeProfilePayload } from "@shared/types";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 import { EditModal } from "./EditModal";
+import { getRunScopeCounts } from "@/lib/api";
+
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api")>()),
+  getRunScopeCounts: vi.fn(async () => ({ all: 1, following: 1, after: 0 })),
+}));
 
 function render(ui: Parameters<typeof testingRender>[0]) {
   return testingRender(
@@ -303,6 +309,74 @@ describe("EditModal", () => {
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ name: "New dinner", type: "DINNER" })
     );
+  });
+
+  it("shows Repeat only for new meals and confirms runs larger than 25 inline", async () => {
+    const onCreateRun = vi.fn(async () => undefined);
+    render(<EditModal meal={newMeal} mealSubTypes={[]} mealTypeProfiles={mealTypeProfiles}
+      onClose={vi.fn()} onDelete={vi.fn()} onSave={vi.fn()} onCreateRun={onCreateRun} />);
+    fireEvent.change(screen.getByLabelText("Meal Name"), { target: { value: "Breakfast" } });
+    fireEvent.change(screen.getByLabelText("Meal Type"), { target: { value: "DINNER" } });
+    fireEvent.click(screen.getByRole("button", { name: /^repeats*(show|hide)/i }));
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /after/i }));
+    const repeatCount = document.querySelector<HTMLInputElement>("#repeat-section-controls input[type=number]:nth-of-type(2)");
+    fireEvent.change(repeatCount!, { target: { value: "26" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Create 26 meals" })[0]);
+    expect(await screen.findByText(/This adds 26 meals/)).toBeInTheDocument();
+    expect(onCreateRun).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("button", { name: "Create 26 meals" })[0]).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("button", { name: /^repeats*(show|hide)/i })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Create 26 meals" }));
+    expect(await screen.findByText(/This adds 26 meals/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Create 26 meals" })[1]);
+    await waitFor(() => expect(onCreateRun).toHaveBeenCalledTimes(1));
+  });
+
+  it("offers run delete scopes in the delete modal for a tagged meal", async () => {
+    vi.mocked(getRunScopeCounts).mockResolvedValue({ all: 8, following: 5, after: 4 });
+    const onDeleteRun = vi.fn(async () => undefined);
+    const onDelete = vi.fn(async () => undefined);
+    render(<EditModal meal={{ ...editableMeal, recurrenceRunId: "run-1" }} mealSubTypes={[]}
+      mealTypeProfiles={mealTypeProfiles} onClose={vi.fn()} onDelete={onDelete} onSave={vi.fn()}
+      onDeleteRun={onDeleteRun} />);
+    expect(screen.getByText("Repeat run")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(await screen.findByRole("radio", { name: /Only this meal/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /This and all following meals/ })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Only the following meals/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /Every meal in this run/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete 8 meals" }));
+    await waitFor(() => expect(onDeleteRun).toHaveBeenCalledWith(expect.objectContaining({ id: editableMeal.id }), "all"));
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it("deletes only this meal by default for a tagged meal", async () => {
+    vi.mocked(getRunScopeCounts).mockResolvedValue({ all: 3, following: 2, after: 1 });
+    const onDeleteRun = vi.fn(async () => undefined);
+    const onDelete = vi.fn(async () => undefined);
+    render(<EditModal meal={{ ...editableMeal, recurrenceRunId: "run-1" }} mealSubTypes={[]}
+      mealTypeProfiles={mealTypeProfiles} onClose={vi.fn()} onDelete={onDelete} onSave={vi.fn()}
+      onDeleteRun={onDeleteRun} />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await screen.findByRole("radio", { name: /Only this meal/ });
+    fireEvent.click(screen.getByRole("button", { name: "Delete Meal" }));
+    await waitFor(() => expect(onDelete).toHaveBeenCalledWith(editableMeal.id));
+    expect(onDeleteRun).not.toHaveBeenCalled();
+  });
+
+  it("shows the plain delete confirmation for an untagged or read-only meal", () => {
+    render(<EditModal meal={editableMeal} mealSubTypes={[]} mealTypeProfiles={mealTypeProfiles}
+      onClose={vi.fn()} onDelete={vi.fn()} onSave={vi.fn()} onDeleteRun={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  });
+
+  it("disables Repeat when read-only", () => {
+    render(<EditModal meal={newMeal} mealSubTypes={[]} mealTypeProfiles={mealTypeProfiles}
+      readOnly onClose={vi.fn()} onDelete={vi.fn()} onSave={vi.fn()} onCreateRun={vi.fn()} />);
+    expect(screen.getByRole("button", { name: /^repeats*(show|hide)/i })).toBeDisabled();
   });
 
   it("places meal context and photo after description in standalone mode", async () => {

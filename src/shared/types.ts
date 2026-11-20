@@ -118,6 +118,7 @@ export type MealPayload = {
   mealTypeDefinition: MealTypeDefinitionPayload | null;
   mealSubTypeDefinitionId?: string | null;
   mealSubTypeDefinition?: MealSubTypeDefinitionPayload | null;
+  recurrenceRunId?: string | null;
   notes: string | null;
   ingredients: MealIngredient[];
   description: string | null;

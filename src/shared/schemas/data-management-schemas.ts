@@ -444,6 +444,7 @@ export const MealArchiveRecordSchema = z
     mealType: z.string().trim().min(1).max(100),
     mealTypeDefinitionId: archiveIdSchema.nullable(),
     mealSubTypeDefinitionId: archiveIdSchema.nullable(),
+    recurrenceRunId: z.string().nullable().optional().default(null),
     notes: z.string().nullable(),
     ingredients: z.array(MealIngredientArchiveSchema),
     description: z.string().nullable(),

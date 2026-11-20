@@ -56,6 +56,50 @@ describe("delete undo arbitration", () => {
     expect(payload.photoDataUrl).toBe(photoSnapshot.photoDataUrl);
     expect(payload.photoFileName).toBe(photoSnapshot.photoFileName);
   });
+  it("keeps a recurring tag when restoring a single deleted meal", async () => {
+    const { result } = setup();
+    const recurring = { ...snapshot, recurrenceRunId: "run-1" };
+    act(() => { result.current.recordAction({ ...deleted("tagged"), snapshot: recurring }); });
+    await act(async () => { await result.current.undo(); });
+    const payload = JSON.parse((vi.mocked(fetchJson).mock.calls[0][1] as RequestInit).body as string);
+    expect(payload.recurrenceRunId).toBe("run-1");
+  });
+  it("undoes a batch add with one delete request including source untagging", async () => {
+    const { result } = setup();
+    act(() => { result.current.recordAction({ type: "batch-add", mealIds: ["a", "b"], snapshots: [], runId: "run-1", untagMealId: "source", summary: "repeated" }); });
+    await act(async () => { await result.current.undo(); });
+    expect(fetchJson).toHaveBeenCalledWith("/api/meals/batch-delete", { method: "POST", body: JSON.stringify({ ids: ["a", "b"], untagMealId: "source" }) });
+  });
+  it("rebinds batch-add ids pairwise after redo", async () => {
+    const { result } = setup();
+    const action: MealUndoAction = {
+      type: "batch-add",
+      mealIds: ["old-a", "old-b"],
+      snapshots: [snapshot, snapshot],
+      runId: "run-1",
+      summary: "repeated",
+    };
+    vi.mocked(fetchJson)
+      .mockResolvedValueOnce({ data: {} })
+      .mockResolvedValueOnce({ data: { runId: "run-1", meals: [{ id: "new-a" }, { id: "new-b" }], taggedMeal: null, sourceTagChanged: false } });
+    act(() => { result.current.recordAction(action); });
+    await act(async () => { await result.current.undo(); });
+    await act(async () => { await result.current.redo(); });
+    await act(async () => { await result.current.undo(); });
+    expect(fetchJson).toHaveBeenLastCalledWith("/api/meals/batch-delete", { method: "POST", body: JSON.stringify({ ids: ["new-a", "new-b"] }) });
+  });
+  it("restores and rebinds a batch delete with one batch request", async () => {
+    const { result } = setup();
+    const mealSnapshot = { ...snapshot, date: "2026-05-01", sortOrder: 30, recurrenceRunId: "run-1" };
+    vi.mocked(fetchJson).mockResolvedValueOnce({ data: { runId: "run-1", meals: [{ id: "new" }], taggedMeal: null, sourceTagChanged: false } });
+    act(() => { result.current.recordAction({ type: "batch-delete", mealIds: ["old"], snapshots: [mealSnapshot], runId: "run-1", summary: "removed" }); });
+    await act(async () => { await result.current.undo(); });
+    const restoreCall = vi.mocked(fetchJson).mock.calls[0];
+    expect(restoreCall[0]).toBe("/api/meals/batch");
+    expect(JSON.parse((restoreCall[1] as RequestInit).body as string)).toMatchObject({ runId: "run-1", meals: [{ sortOrder: 30, recurrenceRunId: "run-1" }] });
+    await act(async () => { await result.current.redo(); });
+    expect(fetchJson).toHaveBeenLastCalledWith("/api/meals/batch-delete", { method: "POST", body: JSON.stringify({ ids: ["new"] }) });
+  });
   it("rebinds an earlier add undo after toast restoration creates a new ID", async () => {
     const { result } = setup();
     const add: MealUndoAction = { type: "add", mealId: "old", snapshot, summary: "added" };

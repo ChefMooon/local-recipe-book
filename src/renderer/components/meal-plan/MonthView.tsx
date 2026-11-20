@@ -21,6 +21,7 @@ import type { MealTypeProfilePayload } from "@shared/types";
 
 import { PeriodNavigation } from "./PeriodNavigation";
 import styles from "./meal-plan.module.css";
+import { RunBadge } from "./RunBadge";
 
 type MonthViewProps = {
   date: Date;
@@ -410,6 +411,7 @@ export function MonthView({
                             className={styles.popoverDot}
                             style={{ background: typeConfig.dot }}
                           />
+                          {meal.recurrenceRunId ? <RunBadge /> : null}
                           <div className={styles.popoverMealInfo}>
                             <span className={styles.popoverMealName}>{meal.name}</span>
                             <span

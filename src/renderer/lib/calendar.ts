@@ -34,6 +34,7 @@ export type EditableMeal = {
   mealTypeDefinition: MealTypeDefinitionPayload | null;
   mealSubTypeDefinitionId?: string | null;
   mealSubTypeDefinition?: MealSubTypeDefinitionPayload | null;
+  recurrenceRunId?: string | null;
   notes: string;
   ingredients: MealIngredient[];
   description: string;
@@ -589,6 +590,7 @@ export function toEditableMeal(meal: CalendarMeal): EditableMeal {
     mealTypeDefinition: meal.mealTypeDefinition,
     mealSubTypeDefinitionId: meal.mealSubTypeDefinitionId ?? null,
     mealSubTypeDefinition: meal.mealSubTypeDefinition ?? null,
+    recurrenceRunId: meal.recurrenceRunId ?? null,
     notes: meal.notes ?? "",
     ingredients: meal.ingredients ?? [],
     description: meal.description ?? "",
@@ -883,6 +885,7 @@ export function createEmptyMeal(
     mealTypeDefinition: mealTypeDefinition ?? null,
     mealSubTypeDefinitionId: null,
     mealSubTypeDefinition: null,
+    recurrenceRunId: null,
     notes: "",
     ingredients: [],
     description: "",

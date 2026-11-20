@@ -412,9 +412,55 @@ export type CreateMealInput = {
   cookTime?: number | null;
   servingsOverride?: number | null;
   recipeId?: string | null;
+  recurrenceRunId?: string | null;
   photoDataUrl?: string | null;
   photoFileName?: string | null;
 };
+
+export type CreateMealBatchInput = {
+  runId?: string;
+  meals: CreateMealInput[];
+  tagMealId?: string;
+};
+
+export async function createMealBatch(input: CreateMealBatchInput) {
+  const response = await fetchJson<{ data: { runId: string; meals: MealPayload[]; taggedMeal: MealPayload | null; sourceTagChanged: boolean } }>("/api/meals/batch", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return response.data;
+}
+
+export async function deleteMealBatch(input: { ids: string[]; untagMealId?: string }) {
+  const response = await fetchJson<{ data: { ids: string[]; deleted: number } }>("/api/meals/batch-delete", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return response.data;
+}
+
+export async function removeRunMealsAfter(runId: string, mealId: string) {
+  const response = await fetchJson<{ data: { meals: MealPayload[]; ids: string[]; deleted: number } }>(`/api/meals/runs/${encodeURIComponent(runId)}/remove-after`, {
+    method: "POST",
+    body: JSON.stringify({ mealId }),
+  });
+  return response.data;
+}
+
+export type RunDeleteScope = "all" | "following" | "after";
+
+export async function removeRunMeals(runId: string, mealId: string, scope: RunDeleteScope) {
+  const response = await fetchJson<{ data: { meals: MealPayload[]; ids: string[]; deleted: number } }>(`/api/meals/runs/${encodeURIComponent(runId)}/remove`, {
+    method: "POST",
+    body: JSON.stringify({ mealId, scope }),
+  });
+  return response.data;
+}
+
+export async function getRunScopeCounts(runId: string, mealId: string) {
+  const response = await fetchJson<{ data: { all: number; following: number; after: number } }>(`/api/meals/runs/${encodeURIComponent(runId)}/counts?mealId=${encodeURIComponent(mealId)}`);
+  return response.data;
+}
 
 export async function createMeal(input: CreateMealInput) {
   const response = await fetchJson<{ data: { id: string } & Record<string, unknown> }>(

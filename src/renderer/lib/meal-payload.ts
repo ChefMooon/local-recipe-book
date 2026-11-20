@@ -64,5 +64,6 @@ export function toMealSnapshot(
       ? { servingsOverride: draft.servingsOverride }
       : {}),
     ...(hasField("recipeId") ? { recipeId: draft.recipeId } : {}),
+    ...(hasField("recurrenceRunId") ? { recurrenceRunId: draft.recurrenceRunId } : {}),
   };
 }

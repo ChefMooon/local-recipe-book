@@ -132,4 +132,28 @@ describe("toMealSnapshot", () => {
 
     expect(Object.hasOwn(snapshot, "mealTypeDefinitionId")).toBe(false);
   });
+
+  it("snapshots recurrence membership without including it in plain meal content", () => {
+    const snapshot = toMealSnapshot({
+      name: "Recurring meal",
+      date: "2026-05-18T12:00:00.000Z",
+      mealType: "breakfast",
+      notes: null,
+      ingredients: [],
+      recurrenceRunId: "run-1",
+    });
+    expect(snapshot.recurrenceRunId).toBe("run-1");
+    expect(pickMealContentFields({
+      name: "Recurring meal",
+      mealSubTypeDefinitionId: null,
+      ingredients: [],
+      cuisine: null,
+      instructions: [],
+      servings: 2,
+      prepTime: null,
+      cookTime: null,
+      servingsOverride: null,
+      recipeId: null,
+    })).not.toHaveProperty("recurrenceRunId");
+  });
 });

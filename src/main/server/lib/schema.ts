@@ -34,6 +34,7 @@ const SCHEMA_STATEMENTS = [
       "mealType" TEXT NOT NULL,
       "mealTypeDefinitionId" TEXT,
       "mealSubTypeDefinitionId" TEXT,
+      "recurrenceRunId" TEXT,
       "notes" TEXT,
       "ingredientsJson" TEXT NOT NULL DEFAULT '[]',
       "description" TEXT,
@@ -560,8 +561,6 @@ async function mealSortOrderColumnNeedsRepair() {
   return rows[0]?.sortOrder === "sortOrder";
 }
 
-// FUTURE(recurring-meals): new Meal columns (recurrence rule, series id) must be added to prisma/schema.prisma AND to the CREATE/ALTER SQL in this file, and rebuildMealTable must carry them across the rebuild or the data is lost.
-// FUTURE(repeat-for-duration): a duration end date or series id is also a new Meal column with the same requirement.
 // FUTURE(meal-event): dish-graph tables (dishes, steps, arrows) are new tables created by bootstrap SQL here, not Meal columns.
 async function rebuildMealTable() {
   await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS "Meal__legacy_sort_order_fix"`);
@@ -575,6 +574,7 @@ async function rebuildMealTable() {
       "mealType" TEXT NOT NULL,
       "mealTypeDefinitionId" TEXT,
       "mealSubTypeDefinitionId" TEXT,
+      "recurrenceRunId" TEXT,
       "notes" TEXT,
       "ingredientsJson" TEXT NOT NULL DEFAULT '[]',
       "description" TEXT,
@@ -610,6 +610,7 @@ async function rebuildMealTable() {
       "mealType",
       "mealTypeDefinitionId",
       "mealSubTypeDefinitionId",
+      "recurrenceRunId",
       "notes",
       "ingredientsJson",
       "description",
@@ -634,6 +635,7 @@ async function rebuildMealTable() {
       "mealType",
       "mealTypeDefinitionId",
       "mealSubTypeDefinitionId",
+      "recurrenceRunId",
       "notes",
       COALESCE("ingredientsJson", '[]'),
       "description",
@@ -814,6 +816,7 @@ export async function ensureDatabaseSchema(): Promise<void> {
   const safeMealAlterStatements = {
     mealTypeDefinitionId: `ALTER TABLE "Meal" ADD COLUMN "mealTypeDefinitionId" TEXT`,
     mealSubTypeDefinitionId: `ALTER TABLE "Meal" ADD COLUMN "mealSubTypeDefinitionId" TEXT`,
+    recurrenceRunId: `ALTER TABLE "Meal" ADD COLUMN "recurrenceRunId" TEXT`,
     description: `ALTER TABLE "Meal" ADD COLUMN "description" TEXT`,
     instructionsJson: `ALTER TABLE "Meal" ADD COLUMN "instructionsJson" TEXT NOT NULL DEFAULT '[]'`,
     sortOrder: `ALTER TABLE "Meal" ADD COLUMN "sortOrder" INTEGER NOT NULL DEFAULT 0`,
@@ -890,6 +893,9 @@ export async function ensureDatabaseSchema(): Promise<void> {
   await repairBrokenMealSortOrderColumn();
   await repairMalformedMealSubTypeIndex();
   await normalizeMealSortOrderValues();
+  await prisma.$executeRawUnsafe(
+    `CREATE INDEX IF NOT EXISTS "Meal_recurrenceRunId_idx" ON "Meal"("recurrenceRunId")`
+  );
   await dropRecipeIdentityIndexes();
   await reconcileRecipeIdentityColumns();
   await ensureRecipeIdentityIndexes();

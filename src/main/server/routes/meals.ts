@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { mealService } from "../services.js";
 import { getUpcomingDateRange } from "../lib/date.js";
+import { mealBatchCreateSchema, mealBatchDeleteSchema, removeRunMealsAfterSchema, removeRunMealsSchema } from "@shared/schemas/meal-batch-schemas";
 
 export const mealsRoutes = new Hono();
 
@@ -10,6 +11,26 @@ function normalizeIngredients(input: unknown) {
   }
 
   return input;
+}
+
+function normalizeMealCreateBody(body: Record<string, unknown>) {
+  const ingredientsFromJson = typeof body?.ingredientsJson === "string" ? (() => {
+    try { const parsed = JSON.parse(body.ingredientsJson); return Array.isArray(parsed) ? parsed : []; } catch { return []; }
+  })() : undefined;
+  return {
+    ...body,
+    name: body?.name ?? body?.title,
+    mealType: body?.mealType ?? body?.type,
+    sortOrder: typeof body?.sortOrder === "number" ? body.sortOrder : undefined,
+    mealTypeDefinitionId: typeof body?.mealTypeDefinitionId === "string" || body?.mealTypeDefinitionId === null ? body.mealTypeDefinitionId : undefined,
+    mealSubTypeDefinitionId: typeof body?.mealSubTypeDefinitionId === "string" || body?.mealSubTypeDefinitionId === null ? body.mealSubTypeDefinitionId : undefined,
+    recurrenceRunId: typeof body?.recurrenceRunId === "string" || body?.recurrenceRunId === null ? body.recurrenceRunId : undefined,
+    ingredients: normalizeIngredients(body?.ingredients ?? ingredientsFromJson ?? []),
+    cuisine: typeof body?.cuisine === "string" ? body.cuisine.trim() || null : body?.cuisine === null ? null : undefined,
+    instructions: Array.isArray(body?.instructions) || body?.instructions === undefined ? body?.instructions : [],
+    photoDataUrl: typeof body?.photoDataUrl === "string" ? body.photoDataUrl : body?.photoDataUrl === null ? null : undefined,
+    photoFileName: typeof body?.photoFileName === "string" ? body.photoFileName : body?.photoFileName === null ? null : undefined,
+  };
 }
 
 mealsRoutes.get("/meals/heatmap", async (c) => {
@@ -83,59 +104,7 @@ mealsRoutes.post("/meals", async (c) => {
   try {
     const body = await c.req.json();
 
-    const ingredientsFromJson =
-      typeof body?.ingredientsJson === "string"
-        ? (() => {
-            try {
-              const parsed = JSON.parse(body.ingredientsJson);
-              return Array.isArray(parsed) ? parsed : [];
-            } catch {
-              return [];
-            }
-          })()
-        : undefined;
-
-    const normalizedBody = {
-      ...body,
-      name: body?.name ?? body?.title,
-      mealType: body?.mealType ?? body?.type,
-      sortOrder: typeof body?.sortOrder === "number" ? body.sortOrder : undefined,
-      mealTypeDefinitionId:
-        typeof body?.mealTypeDefinitionId === "string" ||
-        body?.mealTypeDefinitionId === null
-          ? body.mealTypeDefinitionId
-          : undefined,
-      mealSubTypeDefinitionId:
-        typeof body?.mealSubTypeDefinitionId === "string" ||
-        body?.mealSubTypeDefinitionId === null
-          ? body.mealSubTypeDefinitionId
-          : undefined,
-      ingredients: normalizeIngredients(body?.ingredients ?? ingredientsFromJson ?? []),
-      cuisine:
-        typeof body?.cuisine === "string"
-          ? body.cuisine.trim() || null
-          : body?.cuisine === null
-            ? null
-            : undefined,
-      instructions:
-        Array.isArray(body?.instructions) || body?.instructions === undefined
-          ? body?.instructions
-          : [],
-      photoDataUrl:
-        typeof body?.photoDataUrl === "string"
-          ? body.photoDataUrl
-          : body?.photoDataUrl === null
-            ? null
-            : undefined,
-      photoFileName:
-        typeof body?.photoFileName === "string"
-          ? body.photoFileName
-          : body?.photoFileName === null
-            ? null
-            : undefined,
-    };
-
-    const data = await mealService.createMeal(normalizedBody);
+    const data = await mealService.createMeal(normalizeMealCreateBody(body) as Parameters<typeof mealService.createMeal>[0]);
     return c.json({ data }, 201);
   } catch (error) {
     return c.json(
@@ -143,6 +112,50 @@ mealsRoutes.post("/meals", async (c) => {
       400
     );
   }
+});
+
+mealsRoutes.post("/meals/batch", async (c) => {
+  try {
+    const parsed = mealBatchCreateSchema.safeParse(await c.req.json());
+    if (!parsed.success) return c.json({ error: "Invalid batch meal payload" }, 400);
+    const meals = parsed.data.meals.map((item) => {
+      const { id: _id, recurrenceRunId: _run, photoDataUrl: _photo, photoFileName: _file, photoPath: _path, photoMimeType: _mime, ...safe } = item;
+      return normalizeMealCreateBody(safe);
+    });
+    return c.json({ data: await mealService.createMealBatch({ ...parsed.data, meals }) }, 201);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : "Unable to create meal batch" }, 400); }
+});
+
+mealsRoutes.post("/meals/batch-delete", async (c) => {
+  try {
+    const parsed = mealBatchDeleteSchema.safeParse(await c.req.json());
+    if (!parsed.success) return c.json({ error: "Invalid batch delete payload" }, 400);
+    return c.json({ data: await mealService.deleteMealBatch(parsed.data) });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : "Unable to delete meal batch" }, 400); }
+});
+
+mealsRoutes.post("/meals/runs/:runId/remove-after", async (c) => {
+  try {
+    const parsed = removeRunMealsAfterSchema.safeParse(await c.req.json());
+    if (!parsed.success) return c.json({ error: "Invalid remove-after payload" }, 400);
+    return c.json({ data: await mealService.removeRunMealsAfter(c.req.param("runId"), parsed.data.mealId) });
+  } catch (error) { const status = (error as { status?: number }).status; return c.json({ error: error instanceof Error ? error.message : "Unable to remove later meals" }, status === 404 ? 404 : 400); }
+});
+
+mealsRoutes.post("/meals/runs/:runId/remove", async (c) => {
+  try {
+    const parsed = removeRunMealsSchema.safeParse(await c.req.json());
+    if (!parsed.success) return c.json({ error: "Invalid run removal payload" }, 400);
+    return c.json({ data: await mealService.removeRunMeals(c.req.param("runId"), parsed.data.mealId, parsed.data.scope) });
+  } catch (error) { const status = (error as { status?: number }).status; return c.json({ error: error instanceof Error ? error.message : "Unable to remove run meals" }, status === 404 ? 404 : 400); }
+});
+
+mealsRoutes.get("/meals/runs/:runId/counts", async (c) => {
+  try {
+    const mealId = c.req.query("mealId");
+    if (!mealId) return c.json({ error: "mealId is required" }, 400);
+    return c.json({ data: await mealService.getRunScopeCounts(c.req.param("runId"), mealId) });
+  } catch (error) { const status = (error as { status?: number }).status; return c.json({ error: error instanceof Error ? error.message : "Unable to load run counts" }, status === 404 ? 404 : 400); }
 });
 
 mealsRoutes.patch("/meals/unscheduled/reorder", async (c) => {

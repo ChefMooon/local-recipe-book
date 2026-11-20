@@ -15,6 +15,7 @@ import {
 
 import { useSlotDrag } from "./use-slot-drag";
 import styles from "./meal-plan.module.css";
+import { RunBadge } from "./RunBadge";
 
 type SlotDrag = ReturnType<typeof useSlotDrag>;
 
@@ -225,7 +226,6 @@ type SlotMealCardProps = {
 };
 
 // FUTURE(meal-event): this card is the plug-in point for a dish node (steps as checkboxes, show/hide details such as notes). Keep drag, aria and data-* attributes stable; they are pinned by WeekViewDragNav.test.tsx and DragPromptPaths.test.tsx.
-// FUTURE(recurring-meals): a recurring occurrence would show a badge here and offer "this one" versus "whole series" when edited or dragged.
 export function SlotMealCard({
   drag,
   meal,
@@ -261,6 +261,7 @@ export function SlotMealCard({
         </span>
       ) : null}
       {meal.notes ? <span className={notesClassName}>{meal.notes}</span> : null}
+      {meal.recurrenceRunId ? <RunBadge /> : null}
     </button>
   );
 }

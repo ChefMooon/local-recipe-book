@@ -17,6 +17,7 @@ model Meal {
   mealTypeDefinition   MealTypeDefinition? @relation(fields: [mealTypeDefinitionId], references: [id], onDelete: SetNull)
   mealSubTypeDefinitionId String?
   mealSubTypeDefinition   MealSubTypeDefinition? @relation(fields: [mealSubTypeDefinitionId], references: [id], onDelete: SetNull)
+  recurrenceRunId         String?
   notes                String?
   ingredientsJson      String              @default("[]")
   description          String?
@@ -39,6 +40,7 @@ model Meal {
   @@index([date, mealType, sortOrder])
   @@index([mealTypeDefinitionId])
   @@index([mealSubTypeDefinitionId])
+  @@index([recurrenceRunId])
   @@index([cuisine])
   @@index([recipeId])
 }

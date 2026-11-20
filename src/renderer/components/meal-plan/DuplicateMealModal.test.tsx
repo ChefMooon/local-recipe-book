@@ -272,6 +272,174 @@ describe("DuplicateMealModal", () => {
     });
   });
 
+  it("selects a repeat target without duplicating and keeps it across week navigation", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 4, 13, 12));
+    const onDuplicate = vi.fn();
+    try {
+    render(
+      <DuplicateMealModal
+        isOpen
+        meal={meal}
+        mealTypeProfiles={mealTypeProfiles}
+        onClose={vi.fn()}
+        onDuplicate={onDuplicate}
+        onDuplicateRepeat={vi.fn()}
+        referenceDate={monday}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: /RepeatShow/ }));
+    const selected = screen.getByRole("button", {
+      name: "Tue, May 19, Duplicate as Breakfast, 0 meals scheduled",
+    });
+    fireEvent.click(selected);
+    expect(onDuplicate).not.toHaveBeenCalled();
+    expect(selected).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Next week" }));
+    expect(screen.getByRole("button", { name: "Create 4 copies" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Previous week" }));
+    expect(selected).toHaveAttribute("aria-pressed", "true");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("preserves edited repeat settings when the selected target changes", () => {
+    render(
+      <DuplicateMealModal
+        isOpen
+        meal={meal}
+        mealTypeProfiles={mealTypeProfiles}
+        onClose={vi.fn()}
+        onDuplicate={vi.fn()}
+        onDuplicateRepeat={vi.fn()}
+        referenceDate={monday}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /RepeatShow/ }));
+    fireEvent.click(screen.getByRole("button", {
+      name: "Tue, May 19, Duplicate as Breakfast, 0 meals scheduled",
+    }));
+    fireEvent.change(document.getElementById("repeat-interval")!, {
+      target: { value: "2" },
+    });
+    fireEvent.change(document.querySelectorAll<HTMLInputElement>("input[type='number']")[1], {
+      target: { value: "8" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Wed" }));
+
+    fireEvent.click(screen.getByRole("button", {
+      name: "Wed, May 20, Duplicate as Dinner, 0 meals scheduled",
+    }));
+
+    expect(document.getElementById("repeat-interval")).toHaveValue(2);
+    expect(document.querySelectorAll<HTMLInputElement>("input[type='number']")[1]).toHaveValue(8);
+    expect(screen.getByRole("button", { name: "Tue" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Wed" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("updates the default weekday when the target changes before weekday edits", () => {
+    render(
+      <DuplicateMealModal
+        isOpen
+        meal={meal}
+        mealTypeProfiles={mealTypeProfiles}
+        onClose={vi.fn()}
+        onDuplicate={vi.fn()}
+        onDuplicateRepeat={vi.fn()}
+        referenceDate={monday}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /RepeatShow/ }));
+    fireEvent.click(screen.getByRole("button", {
+      name: "Tue, May 19, Duplicate as Breakfast, 0 meals scheduled",
+    }));
+    expect(screen.getByRole("button", { name: "Tue" })).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("button", {
+      name: "Wed, May 20, Duplicate as Dinner, 0 meals scheduled",
+    }));
+
+    expect(screen.getByRole("button", { name: "Tue" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Wed" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("requires an inline confirmation for more than 25 repeat copies", () => {
+    const onDuplicateRepeat = vi.fn();
+    render(
+      <DuplicateMealModal
+        isOpen
+        meal={meal}
+        mealTypeProfiles={mealTypeProfiles}
+        onClose={vi.fn()}
+        onDuplicate={vi.fn()}
+        onDuplicateRepeat={onDuplicateRepeat}
+        referenceDate={monday}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: /RepeatShow/ }));
+    fireEvent.click(screen.getByRole("button", {
+      name: "Tue, May 19, Duplicate as Breakfast, 0 meals scheduled",
+    }));
+    fireEvent.change(document.querySelectorAll<HTMLInputElement>("input[type='number']")[1], { target: { value: "26" } });
+    expect(screen.getByRole("button", { name: "Create 26 copies" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Create 26 copies" }));
+    expect(onDuplicateRepeat).not.toHaveBeenCalled();
+    expect(screen.getByText(/This adds 26 copies, last on .+, 2026\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+    const back = screen.getByRole("button", { name: "Back" });
+    fireEvent.click(back);
+    const createTrigger = screen.getByRole("button", { name: "Create 26 copies" });
+    expect(createTrigger).toHaveFocus();
+    fireEvent.click(createTrigger);
+    fireEvent.click(screen.getAllByRole("button", { name: "Create 26 copies" }).at(-1)!);
+    expect(onDuplicateRepeat).toHaveBeenCalledTimes(1);
+    expect(onDuplicateRepeat.mock.calls[0][1]).toHaveLength(26);
+    expect(onDuplicateRepeat.mock.calls[0][1].some((date: Date) => date.toDateString() === monday.toDateString())).toBe(false);
+  });
+
+  it("shows the prescribed repeat failure without changing collapsed duplicate errors", () => {
+    render(
+      <DuplicateMealModal
+        error="Original duplicate error"
+        isOpen
+        meal={meal}
+        mealTypeProfiles={mealTypeProfiles}
+        onClose={vi.fn()}
+        onDuplicate={vi.fn()}
+        onDuplicateRepeat={vi.fn()}
+        referenceDate={monday}
+      />
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Original duplicate error");
+    fireEvent.click(screen.getByRole("button", { name: /RepeatShow/ }));
+    fireEvent.click(screen.getByRole("button", {
+      name: "Tue, May 19, Duplicate as Breakfast, 0 meals scheduled",
+    }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Couldn't create the repeated meals. Nothing was added. Try again."
+    );
+    expect(screen.queryByText("Original duplicate error")).not.toBeInTheDocument();
+  });
+
+  it("disables repeat controls when writes are locked", () => {
+    render(
+      <DuplicateMealModal
+        isOpen
+        writesDisabled
+        meal={meal}
+        mealTypeProfiles={mealTypeProfiles}
+        onClose={vi.fn()}
+        onDuplicate={vi.fn()}
+        onDuplicateRepeat={vi.fn()}
+        referenceDate={monday}
+      />
+    );
+    expect(screen.getByRole("button", { name: /RepeatShow/ })).toBeDisabled();
+  });
+
   it("applies each meal type definition color to its target control", () => {
     render(
       <DuplicateMealModal

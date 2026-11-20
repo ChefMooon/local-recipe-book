@@ -564,6 +564,7 @@ describe("DataManagementService import validation and restore", () => {
         mealType: "DINNER",
         mealTypeDefinitionId: null,
         mealSubTypeDefinitionId: null,
+        recurrenceRunId: null,
         notes: null,
         ingredients: [],
         description: null,

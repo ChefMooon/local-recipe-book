@@ -1,4 +1,5 @@
 import { fetchMealsInRange, fetchUnscheduledMeals, mealsRangeKey } from "@/lib/offline/snapshot-queries";
+import type { DeleteScope } from "@/components/meal-plan/DeleteConfirmationModal";
 import {
   keepPreviousData,
   useMutation,
@@ -69,6 +70,9 @@ import {
   applySlotBatchAction,
   createRecipe,
   createMeal,
+  createMealBatch,
+  removeRunMeals,
+  type RunDeleteScope,
   fetchJson,
   fetchBlob,
   reorderUnscheduledMeals,
@@ -79,6 +83,7 @@ import { useServerConfig } from "@/lib/use-server-config";
 import { useToast } from "@/components/providers/toast-provider";
 import { useMealUndoRedo, type MealUndoAction } from "@/components/meal-plan/use-meal-undo-redo";
 import { pickMealContentFields, toMealSnapshot } from "@/lib/meal-payload";
+import { buildRunItems, snapshotsFromMeals } from "@/lib/meal-run";
 import { mealToRecipePayload } from "@/lib/meal-to-recipe";
 import { useMealTypeProfiles } from "@/lib/use-meal-types";
 import { useMealSubTypeDefinitions } from "@/lib/use-meal-types";
@@ -197,6 +202,7 @@ type DeletedMealSnapshot = Pick<
   | "sortOrder"
   | "mealTypeDefinitionId"
     | "mealSubTypeDefinitionId"
+  | "recurrenceRunId"
   | "notes"
   | "ingredients"
   | "description"
@@ -230,6 +236,7 @@ function toDeletedMealSnapshot(meal: EditableMeal): DeletedMealSnapshot {
     sortOrder: meal.sortOrder,
     mealTypeDefinitionId: meal.mealTypeDefinitionId,
       mealSubTypeDefinitionId: meal.mealSubTypeDefinitionId ?? null,
+    recurrenceRunId: meal.recurrenceRunId ?? null,
     notes: meal.notes,
     ingredients: [...meal.ingredients],
     description: meal.description,
@@ -314,7 +321,7 @@ export default function MealPlanPage() {
   >();
   const queryClient = useQueryClient();
   const { toast, setDragging } = useToast();
-  const { recordAction, restoreDelete, undo, redo, canUndo, canRedo } =
+  const { recordAction, restoreDelete, restoreBatchDelete, undo, redo, canUndo, canRedo } =
     useMealUndoRedo(writesLocked);
   const [saveAsRecipeMeal, setSaveAsRecipeMeal] = useState<EditableMeal | null>(
     null
@@ -1139,6 +1146,53 @@ export default function MealPlanPage() {
     (action as Extract<MealUndoAction, { type: "delete" }>).onRestored = dismissDeleteToast;
   };
 
+  const onCreateMealRun = async (meal: EditableMeal, dates: Date[]) => {
+    if (writesLocked) return;
+    const result = await createMealBatch({ meals: buildRunItems(meal, dates) });
+    const snapshots = snapshotsFromMeals(result.meals);
+    recordAction({
+      type: "batch-add",
+      mealIds: result.meals.map((entry) => entry.id),
+      snapshots,
+      runId: result.runId,
+      summary: `Repeated ${meal.name.trim()} (${result.meals.length} meals)`,
+    });
+    await queryClient.invalidateQueries({ queryKey: ["meals"], exact: false });
+  };
+
+  const onDeleteMealRun = async (meal: EditableMeal, scope: RunDeleteScope) => {
+    if (writesLocked || !meal.id || !meal.recurrenceRunId) return;
+    const runId = meal.recurrenceRunId;
+    const result = await removeRunMeals(runId, meal.id, scope);
+    if (!result.deleted) {
+      toast({ title: "No other meals in this run." });
+      return;
+    }
+    const snapshots = snapshotsFromMeals(result.meals);
+    const label = `Removed ${result.deleted} ${result.deleted === 1 ? "meal" : "meals"} from this run`;
+    const action = recordAction({
+      type: "batch-delete",
+      mealIds: result.ids,
+      snapshots,
+      runId,
+      summary: label,
+    });
+    await queryClient.invalidateQueries({ queryKey: ["meals"], exact: false });
+    toast({
+      title: label,
+      duration: 30_000,
+      action: { label: "Undo", onClick: async () => {
+        try {
+          if (!(await restoreBatchDelete(action as Extract<MealUndoAction, { type: "batch-delete" }>))) return;
+          await queryClient.invalidateQueries({ queryKey: ["meals"], exact: false });
+          toast({ title: "Restored removed meals", duration: 5_000 });
+        } catch {
+          toast({ title: "Unable to restore meals", description: "Please try again.", variant: "error" });
+        }
+      } },
+    });
+  };
+
   const onSaveMeal = async (updatedMeal: EditableMeal) => {
     if (writesLocked) return;
     const normalizedDate = normalizeMealDate(updatedMeal.date);
@@ -1734,6 +1788,7 @@ export default function MealPlanPage() {
       sortOrder: isBankMeal ? undefined : snapshot.sortOrder,
       mealTypeDefinitionId: snapshot.mealTypeDefinitionId,
       mealSubTypeDefinitionId: content.mealSubTypeDefinitionId,
+      recurrenceRunId: snapshot.recurrenceRunId ?? null,
       notes: snapshot.notes ? snapshot.notes : null,
       ingredients: content.ingredients,
       description: snapshot.description || null,
@@ -1830,9 +1885,23 @@ export default function MealPlanPage() {
     setIsDraggingMeal(false);
   };
 
-  const onConfirmTrashDelete = async () => {
+  const onConfirmTrashDelete = async (scope: DeleteScope = "this") => {
     if (writesLocked) return;
     if (!trashPendingMeal?.id) {
+      return;
+    }
+
+    if (scope !== "this") {
+      setIsTrashDeleting(true);
+      setTrashDeleteError(undefined);
+      try {
+        await onDeleteMealRun(trashPendingMeal, scope);
+        setTrashPendingMeal(null);
+      } catch (error) {
+        setTrashDeleteError(error instanceof Error ? error.message : "Unable to delete meals. Please try again.");
+      } finally {
+        setIsTrashDeleting(false);
+      }
       return;
     }
 
@@ -2124,6 +2193,37 @@ export default function MealPlanPage() {
       setDuplicateMealError(
         error instanceof Error ? error.message : "Unable to duplicate meal"
       );
+    } finally {
+      setIsDuplicatingMeal(false);
+    }
+  };
+
+  const handleDuplicateMealRepeat = async (
+    target: { date: Date; mealType: string; mealTypeDefinitionId: string | null },
+    dates: Date[]
+  ) => {
+    if (writesLocked || !duplicateMeal) return;
+    setIsDuplicatingMeal(true);
+    setDuplicateMealError(null);
+    try {
+      const meals = buildRunItems(duplicateMeal, dates).map((item) => ({
+        ...item,
+        mealType: target.mealType,
+        mealTypeDefinitionId: target.mealTypeDefinitionId,
+      }));
+      const result = await createMealBatch({ meals, tagMealId: duplicateMeal.id });
+      recordAction({
+        type: "batch-add",
+        mealIds: result.meals.map((entry) => entry.id),
+        snapshots: snapshotsFromMeals(result.meals),
+        runId: result.runId,
+        untagMealId: result.sourceTagChanged ? duplicateMeal.id : null,
+        summary: `Repeated ${duplicateMeal.name.trim()} (${result.meals.length} copies)`,
+      });
+      setDuplicateMeal(null);
+      await queryClient.invalidateQueries({ queryKey: ["meals"], exact: false });
+    } catch (error) {
+      setDuplicateMealError(error instanceof Error ? error.message : "Unable to repeat meal");
     } finally {
       setIsDuplicatingMeal(false);
     }
@@ -2555,6 +2655,8 @@ export default function MealPlanPage() {
               onClose={() => setEditMeal(null)}
               onDelete={onDeleteMeal}
               onSave={onSaveMeal}
+              onCreateRun={onCreateMealRun}
+              onDeleteRun={onDeleteMealRun}
               onSaveAsRecipe={handleSaveAsRecipe}
               onUnlinkRecipe={handleUnlinkRecipe}
               onViewLinkedRecipe={handleViewLinkedRecipe}
@@ -2613,6 +2715,9 @@ export default function MealPlanPage() {
               }}
               onDuplicate={(target) => {
                 void handleDuplicateMeal(target);
+              }}
+              onDuplicateRepeat={(target, dates) => {
+                void handleDuplicateMealRepeat(target, dates);
               }}
               referenceDate={date}
             />
@@ -2789,7 +2894,8 @@ export default function MealPlanPage() {
               isOpen
               isLoading={isTrashDeleting}
               error={trashDeleteError}
-              onConfirm={onConfirmTrashDelete}
+              onConfirm={(scope) => void onConfirmTrashDelete(scope)}
+              run={trashPendingMeal.id && trashPendingMeal.recurrenceRunId ? { runId: trashPendingMeal.recurrenceRunId, mealId: trashPendingMeal.id } : undefined}
               onCancel={() => {
                 if (isTrashDeleting) {
                   return;

@@ -1,15 +1,20 @@
+// @vitest-environment jsdom
+import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   rebindMealId,
+  useMealUndoRedo,
   redoReversibleAction,
   undoReversibleAction,
   type MealUndoAction,
 } from "./use-meal-undo-redo";
 
-const mocks = vi.hoisted(() => ({ fetchJson: vi.fn() }));
+const mocks = vi.hoisted(() => ({ fetchJson: vi.fn(), invalidateQueries: vi.fn(), toast: vi.fn() }));
 
 vi.mock("@/lib/api", () => ({ fetchJson: mocks.fetchJson }));
+vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: mocks.invalidateQueries }) }));
+vi.mock("@/components/providers/toast-provider", () => ({ useToast: () => ({ toast: mocks.toast }) }));
 
 describe("useMealUndoRedo helpers", () => {
   beforeEach(() => {
@@ -54,6 +59,45 @@ describe("useMealUndoRedo helpers", () => {
         }),
       }],
     ]);
+  });
+
+  it("rebinds ids in both batch action types", () => {
+    const actions: MealUndoAction[] = [
+      { type: "batch-add", mealIds: ["old", "other"], snapshots: [], runId: "run", untagMealId: "old", summary: "added" },
+      { type: "batch-delete", mealIds: ["old"], snapshots: [], runId: "run", summary: "deleted" },
+    ];
+    rebindMealId(actions, "old", "new");
+    expect(actions.map((action) => action.type === "batch-add" || action.type === "batch-delete" ? action.mealIds : [])).toEqual([["new", "other"], ["new"]]);
+    expect(actions[0]).toMatchObject({ type: "batch-add", untagMealId: "new" });
+  });
+
+  it("stops untagging the original after redo finds it already tagged", async () => {
+    const { result } = renderHook(() => useMealUndoRedo());
+    const action: MealUndoAction = {
+      type: "batch-add",
+      mealIds: ["copy"],
+      snapshots: [{ name: "Repeated", date: "2026-05-02", mealType: "dinner", notes: null, ingredients: [] }],
+      runId: "run-1",
+      untagMealId: "source",
+      summary: "repeated",
+    };
+    mocks.fetchJson
+      .mockResolvedValueOnce({ data: {} })
+      .mockResolvedValueOnce({ data: { meals: [{ id: "copy-redone" }], sourceTagChanged: false } })
+      .mockResolvedValueOnce({ data: {} });
+    act(() => result.current.recordAction(action));
+    await act(async () => { await result.current.undo(); });
+    await act(async () => { await result.current.redo(); });
+    await act(async () => { await result.current.undo(); });
+
+    expect(mocks.fetchJson).toHaveBeenNthCalledWith(2, "/api/meals/batch", {
+      method: "POST",
+      body: JSON.stringify({ runId: "run-1", meals: action.snapshots, tagMealId: "source" }),
+    });
+    expect(mocks.fetchJson).toHaveBeenNthCalledWith(3, "/api/meals/batch-delete", {
+      method: "POST",
+      body: JSON.stringify({ ids: ["copy-redone"] }),
+    });
   });
 
   it("keeps old-shape move PATCH bodies limited to date and mealType", async () => {
