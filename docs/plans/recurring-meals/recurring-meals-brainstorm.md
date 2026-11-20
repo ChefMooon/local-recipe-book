@@ -1,10 +1,11 @@
 ---
 name: recurring-meals
 type: brainstorm
-status: DRAFT
+status: COMPLETED
 ready_for_planning: yes
 created: 2026-11-11
-plans: []
+plans:
+  - docs/plans/recurring-meals/recurring-meals-orc-plan.md
 ---
 # Brainstorm Scope: Recurring Meals
 

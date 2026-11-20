@@ -4,7 +4,7 @@ Local Recipe Book is a local-first meal-planning Electron app with an embedded H
 
 ## Features
 
-- **Meal plan** — day, week, and month calendar views with drag-and-drop rescheduling and undo/redo
+- **Meal plan** — day, week, and month calendar views with drag-and-drop rescheduling, repeating meals (new or duplicated) on a schedule, and undo/redo
 - **Grocery list** — categorized checklist with completion progress tracking
 - **Recipe book** — search, filter, import, and view full recipe details
 - **Pantry** — track ingredients and household supplies, stock levels, dated lots, package sizes, and daily-usage forecasts

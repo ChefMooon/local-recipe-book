@@ -67,6 +67,26 @@ npm run dev
 
 This starts the Electron main process, preload bundle, and renderer with `electron-vite` hot reload.
 
+### Meal repeat runs
+
+Repeating meals creates ordinary meals grouped by a nullable `recurrenceRunId`. The renderer expands the recurrence rule into explicit calendar dates, then sends those dates to the server. Month intervals preserve the original day where possible and clamp to the last day of shorter months (for example, January 31 → February 28/29 → March 31). Weekly weekday selection is based on Monday-starting weeks. Occupied date-and-meal-type slots are counted in the preview but are not skipped; repeated meals can share a slot with an existing meal.
+
+The HTTP API provides batch operations and two helpers for runs. Each successful write operation applies its database changes in one transaction and publishes one bulk meal change event after commit:
+
+| Method and path | Request | Response data | Behavior |
+| --- | --- | --- | --- |
+| `POST /api/meals/batch` | `{ meals: MealInput[], runId?: string, tagMealId?: string }` | `{ runId, meals, taggedMeal, sourceTagChanged }` | Creates all meals in one run. The server generates `runId` when omitted. With `tagMealId`, an untagged source meal joins the run; an already-tagged source keeps its existing run, which the new meals join. |
+| `POST /api/meals/batch-delete` | `{ ids: string[], untagMealId?: string }` | `{ ids: string[], deleted: number }` | Deletes the specified meals and optionally clears the run tag from a source meal. |
+| `POST /api/meals/runs/:runId/remove-after` | `{ mealId: string }` | `{ meals, ids, deleted }` | Deletes dated meals in that run whose dates are later than the anchor. The anchor must exist, belong to the run, and have a date; a missing anchor returns 404, while an invalid anchor returns 400. |
+| `POST /api/meals/runs/:runId/remove` | `{ mealId: string, scope: "all" \| "following" \| "after" }` | `{ meals, ids, deleted }` | Deletes run meals relative to the anchor meal: `all` removes the whole run (including unscheduled meals), `following` removes the anchor and later-dated meals, `after` removes only later-dated meals. `following` and `after` require a dated anchor. Same 404/400 rules as `remove-after`. |
+| `GET /api/meals/runs/:runId/counts?mealId=` | none | `{ all, following, after }` | Returns how many meals each scope above would delete, used to label the delete dialog options. Read-only; no change event. |
+
+Repeat is available when creating a meal and in the Duplicate meal dialog. In Duplicate, the original meal joins the run as described above. Copies do not include photos. Copies of a run show a repeat badge on meal cards, and the Edit dialog shows a "Repeat run" pill. Deleting a tagged meal opens a scoped delete dialog (`DeleteConfirmationModal`) offering only this meal, this and all following, only the following, or every meal in the run, with counts from the `counts` endpoint. Run-wide scopes delete later-dated meals even if they have since been edited or moved, and `remove-after` is the `after` scope. Each batch create or removal is one undo-stack action. Undoing creation deletes its copies and removes the original's run tag only when that action added the tag. Undoing removal restores the deleted meal snapshots, including their run tags.
+
+Repeat creation, its controls in Duplicate, and run-wide removal are unavailable while writes are offline-locked. Repeats are not queued for later synchronization. Editing or moving a copy does not alter run membership.
+
+When changing the run field, keep these three schema representations synchronized: Prisma's `Meal` model in `prisma/schema.prisma`, SQLite bootstrap and rebuild SQL in `src/main/server/lib/schema.ts`, and the archive meal schema in `src/shared/schemas/data-management-schemas.ts`. The archive field is nullable and optional on import for compatibility, while exports include it. This feature adds HTTP routes only; it does not add or change Electron IPC channels.
+
 ### Build a production bundle
 
 ```bash

@@ -71,6 +71,8 @@ unavailable forecast attention.
 
 Meal-plan exports include every meal returned by the meal service, including unscheduled meals. A recipe dependency is included when a meal references it, and the recipe exporter closes over source-recipe and linked-sub-recipe references. Recipe-only archives never contain photo assets.
 
+Meal records carry a nullable `recurrenceRunId` that groups meals created by Repeat. Exports always include the key. The archive version is not bumped: archives written before the field existed still import, and the missing key is read as `null`. The value is free text rather than a foreign key, so imports keep it unchanged and no ID remapping is applied. Meals that share a run ID in one archive stay grouped after import.
+
 Dates are normalized to ISO 8601 strings, nullable values remain `null`, and JSON-backed database fields are serialized into typed arrays or records rather than copied as opaque database strings. Archive entries are sorted before ZIP creation to keep layout and output ordering deterministic.
 
 ## Security and Validation Limits
