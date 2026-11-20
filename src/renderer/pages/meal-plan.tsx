@@ -17,7 +17,7 @@ import {
   type LazyExoticComponent,
   type ReactNode,
 } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { Plus } from "@phosphor-icons/react";
 
 import { DropIntentPopover } from "@/components/meal-plan/DropIntentPopover";
@@ -25,6 +25,9 @@ import {
   MealBankSidecar,
   type MealBankPlacement,
 } from "@/components/meal-plan/MealBankSidecar";
+import { CreateMealEventModal } from "@/components/meal-plan/CreateMealEventModal";
+import type { OpenMealEventHandler } from "@/lib/meal-events-api";
+import { MealEventPlanOverlay } from "@/components/meal-plan/event/MealEventPlanOverlay";
 import { TrashDropZone } from "@/components/meal-plan/TrashDropZone";
 import { WeekView } from "@/components/meal-plan/WeekView";
 import {
@@ -59,6 +62,7 @@ import {
   resolveDropTargetSlot,
   MONTHS,
   normalizeMealDate,
+  toDateInputValue,
   toRangeByView,
   type CalendarMealType,
   type CalendarMeal,
@@ -79,9 +83,12 @@ import {
   reorderSlotMeals as reorderSlotMealsApi,
 } from "@/lib/api";
 import { isServerConfigReady } from "@/lib/config";
+import { buildMealEventDishIndex, useMealEventsInRange } from "@/lib/meal-events-api";
+import { addDaysToKey } from "@shared/meal-event-graph";
+import type { MealEventSummary } from "@shared/meal-event-types";
 import { useServerConfig } from "@/lib/use-server-config";
 import { useToast } from "@/components/providers/toast-provider";
-import { useMealUndoRedo, type MealUndoAction } from "@/components/meal-plan/use-meal-undo-redo";
+import { useMealUndoRedo, withEventDishRefs, type MealUndoAction } from "@/components/meal-plan/use-meal-undo-redo";
 import { pickMealContentFields, toMealSnapshot } from "@/lib/meal-payload";
 import { buildRunItems, snapshotsFromMeals } from "@/lib/meal-run";
 import { mealToRecipePayload } from "@/lib/meal-to-recipe";
@@ -269,8 +276,16 @@ async function captureMealPhoto(meal: Pick<EditableMeal, "photoUrl" | "photoData
   return { photoDataUrl, photoFileName: meal.photoFileName ?? null };
 }
 
+const NO_MEAL_EVENTS: MealEventSummary[] = [];
+
 export default function MealPlanPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [createEventSlot, setCreateEventSlot] = useState<{
+    date: Date;
+    type: CalendarMealType;
+    meals: { id: string; name: string }[];
+  } | null>(null);
   const platform = useMemo(() => getPlatform(), []);
   const config = useServerConfig();
   const { writesLocked, offline } = useOfflineLock();
@@ -366,6 +381,44 @@ export default function MealPlanPage() {
     refetchInterval: LIST_REFETCH_INTERVAL_MS,
     queryFn: () => fetchMealsInRange(mealsQueryKey[2], mealsQueryKey[3]),
   });
+
+  // `to` runs a week past the view so reminders for upcoming events show up.
+  const mealEventsQuery = useMealEventsInRange(
+    toDateInputValue(dateRange.from),
+    addDaysToKey(toDateInputValue(dateRange.to), 7)
+  );
+  const mealEvents = mealEventsQuery.data ?? NO_MEAL_EVENTS;
+  const withEventLink = <T extends object>(mealId: string, snapshot: T): T => {
+    const ref = buildMealEventDishIndex(mealEvents).get(mealId);
+    return ref ? { ...snapshot, eventDishId: ref.dishId, eventName: ref.eventName } : snapshot;
+  };
+
+  // The event plan overlay reads `?event=<id>[&view=list]`; here we only set it.
+  const openEventPlan: OpenMealEventHandler = (eventId, eventView, dayKey) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set("event", eventId);
+      if (eventView) next.set("view", eventView);
+      else next.delete("view");
+      if (dayKey) next.set("day", dayKey);
+      else next.delete("day");
+      return next;
+    });
+  };
+
+  const openEventId = searchParams.get("event");
+  const closeEventPlan = () => {
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete("event");
+        next.delete("view");
+        next.delete("day");
+        return next;
+      },
+      { replace: true }
+    );
+  };
 
   const unscheduledMealsQuery = useQuery({
     queryKey: ["meals", "unscheduled"] as const,
@@ -1168,7 +1221,12 @@ export default function MealPlanPage() {
       toast({ title: "No other meals in this run." });
       return;
     }
-    const snapshots = snapshotsFromMeals(result.meals);
+    // Server refs cover meals outside the fetched event range; the visible index is only a fallback.
+    const snapshots = withEventDishRefs(
+      result.meals.map((entry) => entry.id),
+      snapshotsFromMeals(result.meals).map((snap, i) => withEventLink(result.meals[i].id, snap)),
+      result.eventDishes,
+    );
     const label = `Removed ${result.deleted} ${result.deleted === 1 ? "meal" : "meals"} from this run`;
     const action = recordAction({
       type: "batch-delete",
@@ -1866,7 +1924,7 @@ export default function MealPlanPage() {
       const action = recordAction({
         type: "delete",
         mealId,
-        snapshot: { ...toMealSnapshot(draft), ...photo },
+        snapshot: withEventLink(mealId, { ...toMealSnapshot(draft), ...photo }),
         summary: `Deleted ${content.name}`,
       });
       showUndoDeleteToast({ ...toDeletedMealSnapshot(mealToDelete), ...photo }, action as Extract<MealUndoAction, { type: "delete" }>);
@@ -1939,11 +1997,11 @@ export default function MealPlanPage() {
       const action = recordAction({
         type: "delete",
         mealId: trashPendingMeal.id,
-        snapshot: {
+        snapshot: withEventLink(trashPendingMeal.id, {
           ...toMealSnapshot(draft),
           photoDataUrl: snapshot.photoDataUrl,
           photoFileName: snapshot.photoFileName,
-        },
+        }),
         summary: `Deleted ${snapshot.name}`,
       });
       setTrashPendingMeal(null);
@@ -2444,6 +2502,8 @@ export default function MealPlanPage() {
                   onEdit={(meal) => openEditMeal(meal)}
                   onAddMeal={(meal) => openEditMeal(meal, "calendar-slot")}
                   onOpenSlotManager={openSlotManager}
+                  events={mealEvents}
+                  onOpenEvent={openEventPlan}
                   onDropPayload={onDropPayload}
                   setDate={setDate}
                 />
@@ -2463,6 +2523,18 @@ export default function MealPlanPage() {
               onAddMeal={(meal) => openEditMeal(meal, "calendar-slot")}
               onDuplicateMeal={setDuplicateMeal}
               onOpenSlotManager={openSlotManager}
+              events={mealEvents}
+              onOpenEvent={openEventPlan}
+              onPlanEvent={(slotDate, slotType, slotMeals) =>
+                setCreateEventSlot({
+                  date: slotDate,
+                  type: slotType,
+                  meals: slotMeals.map((meal) => ({
+                    id: meal.id,
+                    name: meal.name,
+                  })),
+                })
+              }
               onDropPayload={onDropPayload}
               setDate={setDate}
             />
@@ -2484,6 +2556,7 @@ export default function MealPlanPage() {
                   onAddMeal={(meal) => openEditMeal(meal, "calendar-slot")}
                   onRequestDayView={() => switchView("day")}
                   onRequestWeekView={() => switchView("week")}
+                  events={mealEvents}
                   setDate={setDate}
                 />
               </Suspense>
@@ -2559,6 +2632,27 @@ export default function MealPlanPage() {
         onCancel={() => setPendingDropIntent(null)}
         onSelect={(action) => onApplyPendingDropIntent(action)}
       />
+
+      {openEventId ? (
+        <MealEventPlanOverlay
+          eventId={openEventId}
+          key={openEventId}
+          onClose={closeEventPlan}
+          writesDisabled={writesLocked}
+        />
+      ) : null}
+      {createEventSlot ? (
+        <CreateMealEventModal
+          date={createEventSlot.date}
+          mealType={createEventSlot.type}
+          onClose={() => setCreateEventSlot(null)}
+          onCreated={(eventId) => {
+            setCreateEventSlot(null);
+            openEventPlan(eventId);
+          }}
+          slotMeals={createEventSlot.meals}
+        />
+      ) : null}
 
       <TrashDropZone visible={isDraggingMeal} writesDisabled={writesLocked} onDropMeal={onTrashDropMeal} />
 

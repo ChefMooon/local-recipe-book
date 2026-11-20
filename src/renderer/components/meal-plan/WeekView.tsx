@@ -21,6 +21,7 @@ import {
   getMealRenderKey,
   getMealPlanDragPayload,
   getMonday,
+  toDateInputValue,
   hasMealPlanDragTypes,
   getMealTypeProfileContext,
   getMealTypeProfileContexts,
@@ -44,7 +45,14 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import {
+  findEventForSlot,
+  getReminderEntriesForDate,
+  type OpenMealEventHandler,
+} from "@/lib/meal-events-api";
+import type { MealEventSummary } from "@shared/meal-event-types";
 
+import { EventReminderRow, SlotEventHeader } from "./SlotEventHeader";
 import { PeriodNavigation } from "./PeriodNavigation";
 import { SlotActionMenu, useSlotActionMenu } from "./SlotActionMenu";
 import { SlotActionsRow, SlotEmpty, SlotMealCard } from "./SlotParts";
@@ -64,6 +72,13 @@ type WeekViewProps = {
   onAddMeal?: (meal: EditableMeal) => void;
   onDuplicateMeal: (meal: EditableMeal) => void;
   onOpenSlotManager: (date: Date, type: CalendarMealType) => void;
+  events?: MealEventSummary[];
+  onOpenEvent?: OpenMealEventHandler;
+  onPlanEvent?: (
+    date: Date,
+    type: CalendarMealType,
+    slotMeals: EditableMeal[]
+  ) => void;
   onDropPayload: (
     payload: MealPlanDragPayload,
     target: MealPlanDropTarget,
@@ -215,6 +230,9 @@ export function WeekView({
   onAddMeal = onEdit,
   onDuplicateMeal,
   onOpenSlotManager,
+  events,
+  onOpenEvent,
+  onPlanEvent,
   onDropPayload,
 }: WeekViewProps) {
   const weekStart = getMonday(date);
@@ -229,7 +247,6 @@ export function WeekView({
     menu: slotActionMenu,
     position: slotActionMenuPosition,
     menuRef,
-    firstItemRef,
     toggle: toggleSlotActionMenu,
     close: closeSlotActionMenu,
   } = useSlotActionMenu();
@@ -768,6 +785,17 @@ export function WeekView({
                         </span>
                       ) : null}
                     </span>
+                    {onOpenEvent
+                      ? (() => {
+                          const reminders = getReminderEntriesForDate(
+                            events,
+                            toDateInputValue(day)
+                          );
+                          return reminders.length > 0 ? (
+                            <EventReminderRow dayKey={toDateInputValue(day)} entries={reminders} onOpen={onOpenEvent} />
+                          ) : null;
+                        })()
+                      : null}
                     <span
                       aria-hidden="true"
                       className={styles.weekDayHeaderAccent}
@@ -814,10 +842,13 @@ export function WeekView({
                           highlightedProfileId,
                           profileContext.profile.id
                         );
+                        const slotEvent = isUnavailable
+                          ? undefined
+                          : findEventForSlot(events, day, type);
 
                         return (
                           <div
-                            className={`${styles.weekSlotCell} ${todayMatch ? styles.weekSlotCellToday : ""} ${isUnavailable ? styles.weekSlotCellUnavailable : ""} ${isMuted ? styles.weekProfileMuted : ""}`}
+                            className={`${styles.weekSlotCell} ${slotEvent && onOpenEvent ? styles.weekSlotCellWithEvent : ""} ${todayMatch ? styles.weekSlotCellToday : ""} ${isUnavailable ? styles.weekSlotCellUnavailable : ""} ${isMuted ? styles.weekProfileMuted : ""}`}
                             key={`${day.toISOString()}-${type}`}
                           >
                             {isUnavailable ? (
@@ -833,7 +864,14 @@ export function WeekView({
                                   {profileContext.profile.name}
                                 </span>
                               </div>
-                            ) : slotMeals.length === 0 ? (
+                            ) : null}
+                            {slotEvent && onOpenEvent ? (
+                              <SlotEventHeader
+                                event={slotEvent}
+                                onOpen={() => onOpenEvent(slotEvent.id)}
+                              />
+                            ) : null}
+                            {isUnavailable ? null : slotMeals.length === 0 ? (
                               <SlotEmpty
                                 className={styles.weekSlotEmpty}
                                 clearInsertAfterOnLeave
@@ -980,7 +1018,6 @@ export function WeekView({
           menu={slotActionMenu}
           position={slotActionMenuPosition}
           menuRef={menuRef}
-          firstItemRef={firstItemRef}
           isApplyingDrop={isApplyingDrop}
           onAddMeal={(day, type) => {
             const menuTypes = getMealTypeProfileContext(
@@ -994,6 +1031,35 @@ export function WeekView({
             onOpenSlotManager(day, type);
             closeSlotActionMenu();
           }}
+          event={
+            slotActionMenu
+              ? (findEventForSlot(
+                  events,
+                  slotActionMenu.day,
+                  slotActionMenu.type
+                ) ?? null)
+              : null
+          }
+          onOpenEvent={
+            onOpenEvent
+              ? (eventId) => {
+                  onOpenEvent(eventId);
+                  closeSlotActionMenu();
+                }
+              : undefined
+          }
+          onPlanEvent={
+            onPlanEvent
+              ? (day, type) => {
+                  const slotMeals =
+                    slotsByDay
+                      .find((entry) => isSameDay(entry.day, day))
+                      ?.slots.find((slot) => slot.type === type)?.meals ?? [];
+                  onPlanEvent(day, type, slotMeals);
+                  closeSlotActionMenu();
+                }
+              : undefined
+          }
         />
       </div>
     </div>

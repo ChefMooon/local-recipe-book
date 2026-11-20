@@ -158,6 +158,10 @@ function archive(
 function createTransaction() {
   const tx = {
     recipeLink: { deleteMany: vi.fn(), createMany: vi.fn() },
+    mealEventArrow: { deleteMany: vi.fn() },
+    mealEventItem: { deleteMany: vi.fn() },
+    mealEventDish: { deleteMany: vi.fn() },
+    mealEvent: { deleteMany: vi.fn() },
     meal: { deleteMany: vi.fn(), create: vi.fn(), update: vi.fn() },
     mealTypeDefinition: { deleteMany: vi.fn(), create: vi.fn(), update: vi.fn() },
     mealSubTypeDefinition: { deleteMany: vi.fn(), create: vi.fn(), update: vi.fn() },

@@ -15,11 +15,15 @@ import {
   mealsForDay,
   MONTHS,
   shiftCalendarMonths,
+  toDateInputValue,
   type EditableMeal,
 } from "@/lib/calendar";
 import type { MealTypeProfilePayload } from "@shared/types";
+import type { MealEventSummary } from "@shared/meal-event-types";
+import { getReminderEntriesForDate } from "@/lib/meal-events-api";
 
 import { PeriodNavigation } from "./PeriodNavigation";
+import { EventReminderMarker } from "./SlotEventHeader";
 import styles from "./meal-plan.module.css";
 import { RunBadge } from "./RunBadge";
 
@@ -34,6 +38,7 @@ type MonthViewProps = {
   onRequestWeekView?: () => void;
   onEdit: (meal: EditableMeal) => void;
   onAddMeal?: (meal: EditableMeal) => void;
+  events?: MealEventSummary[];
 };
 
 type PopoverState = {
@@ -61,6 +66,7 @@ export function MonthView({
   onRequestWeekView,
   onEdit,
   onAddMeal = onEdit,
+  events,
 }: MonthViewProps) {
   const [popover, setPopover] = useState<PopoverState | null>(null);
   const [popoverPosition, setPopoverPosition] = useState<{
@@ -233,6 +239,13 @@ export function MonthView({
           const mealTypes = profileContext.mealTypes;
           const cellMeals = mealsForDay(meals, cellDate, mealTypes);
           const todayMatch = isSameDay(cellDate, today);
+          const cellKey = toDateInputValue(cellDate);
+          const cellEvents = (events ?? []).filter((event) => event.date === cellKey);
+          const cellReminders = getReminderEntriesForDate(events, cellKey);
+          const eventInfo = [
+            ...cellEvents.map((event) => ({ kind: "event" as const, name: event.name })),
+            ...cellReminders.map((entry) => ({ kind: "reminder" as const, name: entry.eventName })),
+          ];
           const selectedMatch = popover != null && isSameDay(cellDate, popover.date);
           const isMuted = isProfileMuted(
             highlightedProfileId,
@@ -241,7 +254,7 @@ export function MonthView({
 
           return (
             <button
-              aria-label={buildMonthCellAriaLabel(cellDate, profileContext, cellMeals)}
+              aria-label={buildMonthCellAriaLabel(cellDate, profileContext, cellMeals, eventInfo)}
               aria-pressed={selectedMatch}
               className={`${styles.monthCell} ${todayMatch ? styles.monthCellToday : ""} ${selectedMatch ? styles.monthCellSelected : ""} ${styles.monthCellInteractive} ${cellMeals.length ? styles.monthCellHasMeals : ""} ${profileContext.isProfileStart ? styles.monthCellProfileStart : ""} ${isMuted ? styles.monthProfileMuted : ""}`}
               key={index}
@@ -274,6 +287,23 @@ export function MonthView({
                   ) : null;
                 })}
               </div>
+              {cellEvents.map((event) => (
+                <EventReminderMarker
+                  count={event.totalCount - event.doneCount}
+                  eventName={event.name}
+                  key={event.id}
+                  kind="event"
+                  variant="inline-span"
+                />
+              ))}
+              {cellReminders.map((entry) => (
+                <EventReminderMarker
+                  count={entry.count}
+                  eventName={entry.eventName}
+                  key={`${entry.eventId}-${entry.offset}`}
+                  variant="inline-span"
+                />
+              ))}
             </button>
           );
         })}

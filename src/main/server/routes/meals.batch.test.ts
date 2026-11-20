@@ -37,7 +37,7 @@ describe("meal batch routes", () => {
   it("validates the scope for run removal and passes it to the service", async () => {
     const post = (body: unknown) => app().request("/api/meals/runs/run/remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     expect((await post({ mealId: "a", scope: "bogus" })).status).toBe(400);
-    vi.mocked(mealService.removeRunMeals).mockResolvedValue({ meals: [], ids: [], deleted: 0 });
+    vi.mocked(mealService.removeRunMeals).mockResolvedValue({ meals: [], ids: [], deleted: 0, eventDishes: [] });
     expect((await post({ mealId: "a", scope: "following" })).status).toBe(200);
     expect(mealService.removeRunMeals).toHaveBeenCalledWith("run", "a", "following");
   });

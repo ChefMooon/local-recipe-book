@@ -6,6 +6,7 @@ import {
   getMealTypeProfileContext,
   isProfileMuted,
   shiftCalendarDays,
+  toDateInputValue,
   getTypeConfig,
   isSameDay,
   type CalendarMealType,
@@ -15,8 +16,15 @@ import {
   type MealPlanDragPayload,
 } from "@/lib/calendar";
 import type { MealTypeProfilePayload } from "@shared/types";
+import type { MealEventSummary } from "@shared/meal-event-types";
+import {
+  findEventForSlot,
+  getReminderEntriesForDate,
+  type OpenMealEventHandler,
+} from "@/lib/meal-events-api";
 
 import { PeriodNavigation } from "./PeriodNavigation";
+import { EventReminderRow, SlotEventHeader } from "./SlotEventHeader";
 import { SlotActionsRow, SlotEmpty, SlotMealCard } from "./SlotParts";
 import { useSlotDrag } from "./use-slot-drag";
 import styles from "./meal-plan.module.css";
@@ -32,6 +40,8 @@ type DayViewProps = {
   onEdit: (meal: EditableMeal) => void;
   onAddMeal?: (meal: EditableMeal) => void;
   onOpenSlotManager: (date: Date, type: CalendarMealType) => void;
+  events?: MealEventSummary[];
+  onOpenEvent?: OpenMealEventHandler;
   onDropPayload: (
     payload: MealPlanDragPayload,
     target: MealPlanDropTarget,
@@ -50,6 +60,8 @@ export function DayView({
   onEdit,
   onAddMeal = onEdit,
   onOpenSlotManager,
+  events,
+  onOpenEvent,
   onDropPayload,
 }: DayViewProps) {
   const profileContext = getMealTypeProfileContext(date, mealTypeProfiles);
@@ -72,6 +84,9 @@ export function DayView({
   const next = () => setDate(shiftCalendarDays(date, 1));
 
   const today = new Date();
+  const reminders = onOpenEvent
+    ? getReminderEntriesForDate(events, toDateInputValue(date))
+    : [];
   const isMuted = isProfileMuted(highlightedProfileId, profileContext.profile.id);
 
   return (
@@ -98,6 +113,9 @@ export function DayView({
               <span className={styles.todayPill}>Today</span>
             ) : null}
           </span>
+          {reminders.length > 0 ? (
+            <EventReminderRow dayKey={toDateInputValue(date)} entries={reminders} onOpen={onOpenEvent!} />
+          ) : null}
         </div>
       </PeriodNavigation>
 
@@ -105,6 +123,7 @@ export function DayView({
         {daySlots.map(({ type, meals: slotMeals }, index) => {
           const typeConfig = getTypeConfig(type, mealTypes);
           const emptyTargetKey = `day-slot-${type}`;
+          const slotEvent = findEventForSlot(events, date, type);
 
           return (
             <div className={styles.timelineSlot} key={type}>
@@ -124,6 +143,12 @@ export function DayView({
                 >
                   {typeConfig.label}
                 </div>
+                {slotEvent && onOpenEvent ? (
+                  <SlotEventHeader
+                    event={slotEvent}
+                    onOpen={() => onOpenEvent(slotEvent.id)}
+                  />
+                ) : null}
                 {slotMeals.length === 0 ? (
                   <SlotEmpty
                     className={styles.timelineEmptySlot}

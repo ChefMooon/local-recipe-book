@@ -22,6 +22,7 @@ describe("entity-to-query-key invalidation", () => {
       "groceryList",
       "prepList",
       "preference",
+      "mealEvent",
     ]) {
       expect(ENTITY_TO_QUERY_KEYS[entity]?.length).toBeGreaterThan(0);
     }

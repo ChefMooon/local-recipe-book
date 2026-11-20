@@ -8,6 +8,7 @@ import { showSlotDragPreview } from "./dragPreview";
 import type { EditableMeal } from "@/lib/calendar";
 import { setMealPlanDragPayload } from "@/lib/calendar";
 import type { MealTypeProfilePayload } from "@shared/types";
+import type { MealEventSummary } from "@shared/meal-event-types";
 import styles from "./meal-plan.module.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -103,6 +104,17 @@ const dayMeals: EditableMeal[] = [
     sortOrder: 10,
   },
 ];
+
+const weekEvent: MealEventSummary = {
+  id: "event-1",
+  name: "Christmas Dinner",
+  date: "2026-04-22",
+  mealType: "DINNER",
+  dishes: [],
+  doneCount: 5,
+  totalCount: 14,
+  undoneByOffset: {},
+};
 
 function createDataTransfer() {
   const values = new Map<string, string>();
@@ -281,6 +293,33 @@ function renderOverflowingWeekView(options: {
 }
 
 describe("week view drag navigation", () => {
+  it("stacks event header before meals only in event cells", () => {
+    const { container } = render(
+      <WeekView
+        date={new Date("2026-04-22T12:00:00")}
+        events={[weekEvent]}
+        meals={dayMeals}
+        mealTypeProfiles={[profile]}
+        onDropPayload={vi.fn().mockResolvedValue(undefined)}
+        onEdit={vi.fn()}
+        onDuplicateMeal={vi.fn()}
+        onOpenEvent={vi.fn()}
+        onOpenSlotManager={vi.fn()}
+        setDate={vi.fn()}
+      />
+    );
+
+    const header = screen.getByTestId("slot-event-header");
+    const cell = header.parentElement;
+    expect(cell).toHaveClass(styles.weekSlotCellWithEvent);
+    expect(header.nextElementSibling).toHaveClass(styles.weekSlotStack);
+    expect(screen.getByRole("button", { name: "Open plan for Christmas Dinner" })).toBeTruthy();
+    expect(screen.getByText("5 of 14 steps done")).toBeTruthy();
+
+    const cells = Array.from(container.querySelectorAll(`.${styles.weekSlotCell}`));
+    expect(cells.some((candidate) => candidate !== cell && candidate.classList.contains(styles.weekSlotCellWithEvent))).toBe(false);
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();

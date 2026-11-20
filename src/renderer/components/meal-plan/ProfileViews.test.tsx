@@ -938,7 +938,6 @@ describe("profile-aware meal plan views", () => {
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
 
     await assertTooltip("Add breakfast meal", "Add meal");
-    await assertTooltip("Manage breakfast meals", "Manage meals");
     await assertTooltip(
       "More actions for breakfast meals",
       "More slot actions"

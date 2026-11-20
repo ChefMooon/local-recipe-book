@@ -7,6 +7,7 @@ import type {
 } from "@shared/types";
 
 import { mealTypeService } from "../services";
+import { MealEventConflictError } from "../services/meal-event-service";
 
 export const mealTypesRoutes = new Hono();
 
@@ -157,7 +158,7 @@ mealTypesRoutes.patch("/meal-types/profiles/:profileId/definitions/:definitionId
   } catch (error) {
     return c.json(
       { error: error instanceof Error ? error.message : "Unable to update meal type" },
-      400
+      error instanceof MealEventConflictError ? 409 : 400
     );
   }
 });

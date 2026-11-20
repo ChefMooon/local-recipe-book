@@ -431,8 +431,11 @@ export async function createMealBatch(input: CreateMealBatchInput) {
   return response.data;
 }
 
+/** Event dish a deleted meal belonged to; the server reports it before orphaning the dish. */
+export type DeletedMealEventDish = { mealId: string; dishId: string; eventId: string; eventName: string };
+
 export async function deleteMealBatch(input: { ids: string[]; untagMealId?: string }) {
-  const response = await fetchJson<{ data: { ids: string[]; deleted: number } }>("/api/meals/batch-delete", {
+  const response = await fetchJson<{ data: { ids: string[]; deleted: number; eventDishes?: DeletedMealEventDish[] } }>("/api/meals/batch-delete", {
     method: "POST",
     body: JSON.stringify(input),
   });
@@ -440,7 +443,7 @@ export async function deleteMealBatch(input: { ids: string[]; untagMealId?: stri
 }
 
 export async function removeRunMealsAfter(runId: string, mealId: string) {
-  const response = await fetchJson<{ data: { meals: MealPayload[]; ids: string[]; deleted: number } }>(`/api/meals/runs/${encodeURIComponent(runId)}/remove-after`, {
+  const response = await fetchJson<{ data: { meals: MealPayload[]; ids: string[]; deleted: number; eventDishes?: DeletedMealEventDish[] } }>(`/api/meals/runs/${encodeURIComponent(runId)}/remove-after`, {
     method: "POST",
     body: JSON.stringify({ mealId }),
   });
@@ -450,7 +453,7 @@ export async function removeRunMealsAfter(runId: string, mealId: string) {
 export type RunDeleteScope = "all" | "following" | "after";
 
 export async function removeRunMeals(runId: string, mealId: string, scope: RunDeleteScope) {
-  const response = await fetchJson<{ data: { meals: MealPayload[]; ids: string[]; deleted: number } }>(`/api/meals/runs/${encodeURIComponent(runId)}/remove`, {
+  const response = await fetchJson<{ data: { meals: MealPayload[]; ids: string[]; deleted: number; eventDishes?: DeletedMealEventDish[] } }>(`/api/meals/runs/${encodeURIComponent(runId)}/remove`, {
     method: "POST",
     body: JSON.stringify({ mealId, scope }),
   });

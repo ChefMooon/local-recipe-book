@@ -10,7 +10,12 @@ import type {
 
 import { bootstrapDatabase } from "../lib/bootstrap";
 import { prisma } from "../lib/prisma";
-import { publishCommittedChange } from "./change-event-bus";
+import {
+  emitCommittedChange,
+  publishCommittedChange,
+  reserveMealEventUpdates,
+} from "./change-event-bus";
+import { MealEventConflictError, MealEventService } from "./meal-event-service";
 
 type MealTypeProfileRecord = {
   id: string;
@@ -227,6 +232,13 @@ function inDateRange(date: Date, startDate: Date | null, endDate: Date | null) {
 }
 
 export class MealTypeService {
+  private eventServiceInstance: MealEventService | undefined;
+
+  // Created lazily: meal-event-service and bootstrap import each other with this module.
+  private get eventService(): MealEventService {
+    return (this.eventServiceInstance ??= new MealEventService());
+  }
+
   private profileInclude = {
     mealTypes: {
       orderBy: { sortOrder: "asc" as const },
@@ -388,9 +400,14 @@ export class MealTypeService {
 
     const meals = await prisma.meal.findMany({
       where: { mealTypeDefinitionId: null },
-      select: { id: true, mealType: true },
+      select: { id: true, mealType: true, date: true },
     });
 
+    // One group per slot (date + old type), so a slot's meals move together with its event.
+    const groups = new Map<
+      string,
+      { mealIds: string[]; date: Date | null; from: string; alias: { id: string; slug: string } }
+    >();
     for (const meal of meals) {
       const normalized = normalizeSlug(meal.mealType.replace(/_/g, " "));
       const alias =
@@ -400,14 +417,51 @@ export class MealTypeService {
       if (!alias) {
         continue;
       }
+      const key = `${meal.date?.getTime() ?? "none"}|${meal.mealType}|${alias.id}`;
+      const group = groups.get(key);
+      if (group) group.mealIds.push(meal.id);
+      else groups.set(key, { mealIds: [meal.id], date: meal.date, from: meal.mealType, alias });
+    }
 
-      await prisma.meal.update({
-        where: { id: meal.id },
-        data: {
-          mealType: alias.slug,
-          mealTypeDefinitionId: alias.id,
-        },
-      });
+    for (const { mealIds, date, from, alias } of groups.values()) {
+      try {
+        const changes = await prisma.$transaction(async (tx) => {
+          await tx.meal.updateMany({
+            where: { id: { in: mealIds } },
+            data: {
+              mealType: alias.slug,
+              mealTypeDefinitionId: alias.id,
+            },
+          });
+
+          let eventIds: string[] = [];
+          if (date && from !== alias.slug) {
+            const remaining = await tx.meal.count({ where: { date, mealType: from } });
+            // Only move the slot's event once its last meal has left the old type.
+            if (remaining === 0) {
+              eventIds = await this.eventService.renameMealTypeForEventsInTx(tx, {
+                from,
+                to: alias.slug,
+                dates: [date],
+              });
+            }
+            // Dishes of meals that are not in their event's slot are orphaned.
+            eventIds = [
+              ...new Set([
+                ...eventIds,
+                ...(await this.eventService.reconcileMealMembershipInTx(tx, mealIds)),
+              ]),
+            ];
+          }
+
+          return reserveMealEventUpdates(tx, eventIds);
+        });
+        for (const change of changes) emitCommittedChange(change);
+      } catch (error) {
+        // A slot that already has an event keeps the meal on its old type rather than failing startup.
+        if (error instanceof MealEventConflictError) continue;
+        throw error;
+      }
     }
   }
 
@@ -736,7 +790,7 @@ export class MealTypeService {
       await this.ensureUniqueDefinitionSlug(profileId, nextSlug, id);
     }
 
-    const updated = await prisma.$transaction(async (tx) => {
+    const { updated, eventChanges } = await prisma.$transaction(async (tx) => {
       const next = await tx.mealTypeDefinition.update({
         where: { id },
         data: {
@@ -753,16 +807,54 @@ export class MealTypeService {
         },
       });
 
+      const changedEventIds: string[] = [];
       if (nextSlug !== definition.slug) {
+        // Events live in a (date, mealType) slot, so they follow their renamed meals.
+        const renamed = await tx.meal.findMany({
+          where: { mealTypeDefinitionId: id, mealType: { not: nextSlug } },
+          select: { date: true, mealType: true },
+        });
+        const datesByType = new Map<string, Date[]>();
+        for (const meal of renamed) {
+          if (!meal.date) continue;
+          datesByType.set(meal.mealType, [...(datesByType.get(meal.mealType) ?? []), meal.date]);
+        }
+        for (const [from, dates] of datesByType) {
+          changedEventIds.push(
+            ...(await this.eventService.renameMealTypeForEventsInTx(tx, {
+              from,
+              to: nextSlug,
+              dates,
+            }))
+          );
+        }
+
         await tx.meal.updateMany({
           where: { mealTypeDefinitionId: id },
           data: { mealType: nextSlug },
         });
+
+        // Meals of another definition sharing the old slug stay behind; orphan their dishes
+        // so no dish stays linked to a meal outside its event's slot.
+        if (changedEventIds.length > 0) {
+          const dishes = await tx.mealEventDish.findMany({
+            where: { eventId: { in: changedEventIds }, mealId: { not: null } },
+            select: { mealId: true },
+          });
+          const orphaned = await this.eventService.reconcileMealMembershipInTx(
+            tx,
+            dishes.flatMap((dish) => (dish.mealId ? [dish.mealId] : []))
+          );
+          for (const eventId of orphaned) {
+            if (!changedEventIds.includes(eventId)) changedEventIds.push(eventId);
+          }
+        }
       }
 
-      return next;
+      return { updated: next, eventChanges: await reserveMealEventUpdates(tx, changedEventIds) };
     });
 
+    for (const change of eventChanges) emitCommittedChange(change);
     await publishCommittedChange("mealType", "update", profileId);
     return serializeDefinition(updated);
   }

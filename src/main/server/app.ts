@@ -21,6 +21,7 @@ import { dataManagementRoutes } from "./routes/data-management.js";
 import { pairingRoutes } from "./routes/pairing.js";
 import { syncRoutes } from "./routes/sync.js";
 import { pantryRoutes } from "./routes/pantry.js";
+import { mealEventsRoutes } from "./routes/meal-events.js";
 
 function getRequestId(c: Context): string | undefined {
   return (
@@ -141,6 +142,7 @@ export function createApp(config: ServerConfig) {
   app.route("/api", pairingRoutes);
   app.route("/api", syncRoutes);
   app.route("/api", pantryRoutes);
+  app.route("/api", mealEventsRoutes);
 
   return app;
 }

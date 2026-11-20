@@ -45,6 +45,62 @@ model Meal {
   @@index([recipeId])
 }
 
+// Meal event tables intentionally have no relations: cascades are explicit in meal-event-service.ts.
+// The partial unique index on MealEventDish.mealId (WHERE mealId IS NOT NULL) exists only in lib/schema.ts.
+model MealEvent {
+  id        String   @id @default(cuid())
+  name      String
+  date      DateTime
+  mealType  String
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([date, mealType])
+}
+
+model MealEventDish {
+  id             String    @id @default(cuid())
+  eventId        String
+  mealId         String?
+  formerMealId   String?
+  orphanedAt      DateTime?
+  posX           Float?
+  posY           Float?
+  detailsVisible Boolean   @default(false)
+  sortOrder      Int       @default(0)
+  createdAt      DateTime  @default(now())
+
+  @@index([eventId])
+}
+
+model MealEventItem {
+  id        String    @id @default(cuid())
+  eventId   String
+  dishId    String
+  text      String
+  sortOrder Int       @default(0)
+  dayOffset Int       @default(0)
+  doneAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([dishId])
+  @@index([eventId])
+}
+
+model MealEventArrow {
+  id           String   @id @default(cuid())
+  eventId      String
+  sourceDishId String
+  sourceItemId String?
+  targetDishId String
+  createdAt    DateTime @default(now())
+
+  @@unique([sourceDishId, targetDishId])
+  @@index([eventId])
+}
+
 model MealSubTypeDefinition {
   id        String   @id @default(cuid())
   name      String

@@ -1,9 +1,10 @@
 import { EventEmitter } from "node:events";
 
 // FUTURE(recurring-meals): a new series entity needs a ChangeEntity member here, emits through the same bus, and renderer invalidation in src/renderer/lib/query-invalidation.ts.
-// FUTURE(meal-event): dish-graph edits need a ChangeEntity member (or reuse "meal" with action "bulk").
+// Meal event dish-graph edits publish as "mealEvent"; renderer invalidation lives in src/renderer/lib/query-invalidation.ts.
 export type ChangeEntity =
   | "meal"
+  | "mealEvent"
   | "mealType"
   | "mealSubType"
   | "recipe"
@@ -117,6 +118,18 @@ export async function reserveCommittedChange(
 ): Promise<Omit<ChangeEvent, "revision"> & { revision: number }> {
   const revision = await reserveRevision(tx);
   return { entity, action, id, revision };
+}
+
+/** Reserve one mealEvent update for each distinct affected event id. */
+export async function reserveMealEventUpdates(
+  tx: RevisionTransaction,
+  eventIds: string[]
+): Promise<Array<Omit<ChangeEvent, "revision"> & { revision: number }>> {
+  const changes = [];
+  for (const eventId of new Set(eventIds)) {
+    changes.push(await reserveCommittedChange(tx, "mealEvent", "update", eventId));
+  }
+  return changes;
 }
 
 /** Emit a change that has already been committed and assigned a revision. */

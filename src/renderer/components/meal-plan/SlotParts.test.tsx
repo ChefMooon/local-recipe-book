@@ -352,17 +352,11 @@ describe("shared meal-plan slot parts", () => {
     const addButton = screen.getByRole("button", {
       name: "Add breakfast meal",
     });
-    const manageButton = screen.getByRole("button", {
-      name: "Manage breakfast meals",
-    });
     const overflowButton = screen.getByRole("button", {
       name: "More actions for breakfast meals",
     });
     expect(addButton).toHaveClass(styles.slotAddIconBtn, "desktop-action");
-    expect(manageButton).toHaveClass(
-      styles.slotManageIconBtn,
-      "desktop-action"
-    );
+    expect(screen.queryByRole("button", { name: "Manage breakfast meals" })).toBeNull();
     expect(overflowButton).toHaveAttribute("aria-expanded", "true");
     expect(overflowButton).toHaveAttribute("aria-haspopup", "menu");
     expect(overflowButton).toHaveClass(styles.slotOverflowBtn);
@@ -371,11 +365,9 @@ describe("shared meal-plan slot parts", () => {
     ).toHaveClass(styles.slotDragHandleBtn);
 
     fireEvent.click(addButton);
-    fireEvent.click(manageButton);
     fireEvent.click(overflowButton);
 
     expect(onAdd).toHaveBeenCalledOnce();
-    expect(onOpenSlotManager).toHaveBeenCalledWith(slotDate, "breakfast");
     expect(onToggle).toHaveBeenCalledOnce();
   });
 
@@ -396,7 +388,6 @@ describe("shared meal-plan slot parts", () => {
 
     const actions = [
       ["Add breakfast meal", "Add meal"],
-      ["Manage breakfast meals", "Manage meals"],
       ["More actions for breakfast meals", "More slot actions"],
       ["Drag breakfast slot", "Drag entire slot"],
     ] as const;
@@ -410,7 +401,7 @@ describe("shared meal-plan slot parts", () => {
     }
   });
 
-  it("disables Add, Manage, and overflow actions while a drag is active", () => {
+  it("disables Add and overflow actions while a drag is active", () => {
     render(
       <SlotActionsRow
         addVariant="week-responsive"
@@ -430,9 +421,7 @@ describe("shared meal-plan slot parts", () => {
     expect(
       screen.getByRole("button", { name: "Add breakfast meal" })
     ).toBeDisabled();
-    expect(
-      screen.getByRole("button", { name: "Manage breakfast meals" })
-    ).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Manage breakfast meals" })).toBeNull();
     expect(
       screen.getByRole("button", {
         name: "More actions for breakfast meals",

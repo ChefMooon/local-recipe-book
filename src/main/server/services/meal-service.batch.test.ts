@@ -4,6 +4,7 @@ import { mealBatchCreateSchema, mealBatchDeleteSchema, removeRunMealsAfterSchema
 const { prismaMock, deletePhoto } = vi.hoisted(() => ({
   prismaMock: {
     meal: { aggregate: vi.fn(), findUnique: vi.fn(), findMany: vi.fn(), createMany: vi.fn(), update: vi.fn(), deleteMany: vi.fn() },
+    mealEventDish: { findMany: vi.fn().mockResolvedValue([]) },
     recipe: { findUnique: vi.fn(), update: vi.fn() },
     mealTypeDefinition: { findUnique: vi.fn() }, mealSubTypeDefinition: { findUnique: vi.fn() },
     syncState: { findUnique: vi.fn().mockResolvedValue(null), upsert: vi.fn().mockImplementation(async ({ create }: { create: unknown }) => create) },

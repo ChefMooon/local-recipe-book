@@ -1,9 +1,28 @@
 import {
+  ArrowDown,
+  ArrowUp,
+  Bell,
   CalendarBlank,
   CalendarDots,
+  CheckCircle,
   Clock,
+  CookingPot,
+  DotsSixVertical,
+  DotsThreeVertical,
+  Eye,
+  EyeSlash,
+  LinkSimple,
+  Lock,
+  MagnifyingGlassMinus,
+  MagnifyingGlassPlus,
+  PencilSimple,
+  Plus,
   Receipt,
   Star,
+  Trash,
+  TreeStructure,
+  ArrowsInSimple,
+  X,
   type Icon as PhosphorIconComponent,
 } from "@phosphor-icons/react";
 
@@ -24,3 +43,54 @@ export const QUICK_FILTER_ICON_REGISTRY = {
   star: Star,
   clock: Clock,
 } satisfies Record<QuickFilterIconKey, PhosphorIconComponent>;
+
+export const MEAL_EVENT_ICON_KEYS = ["event", "event-day", "reminder"] as const;
+
+export type MealEventIconKey = (typeof MEAL_EVENT_ICON_KEYS)[number];
+
+export const MEAL_EVENT_ICON_REGISTRY = {
+  event: CookingPot,
+  "event-day": Star,
+  reminder: Bell,
+} satisfies Record<MealEventIconKey, PhosphorIconComponent>;
+export const MEAL_EVENT_PLAN_ICON_KEYS = [
+  "lock",
+  "done",
+  "close",
+  "zoom-in",
+  "zoom-out",
+  "fit",
+  "tidy",
+  "more",
+  "eye",
+  "eye-off",
+  "add",
+  "delete",
+  "edit",
+  "up",
+  "down",
+  "move",
+  "connect",
+] as const;
+
+export type MealEventPlanIconKey = (typeof MEAL_EVENT_PLAN_ICON_KEYS)[number];
+
+export const MEAL_EVENT_PLAN_ICON_REGISTRY = {
+  lock: Lock,
+  done: CheckCircle,
+  close: X,
+  "zoom-in": MagnifyingGlassPlus,
+  "zoom-out": MagnifyingGlassMinus,
+  fit: ArrowsInSimple,
+  tidy: TreeStructure,
+  more: DotsThreeVertical,
+  eye: Eye,
+  "eye-off": EyeSlash,
+  add: Plus,
+  delete: Trash,
+  edit: PencilSimple,
+  up: ArrowUp,
+  down: ArrowDown,
+  move: DotsSixVertical,
+  connect: LinkSimple,
+} satisfies Record<MealEventPlanIconKey, PhosphorIconComponent>;

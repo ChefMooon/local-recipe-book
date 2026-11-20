@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { fetchJson } from "@/lib/api";
 import type { CalendarMeal } from "@/lib/calendar";
 import { useToast } from "@/components/providers/toast-provider";
+import { relinkMealEventDish } from "@/lib/meal-events-api";
 import type { MealIngredient } from "@shared/types";
 
 // ---------------------------------------------------------------------------
@@ -41,6 +42,9 @@ export type MealSnapshot = {
   recurrenceRunId?: string | null;
   photoDataUrl?: string | null;
   photoFileName?: string | null;
+  /** Event dish this meal was linked to when deleted; relinked on undo. */
+  eventDishId?: string;
+  eventName?: string;
 };
 
 type AddAction = {
@@ -162,6 +166,20 @@ export type MealUndoAction =
 
 export const MAX_STACK_SIZE = 50;
 
+/** Fills event-dish links into delete snapshots from the refs the server returned for the deleted meals. */
+export function withEventDishRefs<T extends MealSnapshot>(
+  mealIds: string[],
+  snapshots: T[],
+  refs: Array<{ mealId: string; dishId: string; eventName: string }> | undefined,
+): T[] {
+  if (!refs?.length) return snapshots;
+  const byMeal = new Map(refs.map((ref) => [ref.mealId, ref]));
+  return snapshots.map((snapshot, i) => {
+    const ref = byMeal.get(mealIds[i]);
+    return ref ? { ...snapshot, eventDishId: ref.dishId, eventName: ref.eventName } : snapshot;
+  });
+}
+
 /**
  * Scan every action in `stack` and replace references to `oldId` with `newId`.
  * Mutates in place.
@@ -278,7 +296,11 @@ function deleteMealApi(mealId: string) {
 function createMealBatchApi(input: { runId: string; meals: MealSnapshot[] }) {
   return fetchJson<{ data: { meals: Array<{ id: string }>; sourceTagChanged: boolean } }>("/api/meals/batch", {
     method: "POST",
-    body: JSON.stringify(input),
+    body: JSON.stringify({
+      ...input,
+      // Event link fields are client-only; the server schema doesn't know them.
+      meals: input.meals.map(({ eventDishId: _dish, eventName: _name, ...meal }) => meal),
+    }),
   });
 }
 
@@ -467,6 +489,29 @@ export function useMealUndoRedo(locked = false) {
     [queryClient],
   );
 
+  /** Rejoin restored meals to their event dishes; failures only toast. */
+  const relinkEventDishes = useCallback(
+    async (snapshots: MealSnapshot[], newIds: string[]) => {
+      let attempted = false;
+      for (let i = 0; i < snapshots.length; i++) {
+        const { eventDishId, eventName } = snapshots[i];
+        const mealId = newIds[i];
+        if (!eventDishId || !mealId) continue;
+        attempted = true;
+        try {
+          await relinkMealEventDish(eventDishId, mealId);
+        } catch {
+          toast({
+            title: `Meal restored, but it couldn't rejoin ${eventName ?? "its event"}.`,
+            variant: "error",
+          });
+        }
+      }
+      if (attempted) await queryClient.invalidateQueries({ queryKey: ["meal-events"] });
+    },
+    [queryClient, toast],
+  );
+
   /** Push `action` onto the undo stack and clear the redo stack. */
   const recordAction = useCallback(
     (action: MealUndoAction) => {
@@ -517,6 +562,7 @@ export function useMealUndoRedo(locked = false) {
       rebindMealId(redoStackRef.current, oldId, newId);
       rebindMealId(undoStackRef.current, oldId, newId);
       action.onRestored?.();
+      await relinkEventDishes([action.snapshot], [newId]);
       return true;
     } catch (error) {
       undoStackRef.current.splice(Math.min(index, undoStackRef.current.length), 0, action);
@@ -530,7 +576,7 @@ export function useMealUndoRedo(locked = false) {
     const queued = restoreQueueRef.current.then(run, run);
     restoreQueueRef.current = queued.then(() => undefined, () => undefined);
     return queued;
-  }, [bump, locked]);
+  }, [bump, locked, relinkEventDishes]);
 
   const restoreBatchDelete = useCallback((action: BatchDeleteAction) => {
     const run = async () => {
@@ -551,6 +597,7 @@ export function useMealUndoRedo(locked = false) {
           rebindMealId(redoStackRef.current, oldIds[i], newIds[i]);
           rebindMealId(undoStackRef.current, oldIds[i], newIds[i]);
         }
+        await relinkEventDishes(action.snapshots, newIds);
         return true;
       } catch (error) {
         undoStackRef.current.splice(Math.min(index, undoStackRef.current.length), 0, action);
@@ -564,7 +611,7 @@ export function useMealUndoRedo(locked = false) {
     const queued = restoreQueueRef.current.then(run, run);
     restoreQueueRef.current = queued.then(() => undefined, () => undefined);
     return queued;
-  }, [bump, locked]);
+  }, [bump, locked, relinkEventDishes]);
 
   // -------------------------------------------------------------------------
   // Undo
@@ -595,6 +642,7 @@ export function useMealUndoRedo(locked = false) {
           rebindMealId(redoStackRef.current, oldId, newId);
           redoStackRef.current.push(action);
           rebindMealId(undoStackRef.current, oldId, newId);
+          await relinkEventDishes([action.snapshot], [newId]);
           break;
         }
         case "batch-add": {
@@ -612,6 +660,7 @@ export function useMealUndoRedo(locked = false) {
             rebindMealId(undoStackRef.current, oldIds[i], newIds[i]);
           }
           redoStackRef.current.push(action);
+          await relinkEventDishes(action.snapshots, newIds);
           break;
         }
         case "move":
@@ -641,7 +690,7 @@ export function useMealUndoRedo(locked = false) {
       finishOperation();
       bump();
     }
-  }, [bump, invalidateMeals, locked, toast]);
+  }, [bump, invalidateMeals, locked, relinkEventDishes, toast]);
 
   // -------------------------------------------------------------------------
   // Redo

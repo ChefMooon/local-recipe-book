@@ -9,6 +9,7 @@ describe("invalidateDataManagementQueries", () => {
     const affectedKeys = [
       ["preferences"],
       ["meals", "upcoming", 7],
+      ["meal-events", "range", "2026-08-01", "2026-08-31"],
       ["meal-types", "profiles"],
       ["meal-sub-types"],
       ["recipes", { query: "pasta" }],

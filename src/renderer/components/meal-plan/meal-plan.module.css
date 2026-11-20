@@ -1272,6 +1272,18 @@
   display: flex;
 }
 
+.weekSlotCellWithEvent {
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.weekSlotCellWithEvent > .weekSlotEmpty,
+.weekSlotCellWithEvent > .weekSlotStack,
+.weekSlotCellWithEvent > .weekSlotStackSingle {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .weekSlotCellToday {
   background: color-mix(in srgb, var(--primary) 5%, var(--card));
 }
@@ -3551,9 +3563,9 @@
 }
 
 .slotOverflowBtn {
-  display: none;
-  flex: 1 1 auto;
-  min-width: 0;
+  display: inline-flex;
+  flex: 0 0 36px;
+  min-width: 36px;
   width: 36px;
   height: 36px;
   border: 1px solid var(--cream-dark);
@@ -3609,6 +3621,12 @@
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
+}
+
+@media (min-width: 1201px) {
+  .slotActionMenuAddItem {
+    display: none;
+  }
 }
 
 .slotActionMenuItem:hover,
@@ -3753,9 +3771,6 @@
     display: none;
   }
 
-  .slotActionsRow .slotOverflowBtn {
-    display: inline-flex;
-  }
 }
 
 .slotDragPreview {

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 import { SlotActionMenu, useSlotActionMenu } from "./SlotActionMenu";
+import styles from "./meal-plan.module.css";
 
 function makeRect({
   left,
@@ -29,8 +30,8 @@ function makeRect({
   } as DOMRect;
 }
 
-function MenuHarness() {
-  const { menu, position, menuRef, firstItemRef, toggle, close } =
+function MenuHarness({ event }: { event?: { id: string; name: string } | null }) {
+  const { menu, position, menuRef, toggle, close } =
     useSlotActionMenu();
   const day = new Date("2026-04-22T12:00:00");
 
@@ -47,10 +48,12 @@ function MenuHarness() {
         menu={menu}
         position={position}
         menuRef={menuRef}
-        firstItemRef={firstItemRef}
         isApplyingDrop={false}
         onAddMeal={close}
         onManage={close}
+        event={event}
+        onPlanEvent={close}
+        onOpenEvent={close}
       />
     </>
   );
@@ -83,11 +86,40 @@ describe("slot action menu", () => {
 
     const menu = screen.getByRole("menu");
     const addMeal = screen.getByRole("menuitem", { name: "Add meal" });
+    expect(addMeal).toHaveClass(styles.slotActionMenuAddItem);
     expect(menu).toHaveStyle({ left: "212px", top: "184px" });
     expect(addMeal).toHaveFocus();
 
     fireEvent(window, new Event("resize"));
     expect(menu).toHaveStyle({ left: "208px", top: "188px" });
+  });
+
+  it("skips the CSS-hidden Add meal item and focuses the first visible enabled item", () => {
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element) => {
+      const style = document.createElement("div").style;
+      style.display = element.classList.contains(styles.slotActionMenuAddItem)
+        ? "none"
+        : "block";
+      style.visibility = "visible";
+      return style;
+    });
+
+    render(<MenuHarness />);
+    fireEvent.click(screen.getByRole("button", { name: "Toggle menu" }));
+
+    expect(screen.getByText("Add meal").closest("button")).not.toHaveFocus();
+    expect(screen.getByRole("menuitem", { name: "Manage meals" })).toHaveFocus();
+  });
+
+  it("keeps Manage and event planning in the menu, with the event label for pinned slots", () => {
+    const { rerender } = render(<MenuHarness />);
+    fireEvent.click(screen.getByRole("button", { name: "Toggle menu" }));
+    expect(screen.getByRole("menuitem", { name: "Manage meals" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Plan as event" })).toBeInTheDocument();
+
+    rerender(<MenuHarness event={{ id: "event-1", name: "Family dinner" }} />);
+    expect(screen.getByRole("menuitem", { name: "Manage meals" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Open event plan" })).toBeInTheDocument();
   });
 
   it("toggles the same slot and dismisses on Escape or an outside pointer", () => {

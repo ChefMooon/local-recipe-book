@@ -7,18 +7,85 @@ import {
   useMealUndoRedo,
   redoReversibleAction,
   undoReversibleAction,
+  withEventDishRefs,
   type MealUndoAction,
 } from "./use-meal-undo-redo";
 
-const mocks = vi.hoisted(() => ({ fetchJson: vi.fn(), invalidateQueries: vi.fn(), toast: vi.fn() }));
+const mocks = vi.hoisted(() => ({ fetchJson: vi.fn(), invalidateQueries: vi.fn(), toast: vi.fn(), relink: vi.fn() }));
 
 vi.mock("@/lib/api", () => ({ fetchJson: mocks.fetchJson }));
+vi.mock("@/lib/meal-events-api", () => ({ relinkMealEventDish: mocks.relink }));
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: mocks.invalidateQueries }) }));
 vi.mock("@/components/providers/toast-provider", () => ({ useToast: () => ({ toast: mocks.toast }) }));
 
 describe("useMealUndoRedo helpers", () => {
   beforeEach(() => {
     mocks.fetchJson.mockReset().mockResolvedValue({});
+    mocks.relink.mockReset().mockResolvedValue({});
+    mocks.toast.mockReset();
+    mocks.invalidateQueries.mockReset();
+  });
+
+  const eventSnapshot = { name: "Pie", date: "2026-05-02", mealType: "dinner", notes: null, ingredients: [], eventDishId: "dish-1", eventName: "Feast" };
+
+  it("relinks the event dish to the recreated meal on undo of a delete", async () => {
+    const { result } = renderHook(() => useMealUndoRedo());
+    mocks.fetchJson.mockResolvedValueOnce({ data: { id: "new-meal" } });
+    act(() => result.current.recordAction({ type: "delete", mealId: "old", snapshot: eventSnapshot, summary: "d" }));
+    await act(async () => { await result.current.undo(); });
+
+    expect(mocks.relink).toHaveBeenCalledWith("dish-1", "new-meal");
+    expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["meal-events"] });
+    expect(JSON.parse(mocks.fetchJson.mock.calls[0][1].body)).not.toHaveProperty("eventDishId");
+  });
+
+  it("relinks each event dish after undoing a batch delete and strips link fields", async () => {
+    const { result } = renderHook(() => useMealUndoRedo());
+    const plain = { name: "Plain", date: "2026-05-02", mealType: "dinner", notes: null, ingredients: [] };
+    mocks.fetchJson.mockResolvedValueOnce({ data: { meals: [{ id: "n1" }, { id: "n2" }], sourceTagChanged: false } });
+    act(() => result.current.recordAction({ type: "batch-delete", mealIds: ["o1", "o2"], snapshots: [plain, eventSnapshot], runId: "r", summary: "d" }));
+    await act(async () => { await result.current.undo(); });
+
+    expect(mocks.relink).toHaveBeenCalledTimes(1);
+    expect(mocks.relink).toHaveBeenCalledWith("dish-1", "n2");
+    expect(JSON.parse(mocks.fetchJson.mock.calls[0][1].body).meals[1]).not.toHaveProperty("eventDishId");
+  });
+
+  it("relinks every dish of a run delete, including meals outside the visible event range", async () => {
+    const { result } = renderHook(() => useMealUndoRedo());
+    const mk = (date: string) => ({ name: "Stew", date, mealType: "dinner", notes: null, ingredients: [] });
+    const mealIds = ["m-in", "m-out-1", "m-out-2"];
+    // Server refs cover all three; the visible-range fallback only knew the first.
+    const visible = [{ ...mk("2026-05-02"), eventDishId: "d-in", eventName: "Feast" }, mk("2026-09-02"), mk("2026-09-03")];
+    const snapshots = withEventDishRefs(mealIds, visible, [
+      { mealId: "m-out-1", dishId: "d-out-1", eventName: "Sept" },
+      { mealId: "m-out-2", dishId: "d-out-2", eventName: "Sept" },
+    ]);
+    mocks.fetchJson.mockResolvedValueOnce({ data: { meals: [{ id: "n1" }, { id: "n2" }, { id: "n3" }], sourceTagChanged: false } });
+    act(() => result.current.recordAction({ type: "batch-delete", mealIds, snapshots, runId: "r", summary: "d" }));
+    await act(async () => { await result.current.undo(); });
+
+    expect(mocks.relink.mock.calls).toEqual([["d-in", "n1"], ["d-out-1", "n2"], ["d-out-2", "n3"]]);
+  });
+
+  it("toasts when relinking fails with a 409", async () => {
+    const { result } = renderHook(() => useMealUndoRedo());
+    mocks.fetchJson.mockResolvedValueOnce({ data: { id: "new-meal" } });
+    mocks.relink.mockRejectedValueOnce(new Error("409"));
+    act(() => result.current.recordAction({ type: "delete", mealId: "old", snapshot: eventSnapshot, summary: "d" }));
+    await act(async () => { await result.current.undo(); });
+
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Meal restored, but it couldn't rejoin Feast." }));
+  });
+
+  it("does not relink snapshots without an event dish", async () => {
+    const { result } = renderHook(() => useMealUndoRedo());
+    mocks.fetchJson.mockResolvedValueOnce({ data: { id: "new-meal" } });
+    act(() => result.current.recordAction({ type: "delete", mealId: "old", snapshot: { name: "Pie", date: null, mealType: "dinner", notes: null, ingredients: [] }, summary: "d" }));
+    await act(async () => { await result.current.undo(); });
+
+    expect(mocks.relink).not.toHaveBeenCalled();
+    expect(mocks.invalidateQueries).not.toHaveBeenCalledWith({ queryKey: ["meal-events"] });
   });
 
   it("undoes and redoes a move with its full before/after state", async () => {

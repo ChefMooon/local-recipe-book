@@ -13,8 +13,12 @@ import {
   emitCommittedChange,
   publishCommittedChange,
   reserveCommittedChange,
+  reserveMealEventUpdates,
+  type ChangeEvent,
 } from "./change-event-bus";
+import { MealEventService } from "./meal-event-service";
 import { MealTypeService } from "./meal-type-service";
+import { normalizeMealDateInput, normalizeMealType } from "../lib/meal-slot";
 import { getCuisineLabel } from "@shared/api/constants";
 import type {
   MealIngredient,
@@ -45,6 +49,9 @@ type LinkedRecipeRow = {
 };
 
 type MealIngredientInput = MealIngredient | string;
+
+/** Event dish a deleted meal belonged to; lets clients relink it when the delete is undone. */
+type MealEventDishRef = { mealId: string; dishId: string; eventId: string; eventName: string };
 
 type SlotGroupRow = {
   date: Date;
@@ -157,21 +164,6 @@ function getMonthStarts(weeks: Array<Array<{ date: string }>>) {
   });
 
   return monthStarts;
-}
-
-function normalizeMealType(value: string) {
-  const normalized = value
-    .trim()
-    .replace(/[^a-zA-Z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .replace(/_+/g, "_")
-    .toUpperCase();
-
-  if (!normalized) {
-    throw new Error("Meal type is required.");
-  }
-
-  return normalized;
 }
 
 const DEFAULT_MEAL_TYPE_CUTOFF = "23:59";
@@ -393,35 +385,10 @@ function serializeMeal(meal: {
   };
 }
 
-function normalizeMealDateInput(input: string | null | undefined) {
-  if (input === undefined) {
-    return undefined;
-  }
-
-  if (input === null) {
-    return null;
-  }
-
-  const parsed = new Date(input);
-  if (Number.isNaN(parsed.getTime())) {
-    throw new Error(`Invalid meal date: ${input}`);
-  }
-
-  return new Date(
-    Date.UTC(
-      parsed.getUTCFullYear(),
-      parsed.getUTCMonth(),
-      parsed.getUTCDate(),
-      12,
-      0,
-      0,
-      0
-    )
-  );
-}
-
 export class MealService {
   private mealTypeService = new MealTypeService();
+
+  constructor(private readonly mealEventService: MealEventService = new MealEventService()) {}
 
   private mealInclude = {
     mealTypeDefinition: true,
@@ -679,8 +646,24 @@ export class MealService {
     return { runId: result.actualRunId, meals: result.created.map(serializeMeal), taggedMeal: result.taggedMeal ? serializeMeal(result.taggedMeal) : null, sourceTagChanged: result.sourceTagChanged };
   }
 
-  async deleteMealsInTx(tx: Prisma.TransactionClient, ids: string[], untagMealId?: string) {
+  /**
+   * `eventIds`, when given, receives the ids of meal events whose dishes were orphaned;
+   * `eventDishes` receives the dish references so clients can relink them on undo.
+   */
+  async deleteMealsInTx(tx: Prisma.TransactionClient, ids: string[], untagMealId?: string, eventIds?: string[], eventDishes?: MealEventDishRef[]) {
     const meals = await tx.meal.findMany({ where: { id: { in: ids } }, select: { id: true, recipeId: true, photoPath: true } });
+    if (eventDishes) {
+      const dishes = await tx.mealEventDish.findMany({ where: { mealId: { in: meals.map((meal) => meal.id) } } });
+      const events = dishes.length
+        ? await tx.mealEvent.findMany({ where: { id: { in: [...new Set(dishes.map((dish) => dish.eventId))] } }, select: { id: true, name: true } })
+        : [];
+      const nameById = new Map(events.map((event) => [event.id, event.name]));
+      for (const dish of dishes) {
+        if (dish.mealId) eventDishes.push({ mealId: dish.mealId, dishId: dish.id, eventId: dish.eventId, eventName: nameById.get(dish.eventId) ?? "" });
+      }
+    }
+    const orphaned = await this.mealEventService.orphanDishesForMealsInTx(tx, meals.map((meal) => meal.id));
+    eventIds?.push(...orphaned);
     await tx.meal.deleteMany({ where: { id: { in: ids } } });
     if (untagMealId) await tx.meal.update({ where: { id: untagMealId }, data: { recurrenceRunId: null } });
     for (const recipeId of new Set(meals.map((meal) => meal.recipeId).filter((id): id is string => !!id))) await this.syncRecipeLastMadeAt(tx as unknown as PrismaClientLike, recipeId);
@@ -690,13 +673,17 @@ export class MealService {
   async deleteMealBatch(input: { ids: string[]; untagMealId?: string }) {
     await bootstrapDatabase();
     const result = await prisma.$transaction(async (tx) => {
-      const deleted = await this.deleteMealsInTx(tx, input.ids, input.untagMealId);
+      const eventIds: string[] = [];
+      const eventDishes: MealEventDishRef[] = [];
+      const deleted = await this.deleteMealsInTx(tx, input.ids, input.untagMealId, eventIds, eventDishes);
       const change = await reserveCommittedChange(tx, "meal", "bulk");
-      return { deleted, change };
+      const eventChanges = await reserveMealEventUpdates(tx, eventIds);
+      return { deleted, change, eventChanges, eventDishes };
     });
     emitCommittedChange(result.change);
+    result.eventChanges.forEach(emitCommittedChange);
     for (const meal of result.deleted) await deleteMealPhotoFile(meal.photoPath);
-    return { ids: result.deleted.map((meal) => meal.id), deleted: result.deleted.length };
+    return { ids: result.deleted.map((meal) => meal.id), deleted: result.deleted.length, eventDishes: result.eventDishes };
   }
 
   private runScopeWhere(runId: string, anchor: { id: string; date: Date | null }, scope: "all" | "following" | "after") {
@@ -724,13 +711,17 @@ export class MealService {
       if (anchor.recurrenceRunId !== runId) throw new Error("Anchor meal must belong to this run.");
       if (scope === "after" && !anchor.date) throw new Error("Anchor meal must belong to this run and have a date.");
       const snapshots = await tx.meal.findMany({ where: this.runScopeWhere(runId, anchor, scope), include: this.mealInclude, orderBy: { date: "asc" } });
-      const deleted = await this.deleteMealsInTx(tx, snapshots.map((meal) => meal.id));
+      const eventIds: string[] = [];
+      const eventDishes: MealEventDishRef[] = [];
+      const deleted = await this.deleteMealsInTx(tx, snapshots.map((meal) => meal.id), undefined, eventIds, eventDishes);
       const change = await reserveCommittedChange(tx, "meal", "bulk", runId);
-      return { deleted, snapshots, change };
+      const eventChanges = await reserveMealEventUpdates(tx, eventIds);
+      return { deleted, snapshots, change, eventChanges, eventDishes };
     });
     emitCommittedChange(result.change);
+    result.eventChanges.forEach(emitCommittedChange);
     for (const meal of result.deleted) await deleteMealPhotoFile(meal.photoPath);
-    return { meals: result.snapshots.map(serializeMeal), ids: result.deleted.map((meal) => meal.id), deleted: result.deleted.length };
+    return { meals: result.snapshots.map(serializeMeal), ids: result.deleted.map((meal) => meal.id), deleted: result.deleted.length, eventDishes: result.eventDishes };
   }
 
   async removeRunMealsAfter(runId: string, mealId: string) {
@@ -976,6 +967,13 @@ export class MealService {
       });
       const affectedBefore = [...sourceMeals, ...targetMeals].map(getAffectedState);
 
+      // Events travel with their slot; a move onto an occupied event slot throws before any meal changes.
+      const movedEventIds = await this.mealEventService.moveEventsForSlotBatchInTx(tx, {
+        kind: input.action,
+        from: { date: sourceDate, mealType: sourceMealType },
+        to: { date: targetDate, mealType: targetMealType },
+      });
+
       if (input.action === "move") {
         for (let index = 0; index < sourceMeals.length; index += 1) {
           await tx.meal.update({
@@ -1042,11 +1040,13 @@ export class MealService {
         affectedBefore,
         affectedAfter: [...nextSourceMeals, ...nextTargetMeals].map(getAffectedState),
         change: await reserveCommittedChange(tx, "meal", "bulk"),
+        eventChanges: await reserveMealEventUpdates(tx, movedEventIds),
       };
     });
 
-    const { change, ...actionResult } = result;
+    const { change, eventChanges, ...actionResult } = result;
     emitCommittedChange(change);
+    eventChanges.forEach(emitCommittedChange);
     return actionResult;
   }
 
@@ -1173,7 +1173,7 @@ export class MealService {
   }
 
   //   Constraints: any new Meal column needs prisma/schema.prisma, the raw-SQL bootstrap in src/main/server/lib/schema.ts (and possibly rebuildMealTable); new fields must be optional or defaulted so MealArchiveRecordSchema (strict) can still import older .lrb archives; publish changes through publishCommittedChange (change-event-bus.ts).
-  // FUTURE(meal-event): dish nodes, steps and arrows need new tables plus bootstrap SQL in schema.ts; they are also not exported by menu-export.ts or imported by MealArchiveRecordSchema until added there.
+  // FUTURE(meal-event): events are not exported by menu-export.ts or imported by MealArchiveRecordSchema.
   async createMeal(input: {
     id?: string;
     name: string;
@@ -1335,38 +1335,46 @@ export class MealService {
       recipeId: input.recipeId,
     });
 
-    const meal = await prisma.meal.update({
-      where: { id },
-      data: {
-        ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(normalizedDate !== undefined ? { date: normalizedDate } : {}),
-        ...mealTypeFields,
-        ...mealSubTypeFields,
-        ...(input.sortOrder !== undefined
-          ? { sortOrder: input.sortOrder }
-          : appendedSortOrder !== undefined
-            ? { sortOrder: appendedSortOrder }
-            : {}),
-        ...(input.notes !== undefined ? { notes: input.notes } : {}),
-        ...(input.ingredients !== undefined
-          ? { ingredientsJson: stringifyMealIngredients(input.ingredients) }
+    const updateData = {
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(normalizedDate !== undefined ? { date: normalizedDate } : {}),
+      ...mealTypeFields,
+      ...mealSubTypeFields,
+      ...(input.sortOrder !== undefined
+        ? { sortOrder: input.sortOrder }
+        : appendedSortOrder !== undefined
+          ? { sortOrder: appendedSortOrder }
           : {}),
-        ...(input.description !== undefined ? { description: input.description } : {}),
-        ...(cuisine !== undefined ? { cuisine } : {}),
-        ...(input.instructions !== undefined
-          ? { instructionsJson: JSON.stringify(input.instructions) }
-          : {}),
-        ...(input.servings !== undefined ? { servings: input.servings } : {}),
-        ...(input.prepTime !== undefined ? { prepTime: input.prepTime } : {}),
-        ...(input.cookTime !== undefined ? { cookTime: input.cookTime } : {}),
-        ...(input.servingsOverride !== undefined
-          ? { servingsOverride: input.servingsOverride }
-          : {}),
-        ...(input.recipeId !== undefined ? { recipeId: input.recipeId } : {}),
-        ...photoUpdate,
-      },
-      include: this.mealInclude,
-    });
+      ...(input.notes !== undefined ? { notes: input.notes } : {}),
+      ...(input.ingredients !== undefined
+        ? { ingredientsJson: stringifyMealIngredients(input.ingredients) }
+        : {}),
+      ...(input.description !== undefined ? { description: input.description } : {}),
+      ...(cuisine !== undefined ? { cuisine } : {}),
+      ...(input.instructions !== undefined
+        ? { instructionsJson: JSON.stringify(input.instructions) }
+        : {}),
+      ...(input.servings !== undefined ? { servings: input.servings } : {}),
+      ...(input.prepTime !== undefined ? { prepTime: input.prepTime } : {}),
+      ...(input.cookTime !== undefined ? { cookTime: input.cookTime } : {}),
+      ...(input.servingsOverride !== undefined
+        ? { servingsOverride: input.servingsOverride }
+        : {}),
+      ...(input.recipeId !== undefined ? { recipeId: input.recipeId } : {}),
+      ...photoUpdate,
+    };
+
+    // Only a date or meal type change can move the meal in or out of an event's slot.
+    const slotMayChange = normalizedDate !== undefined || mealTypeFields.mealType !== undefined;
+    let eventChanges: ChangeEvent[] = [];
+    const meal = slotMayChange
+      ? await prisma.$transaction(async (tx) => {
+          const updated = await tx.meal.update({ where: { id }, data: updateData, include: this.mealInclude });
+          const eventIds = await this.mealEventService.reconcileMealMembershipInTx(tx, [id]);
+          eventChanges = await reserveMealEventUpdates(tx, eventIds);
+          return updated;
+        })
+      : await prisma.meal.update({ where: { id }, data: updateData, include: this.mealInclude });
 
     const shouldSyncRecipeLastMadeAt =
       input.recipeId !== undefined || normalizedDate !== undefined;
@@ -1385,6 +1393,7 @@ export class MealService {
     }
 
     await publishCommittedChange("meal", "update", meal.id);
+    eventChanges.forEach(emitCommittedChange);
     return serializeMeal(meal);
   }
 
@@ -1398,9 +1407,14 @@ export class MealService {
       },
     });
 
-    await prisma.meal.delete({ where: { id } });
+    const eventChanges = await prisma.$transaction(async (tx) => {
+      const eventIds = await this.mealEventService.orphanDishesForMealsInTx(tx, [id]);
+      await tx.meal.delete({ where: { id } });
+      return reserveMealEventUpdates(tx, eventIds);
+    });
     await deleteMealPhotoFile(meal?.photoPath);
     await publishCommittedChange("meal", "delete", id);
+    eventChanges.forEach(emitCommittedChange);
     return { id };
   }
 

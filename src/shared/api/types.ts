@@ -65,6 +65,23 @@ export const ApiPaths = {
   preferencesDetectRegion: "/api/preferences/detect-region",
   preferencesExport: "/api/preferences/export",
 
+  // Meal events
+  mealEvents: "/api/meal-events",
+  mealEvent: (id: string) => `/api/meal-events/${id}`,
+  mealEventDishes: (id: string) => `/api/meal-events/${id}/dishes`,
+  mealEventDish: (id: string, dishId: string) => `/api/meal-events/${id}/dishes/${dishId}`,
+  mealEventLayout: (id: string) => `/api/meal-events/${id}/layout`,
+  mealEventDishResetChecklist: (id: string, dishId: string) =>
+    `/api/meal-events/${id}/dishes/${dishId}/reset-checklist`,
+  mealEventDishRelink: (dishId: string) => `/api/meal-events/dishes/${dishId}/relink`,
+  mealEventDishItems: (id: string, dishId: string) =>
+    `/api/meal-events/${id}/dishes/${dishId}/items`,
+  mealEventDishItemsReorder: (id: string, dishId: string) =>
+    `/api/meal-events/${id}/dishes/${dishId}/items/reorder`,
+  mealEventItem: (id: string, itemId: string) => `/api/meal-events/${id}/items/${itemId}`,
+  mealEventArrows: (id: string) => `/api/meal-events/${id}/arrows`,
+  mealEventArrow: (id: string, arrowId: string) => `/api/meal-events/${id}/arrows/${arrowId}`,
+
   // Stats
   stats: "/api/stats",
   statsMealSummary: "/api/stats/meal-summary",

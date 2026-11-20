@@ -1,0 +1,323 @@
+import {
+  createContext,
+  useContext,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
+
+import { Button } from "@/components/ui/button";
+import { VisualIcon } from "@/components/ui/icon";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { MEAL_EVENT_PLAN_ICON_REGISTRY } from "@/lib/icon-registry";
+import { useUpdateMealEventDish } from "@/lib/meal-events-api";
+import { getDishFacts, type DishState } from "@shared/meal-event-graph";
+import type {
+  MealEventDishView,
+  MealEventItem,
+} from "@shared/meal-event-types";
+
+import {
+  DishChecklist,
+  MenuItem,
+  PopoverMenu,
+  trackEdit,
+  type EditStatus,
+} from "./DishChecklist";
+import planStyles from "./event-plan.module.css";
+
+
+/** Overlay-owned hooks for node actions, so the canvas does not need to thread them through. */
+export interface DishNodeActions {
+  onEditStatus?: (status: EditStatus) => void;
+  onRequestReset?: (dish: MealEventDishView) => void;
+  onRequestRemove?: (dish: MealEventDishView) => void;
+}
+
+export const DishNodeActionsContext = createContext<DishNodeActions>({});
+
+export const DISH_NODE_WIDTH = 280;
+
+/** Pointer and keyboard handlers for the Move handle; the handle is hidden when omitted. */
+export interface DishNodeMoveHandlers {
+  onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
+  onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
+  onPointerEnd: (event: ReactPointerEvent<HTMLElement>) => void;
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+}
+
+/** Highlight while a connection is being dragged over this node. */
+type DishNodeConnectState = "valid" | "invalid";
+
+export interface DishNodeProps {
+  dish: MealEventDishView;
+  items: readonly MealEventItem[];
+  state: DishState;
+  selected: boolean;
+  /** Writes disabled (offline): ticking and every edit control are disabled. */
+  readOnly: boolean;
+  /** Item whose tick is being saved; its checkbox is disabled until it settles. */
+  pendingItemId?: string | null;
+  onSelect: (dishId: string) => void;
+  onTick: (itemId: string, done: boolean) => void;
+  /** Omit to hide the Move handle (read-only). */
+  move?: DishNodeMoveHandlers;
+  dragging?: boolean;
+  /** Set while an arrow is dragged over this node. */
+  connectState?: DishNodeConnectState | null;
+  /** The Connect trigger (and its popover), placed between Show details and More. */
+  connectMenu?: ReactNode;
+}
+
+function blockerText(blocker: DishState["blockedBy"][number]): string {
+  const dish = blocker.sourceDishName ?? "another dish";
+  return blocker.sourceItemText ? `${dish}: ${blocker.sourceItemText}` : dish;
+}
+
+export function DishNode({
+  dish,
+  items,
+  state,
+  selected,
+  readOnly,
+  pendingItemId = null,
+  onSelect,
+  onTick,
+  move,
+  dragging = false,
+  connectState = null,
+  connectMenu,
+}: DishNodeProps) {
+  const { onEditStatus, onRequestReset, onRequestRemove } = useContext(
+    DishNodeActionsContext
+  );
+  const updateDish = useUpdateMealEventDish();
+  const name = dish.name ?? "Untitled dish";
+  const detailRows = getDishFacts(dish);
+  const hasDetails =
+    detailRows.length > 0 || Boolean(dish.description) || Boolean(dish.notes);
+  const detailsLabel = dish.detailsVisible ? "Hide details" : "Show details";
+  const isDone =
+    !state.locked &&
+    state.totalCount > 0 &&
+    state.doneCount === state.totalCount;
+  const waitingOn = state.blockedBy.map(
+    (blocker) => blocker.sourceDishName ?? "another dish"
+  );
+  const label =
+    `${name}, ${state.doneCount} of ${state.totalCount} steps done` +
+    (state.locked ? `, waiting on ${waitingOn.join(" and ")}` : "");
+
+  const classes = [
+    planStyles.node,
+    selected ? planStyles.nodeSelected : "",
+    state.locked ? planStyles.nodeLocked : "",
+    isDone ? planStyles.nodeDone : "",
+    dragging ? planStyles.nodeDragging : "",
+    connectState === "valid" ? planStyles.nodeConnectValid : "",
+    connectState === "invalid" ? planStyles.nodeConnectInvalid : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.target !== event.currentTarget) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onSelect(dish.id);
+    }
+  };
+
+  return (
+    <article
+      aria-label={label}
+      className={classes}
+      data-dish-id={dish.id}
+      onClick={() => onSelect(dish.id)}
+      onKeyDown={onKeyDown}
+      role="group"
+      tabIndex={0}
+    >
+      <div className={planStyles.nodeHeader}>
+        <div className={planStyles.nodeHeaderTitle}>
+          {move ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  aria-label={`Move ${name}`}
+                  className={`${planStyles.iconButton} ${planStyles.moveHandle}`}
+                  data-canvas-interactive=""
+                  onClick={(event) => event.stopPropagation()}
+                  onKeyDown={move.onKeyDown}
+                  onPointerCancel={move.onPointerEnd}
+                  onPointerDown={move.onPointerDown}
+                  onPointerMove={move.onPointerMove}
+                  onPointerUp={move.onPointerEnd}
+                  type="button"
+                >
+                  <VisualIcon
+                    aria-hidden="true"
+                    icon={MEAL_EVENT_PLAN_ICON_REGISTRY.move}
+                    size={20}
+                  />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>Move (drag, or use arrow keys)</TooltipContent>
+            </Tooltip>
+          ) : null}
+          <h3 className={planStyles.nodeName} title={name}>
+            {name}
+          </h3>
+        </div>
+        <div className={planStyles.nodeHeaderActions}>
+          <span aria-hidden="true" className={planStyles.chip}>
+            {state.doneCount}/{state.totalCount}
+          </span>
+          <div className={planStyles.nodeHeaderControls}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  aria-label={detailsLabel}
+                  aria-pressed={dish.detailsVisible}
+                  className={planStyles.iconButton}
+                  disabled={readOnly}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    trackEdit(
+                      onEditStatus,
+                      updateDish.mutateAsync({
+                        eventId: dish.eventId,
+                        dishId: dish.id,
+                        input: { detailsVisible: !dish.detailsVisible },
+                      })
+                    );
+                  }}
+                  size="icon"
+                  type="button"
+                  variant="ghost"
+                >
+                  <VisualIcon
+                    aria-hidden="true"
+                    icon={
+                      dish.detailsVisible
+                        ? MEAL_EVENT_PLAN_ICON_REGISTRY["eye-off"]
+                        : MEAL_EVENT_PLAN_ICON_REGISTRY.eye
+                    }
+                    size={20}
+                  />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{detailsLabel}</TooltipContent>
+            </Tooltip>
+            {connectMenu}
+            <PopoverMenu
+              disabled={readOnly}
+              icon={MEAL_EVENT_PLAN_ICON_REGISTRY.more}
+              label="More"
+            >
+              {(close) => (
+                <>
+                  <MenuItem
+                    onSelect={() => {
+                      close(false);
+                      onRequestReset?.(dish);
+                    }}
+                  >
+                    Reset checklist
+                  </MenuItem>
+                  <MenuItem
+                    danger
+                    icon={MEAL_EVENT_PLAN_ICON_REGISTRY.delete}
+                    onSelect={() => {
+                      close(false);
+                      onRequestRemove?.(dish);
+                    }}
+                  >
+                    Remove from event
+                  </MenuItem>
+                </>
+              )}
+            </PopoverMenu>
+          </div>
+        </div>
+      </div>
+
+      {dish.detailsVisible ? (
+        <div
+          className={planStyles.details}
+          data-testid={`dish-details-${dish.id}`}
+        >
+          {hasDetails ? (
+            <>
+              {detailRows.length > 0 ? (
+                <dl className={planStyles.detailList}>
+                  {detailRows.map(([term, value]) => (
+                    <div className={planStyles.detailRow} key={term}>
+                      <dt>{term}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
+              {dish.description ? (
+                <p className={planStyles.detailText}>{dish.description}</p>
+              ) : null}
+              {dish.notes ? (
+                <p className={planStyles.detailText}>
+                  <strong>Notes: </strong>
+                  {dish.notes}
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <p className={planStyles.emptyRows}>No details for this meal.</p>
+          )}
+        </div>
+      ) : null}
+
+      {state.locked ? (
+        <div className={planStyles.nodeStatus}>
+          <VisualIcon
+            aria-hidden="true"
+            icon={MEAL_EVENT_PLAN_ICON_REGISTRY.lock}
+            size={16}
+          />
+          <div>
+            {state.blockedBy.map((blocker) => (
+              <p
+                className="m-0"
+                key={`${blocker.sourceDishId}:${blocker.sourceItemId ?? ""}`}
+              >
+                Waiting on {blockerText(blocker)}
+              </p>
+            ))}
+          </div>
+        </div>
+      ) : isDone ? (
+        <p className={`${planStyles.nodeStatus} ${planStyles.statusDone}`}>
+          <VisualIcon
+            aria-hidden="true"
+            icon={MEAL_EVENT_PLAN_ICON_REGISTRY.done}
+            size={16}
+            weight="fill"
+          />
+          Done
+        </p>
+      ) : null}
+
+      <DishChecklist
+        dishId={dish.id}
+        eventId={dish.eventId}
+        items={items}
+        onEditStatus={onEditStatus}
+        onTick={onTick}
+        pendingItemId={pendingItemId}
+        writesDisabled={readOnly}
+      />
+    </article>
+  );
+}

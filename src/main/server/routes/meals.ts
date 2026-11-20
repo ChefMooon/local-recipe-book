@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { mealService } from "../services.js";
 import { getUpcomingDateRange } from "../lib/date.js";
 import { mealBatchCreateSchema, mealBatchDeleteSchema, removeRunMealsAfterSchema, removeRunMealsSchema } from "@shared/schemas/meal-batch-schemas";
+import { MealEventConflictError } from "../services/meal-event-service.js";
 
 export const mealsRoutes = new Hono();
 
@@ -265,7 +266,7 @@ mealsRoutes.patch("/meals/slot-batch", async (c) => {
         error:
           error instanceof Error ? error.message : "Unable to process slot batch action",
       },
-      400
+      error instanceof MealEventConflictError ? 409 : 400
     );
   }
 });

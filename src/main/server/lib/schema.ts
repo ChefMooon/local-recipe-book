@@ -25,6 +25,65 @@ type IntegrityCheckRow = {
   quick_check?: string;
 };
 
+// Meal event tables carry no FK constraints: cascades are explicit in meal-event-service.ts.
+export const MEAL_EVENT_SCHEMA_STATEMENTS = [
+  `
+    CREATE TABLE IF NOT EXISTS "MealEvent" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "name" TEXT NOT NULL,
+      "date" DATETIME NOT NULL,
+      "mealType" TEXT NOT NULL,
+      "notes" TEXT,
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `,
+  `CREATE INDEX IF NOT EXISTS "MealEvent_date_mealType_idx" ON "MealEvent"("date", "mealType")`,
+  `
+    CREATE TABLE IF NOT EXISTS "MealEventDish" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "eventId" TEXT NOT NULL,
+      "mealId" TEXT,
+      "formerMealId" TEXT,
+      "orphanedAt" DATETIME,
+      "posX" REAL,
+      "posY" REAL,
+      "detailsVisible" INTEGER NOT NULL DEFAULT 0,
+      "sortOrder" INTEGER NOT NULL DEFAULT 0,
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `,
+  `CREATE INDEX IF NOT EXISTS "MealEventDish_eventId_idx" ON "MealEventDish"("eventId")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "MealEventDish_mealId_key" ON "MealEventDish"("mealId") WHERE "mealId" IS NOT NULL`,
+  `
+    CREATE TABLE IF NOT EXISTS "MealEventItem" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "eventId" TEXT NOT NULL,
+      "dishId" TEXT NOT NULL,
+      "text" TEXT NOT NULL,
+      "sortOrder" INTEGER NOT NULL DEFAULT 0,
+      "dayOffset" INTEGER NOT NULL DEFAULT 0,
+      "doneAt" DATETIME,
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `,
+  `CREATE INDEX IF NOT EXISTS "MealEventItem_dishId_idx" ON "MealEventItem"("dishId")`,
+  `CREATE INDEX IF NOT EXISTS "MealEventItem_eventId_idx" ON "MealEventItem"("eventId")`,
+  `
+    CREATE TABLE IF NOT EXISTS "MealEventArrow" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "eventId" TEXT NOT NULL,
+      "sourceDishId" TEXT NOT NULL,
+      "sourceItemId" TEXT,
+      "targetDishId" TEXT NOT NULL,
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "MealEventArrow_sourceDishId_targetDishId_key" ON "MealEventArrow"("sourceDishId", "targetDishId")`,
+  `CREATE INDEX IF NOT EXISTS "MealEventArrow_eventId_idx" ON "MealEventArrow"("eventId")`,
+] as const;
+
 const SCHEMA_STATEMENTS = [
   `
     CREATE TABLE IF NOT EXISTS "Meal" (
@@ -483,6 +542,7 @@ const SCHEMA_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS "PantryGroceryLink_groceryItemId_idx" ON "PantryGroceryLink"("groceryItemId")`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "PantryAttention_one_active_per_item_idx" ON "PantryAttention"("pantryItemId") WHERE "active" = 1`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "PantryGroceryLink_one_active_per_item_idx" ON "PantryGroceryLink"("pantryItemId") WHERE "active" = 1`,
+  ...MEAL_EVENT_SCHEMA_STATEMENTS,
 ] as const;
 
 async function ensureMissingColumns(
@@ -561,7 +621,7 @@ async function mealSortOrderColumnNeedsRepair() {
   return rows[0]?.sortOrder === "sortOrder";
 }
 
-// FUTURE(meal-event): dish-graph tables (dishes, steps, arrows) are new tables created by bootstrap SQL here, not Meal columns.
+// The meal-event dish-graph tables live in MEAL_EVENT_SCHEMA_STATEMENTS above, not as Meal columns.
 async function rebuildMealTable() {
   await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS "Meal__legacy_sort_order_fix"`);
   await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS "Meal__rebuild"`);
@@ -870,6 +930,9 @@ export async function ensureDatabaseSchema(): Promise<void> {
     dailyUsageWarningDays: `ALTER TABLE "PantryItem" ADD COLUMN "dailyUsageWarningDays" INTEGER`,
   } as const;
 
+  await ensureMissingColumns("MealEventDish", {
+    formerMealId: `ALTER TABLE "MealEventDish" ADD COLUMN "formerMealId" TEXT`,
+  });
   await ensureMissingColumns("Meal", safeMealAlterStatements);
   await ensureMissingColumns("MealTypeProfile", safeMealTypeProfileAlterStatements);
   await ensureMissingColumns("MealTypeDefinition", safeMealTypeDefinitionAlterStatements);

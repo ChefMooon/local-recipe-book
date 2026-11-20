@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 const DATA_MANAGEMENT_QUERY_KEY_PREFIXES = [
   ["preferences"],
   ["meals"],
+  ["meal-events"],
   ["meal-types"],
   ["meal-sub-types"],
   ["recipes"],
@@ -32,7 +33,8 @@ export async function invalidateDataManagementQueries(
  * event-driven invalidations resolve keys through this map.
  */
 export const ENTITY_TO_QUERY_KEYS: Record<string, readonly string[]> = {
-  meal: ["meals", "stats", "prep-generator-meals"],
+  meal: ["meals", "stats", "prep-generator-meals", "meal-events"],
+  mealEvent: ["meal-events"],
   mealType: ["meal-types", "meals"],
   mealSubType: ["meal-sub-types"],
   recipe: ["recipes", "recipe", "stats"],

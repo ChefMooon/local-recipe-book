@@ -266,6 +266,7 @@ describe("MealService.applySlotBatchAction", () => {
     const targetMeals = [createSlotMealRow("target-1", 10, targetSlot)];
 
     const tx = {
+      mealEvent: { findFirst: vi.fn().mockResolvedValue(null) },
       $queryRawUnsafe: vi.fn().mockResolvedValue([{ value: "1" }]),
       meal: {
         findMany: vi
@@ -369,6 +370,7 @@ describe("MealService.applySlotBatchAction", () => {
     const targetMeals = [createSlotMealRow("target-1", 10, targetSlot)];
 
     const tx = {
+      mealEvent: { findFirst: vi.fn().mockResolvedValue(null) },
       $queryRawUnsafe: vi.fn().mockResolvedValue([{ value: "1" }]),
       meal: {
         findMany: vi
@@ -489,6 +491,14 @@ describe("MealService.updateMeal slot moves", () => {
       prismaMock.meal.update.mockResolvedValue(createMealRow("meal-1", 10));
       prismaMock.meal.aggregate.mockReset();
       prismaMock.meal.aggregate.mockResolvedValue({ _max: { sortOrder: 30 } });
+      // Slot-changing updates run in a transaction that also reconciles meal events.
+      prismaMock.$transaction.mockReset();
+      prismaMock.$transaction.mockImplementation(async (callback: (txArg: unknown) => unknown) =>
+        callback({
+          ...prismaMock,
+          mealEventDish: { findMany: vi.fn().mockResolvedValue([]) },
+        })
+      );
     });
 
     it("appends to the target slot when the date changes", async () => {

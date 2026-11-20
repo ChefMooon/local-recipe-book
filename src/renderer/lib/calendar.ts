@@ -504,7 +504,8 @@ export function eachDayInRange(from: Date, to: Date) {
 export function buildMonthCellAriaLabel(
   date: Date,
   profileContext: MealTypeProfileContext,
-  meals: EditableMeal[]
+  meals: EditableMeal[],
+  eventInfo: { kind: "event" | "reminder"; name: string }[] = []
 ) {
   const parts = [
     date.toLocaleDateString("default", {
@@ -527,6 +528,14 @@ export function buildMonthCellAriaLabel(
     parts.push("No meals planned");
   } else {
     parts.push(`${meals.length} meal${meals.length === 1 ? "" : "s"} planned`);
+  }
+
+  for (const info of eventInfo) {
+    parts.push(
+      info.kind === "event"
+        ? `Event day: ${info.name}`
+        : `Reminder: steps to do for ${info.name}`
+    );
   }
 
   return `${parts.join(". ")}.`;
@@ -838,6 +847,20 @@ export function toDateInputValue(date: Date) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+export function toDayKey(date: Date | string) {
+  return typeof date === "string" ? date : toDateInputValue(date);
+}
+
+export function formatMealEventDay(dateKey: string): string {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  if (!year || !month || !day) return dateKey;
+  return new Date(year, month - 1, day).toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
 }
 
 export function toRangeByView(view: "day" | "week" | "month", date: Date) {

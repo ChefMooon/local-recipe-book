@@ -10,12 +10,14 @@ import {
 } from "./core-index";
 import { PantryAttentionService } from "./services/pantry-attention-service";
 import { DataManagementService } from "./services/data-management-service";
+import { MealEventService } from "./services/meal-event-service";
 
 export type ApplicationServices = {
   preferenceService: PreferenceService;
   groceryService: GroceryService;
   prepListService: PrepListService;
   mealService: MealService;
+  mealEventService: MealEventService;
   mealSubTypeService: MealSubTypeService;
   mealTypeService: MealTypeService;
   recipeService: RecipeService;
@@ -40,6 +42,7 @@ export function createApplicationServices(): ApplicationServices {
     groceryService,
     prepListService,
     mealService,
+    mealEventService: new MealEventService(),
     mealSubTypeService,
     mealTypeService,
     recipeService,
@@ -66,6 +69,7 @@ export const preferenceService = defaultServices.preferenceService;
 export const groceryService = defaultServices.groceryService;
 export const prepListService = defaultServices.prepListService;
 export const mealService = defaultServices.mealService;
+export const mealEventService = defaultServices.mealEventService;
 export const mealSubTypeService = defaultServices.mealSubTypeService;
 export const mealTypeService = defaultServices.mealTypeService;
 export const recipeService = defaultServices.recipeService;

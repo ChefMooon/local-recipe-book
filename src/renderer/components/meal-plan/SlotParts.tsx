@@ -93,44 +93,42 @@ export function SlotActionsRow({
       {hasMultipleMeals ? (
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
-              aria-label={`Manage ${slotType} meals`}
-              className={`${styles.slotManageIconBtn}${desktopActionClass}`}
-              disabled={disabled}
-              onClick={() => onOpenSlotManager(slotDate, slotType)}
-              type="button"
-            >
-              <PencilSimple
-                aria-hidden="true"
-                className={styles.slotManageIcon}
-                size={18}
-                weight="regular"
-              />
-            </button>
+            {overflow ? (
+              <button
+                aria-expanded={overflow.isOpen}
+                aria-haspopup="menu"
+                aria-label={`More actions for ${slotType} meals`}
+                className={styles.slotOverflowBtn}
+                disabled={disabled}
+                onClick={overflow.onToggle}
+                type="button"
+              >
+                <DotsThreeVertical
+                  aria-hidden="true"
+                  size={18}
+                  weight="regular"
+                />
+              </button>
+            ) : (
+              <button
+                aria-label={`Manage ${slotType} meals`}
+                className={`${styles.slotManageIconBtn}${desktopActionClass}`}
+                disabled={disabled}
+                onClick={() => onOpenSlotManager(slotDate, slotType)}
+                type="button"
+              >
+                <PencilSimple
+                  aria-hidden="true"
+                  className={styles.slotManageIcon}
+                  size={18}
+                  weight="regular"
+                />
+              </button>
+            )}
           </TooltipTrigger>
-          <TooltipContent>Manage meals</TooltipContent>
-        </Tooltip>
-      ) : null}
-      {overflow && hasMultipleMeals ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              aria-expanded={overflow.isOpen}
-              aria-haspopup="menu"
-              aria-label={`More actions for ${slotType} meals`}
-              className={styles.slotOverflowBtn}
-              disabled={disabled}
-              onClick={overflow.onToggle}
-              type="button"
-            >
-              <DotsThreeVertical
-                aria-hidden="true"
-                size={18}
-                weight="regular"
-              />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>More slot actions</TooltipContent>
+          <TooltipContent>
+            {overflow ? "More slot actions" : "Manage meals"}
+          </TooltipContent>
         </Tooltip>
       ) : null}
       {hasMultipleMeals ? (

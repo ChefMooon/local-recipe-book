@@ -7,7 +7,7 @@ import {
 } from "react";
 import type { MouseEvent, RefObject } from "react";
 import { createPortal } from "react-dom";
-import { PencilSimple, Plus } from "@phosphor-icons/react";
+import { CalendarStar, PencilSimple, Plus } from "@phosphor-icons/react";
 
 import type { CalendarMealType } from "@/lib/calendar";
 import styles from "./meal-plan.module.css";
@@ -28,17 +28,19 @@ type SlotActionMenuProps = {
   menu: SlotActionMenuState | null;
   position: SlotActionMenuPosition | null;
   menuRef: RefObject<HTMLDivElement | null>;
-  firstItemRef: RefObject<HTMLButtonElement | null>;
   isApplyingDrop: boolean;
   onAddMeal: (day: Date, type: CalendarMealType) => void;
   onManage: (day: Date, type: CalendarMealType) => void;
+  /** The event pinned to the open slot, when there is one. */
+  event?: { id: string; name: string } | null;
+  onPlanEvent?: (day: Date, type: CalendarMealType) => void;
+  onOpenEvent?: (eventId: string) => void;
 };
 
 export function useSlotActionMenu() {
   const [menu, setMenu] = useState<SlotActionMenuState | null>(null);
   const [position, setPosition] = useState<SlotActionMenuPosition | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const firstItemRef = useRef<HTMLButtonElement>(null);
 
   const close = useCallback(() => {
     setMenu(null);
@@ -100,7 +102,19 @@ export function useSlotActionMenu() {
 
   useLayoutEffect(() => {
     if (menu && position) {
-      firstItemRef.current?.focus();
+      const firstVisibleItem = Array.from(
+        menuRef.current?.querySelectorAll<HTMLButtonElement>(
+          '[role="menuitem"]'
+        ) ?? []
+      ).find((item) => {
+        const style = window.getComputedStyle(item);
+        return (
+          !item.disabled &&
+          style.display !== "none" &&
+          style.visibility !== "hidden"
+        );
+      });
+      firstVisibleItem?.focus();
     }
   }, [menu, position]);
 
@@ -132,17 +146,19 @@ export function useSlotActionMenu() {
     };
   }, [close, menu]);
 
-  return { menu, position, menuRef, firstItemRef, toggle, close };
+  return { menu, position, menuRef, toggle, close };
 }
 
 export function SlotActionMenu({
   menu,
   position,
   menuRef,
-  firstItemRef,
   isApplyingDrop,
   onAddMeal,
   onManage,
+  event = null,
+  onPlanEvent,
+  onOpenEvent,
 }: SlotActionMenuProps) {
   if (!menu || !position || typeof document === "undefined") {
     return null;
@@ -157,10 +173,9 @@ export function SlotActionMenu({
       style={{ left: position.left, top: position.top }}
     >
       <button
-        className={styles.slotActionMenuItem}
+        className={`${styles.slotActionMenuItem} ${styles.slotActionMenuAddItem}`}
         disabled={isApplyingDrop}
         onClick={() => onAddMeal(menu.day, menu.type)}
-        ref={firstItemRef}
         role="menuitem"
         type="button"
       >
@@ -177,6 +192,29 @@ export function SlotActionMenu({
         <PencilSimple aria-hidden="true" size={17} weight="regular" />
         Manage meals
       </button>
+      {event && onOpenEvent ? (
+        <button
+          className={styles.slotActionMenuItem}
+          onClick={() => onOpenEvent(event.id)}
+          role="menuitem"
+          type="button"
+        >
+          <CalendarStar aria-hidden="true" size={17} weight="regular" />
+          Open event plan
+        </button>
+      ) : null}
+      {!event && onPlanEvent ? (
+        <button
+          className={styles.slotActionMenuItem}
+          disabled={isApplyingDrop}
+          onClick={() => onPlanEvent(menu.day, menu.type)}
+          role="menuitem"
+          type="button"
+        >
+          <CalendarStar aria-hidden="true" size={17} weight="regular" />
+          Plan as event
+        </button>
+      ) : null}
     </div>,
     document.body
   );
