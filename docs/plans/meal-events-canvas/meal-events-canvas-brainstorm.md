@@ -1,10 +1,10 @@
 ---
 name: Meal Events Canvas
 type: brainstorm
-status: DRAFT
+status: PLANNED
 ready_for_planning: yes
 created: 2026-11-11
-plans: []
+plans: [docs/plans/meal-events-canvas/meal-events-canvas-orc-plan.md]
 ---
 # Brainstorm Scope: Meal Events Canvas
 
