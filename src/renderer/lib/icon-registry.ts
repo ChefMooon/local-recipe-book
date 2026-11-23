@@ -1,5 +1,6 @@
 import {
   ArrowDown,
+  ArrowRight,
   ArrowUp,
   Bell,
   CalendarBlank,
@@ -44,7 +45,12 @@ export const QUICK_FILTER_ICON_REGISTRY = {
   clock: Clock,
 } satisfies Record<QuickFilterIconKey, PhosphorIconComponent>;
 
-export const MEAL_EVENT_ICON_KEYS = ["event", "event-day", "reminder"] as const;
+export const MEAL_EVENT_ICON_KEYS = [
+  "event",
+  "event-day",
+  "reminder",
+  "open",
+] as const;
 
 export type MealEventIconKey = (typeof MEAL_EVENT_ICON_KEYS)[number];
 
@@ -52,6 +58,7 @@ export const MEAL_EVENT_ICON_REGISTRY = {
   event: CookingPot,
   "event-day": Star,
   reminder: Bell,
+  open: ArrowRight,
 } satisfies Record<MealEventIconKey, PhosphorIconComponent>;
 export const MEAL_EVENT_PLAN_ICON_KEYS = [
   "lock",

@@ -15,36 +15,62 @@ export type SlotEventHeaderProps = {
 };
 
 export function SlotEventHeader({ event, onOpen }: SlotEventHeaderProps) {
+  const hasSteps = event.totalCount > 0;
+  const progressPercent = hasSteps
+    ? Math.min(100, Math.max(0, Math.round((event.doneCount / event.totalCount) * 100)))
+    : 0;
+
   return (
-    <div className={eventStyles.header} data-testid="slot-event-header">
-      <VisualIcon
-        aria-hidden="true"
-        className={eventStyles.headerIcon}
-        icon={MEAL_EVENT_ICON_REGISTRY.event}
-        size={18}
-      />
-      <span className={eventStyles.headerName} title={event.name}>
-        {event.name}
-      </span>
-      <span className={eventStyles.progress}>
-        <span aria-hidden="true">
-          {event.doneCount}/{event.totalCount}
+    <button
+      aria-label={`Open plan for ${event.name}`}
+      className={eventStyles.header}
+      data-testid="slot-event-header"
+      onClick={onOpen}
+      type="button"
+    >
+      <span className={eventStyles.headerMain}>
+        <VisualIcon
+          aria-hidden="true"
+          className={eventStyles.headerIcon}
+          icon={MEAL_EVENT_ICON_REGISTRY.event}
+          size={16}
+        />
+        <span className={eventStyles.headerName} title={event.name}>
+          {event.name}
         </span>
-        <span className="sr-only">
-          {event.doneCount} of {event.totalCount} steps done
+      </span>
+      <span className={eventStyles.headerMeta}>
+        <span className={eventStyles.progress}>
+          {hasSteps ? (
+            <span
+              aria-hidden="true"
+              className={eventStyles.progressTrack}
+              data-testid="slot-event-progress-track"
+            >
+              <span
+                className={eventStyles.progressFill}
+                style={{ width: `${progressPercent}%` }}
+              />
+            </span>
+          ) : null}
+          <span aria-hidden="true" className={eventStyles.progressText}>
+            {event.doneCount}/{event.totalCount}
+          </span>
+          <span className="sr-only">
+            {event.doneCount} of {event.totalCount} steps done
+          </span>
+        </span>
+        <span aria-hidden="true" className={eventStyles.openCue}>
+          <span className={eventStyles.openCueLabel}>Open plan</span>
+          <VisualIcon
+            aria-hidden="true"
+            className={eventStyles.openCueIcon}
+            icon={MEAL_EVENT_ICON_REGISTRY.open}
+            size={14}
+          />
         </span>
       </span>
-      <button
-        aria-label={`Open plan for ${event.name}`}
-        className={eventStyles.openButton}
-        onClick={onOpen}
-        type="button"
-      >
-        <span aria-hidden="true" className={eventStyles.openButtonShort}>Open</span>
-        <span className={eventStyles.openButtonFull}>Open plan</span>
-        <span className="sr-only">Open plan</span>
-      </button>
-    </div>
+    </button>
   );
 }
 

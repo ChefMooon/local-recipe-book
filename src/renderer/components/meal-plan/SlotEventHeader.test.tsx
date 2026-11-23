@@ -21,16 +21,37 @@ const event: MealEventSummary = {
 afterEach(cleanup);
 
 describe("SlotEventHeader", () => {
-  it("shows the name, progress and open button", () => {
+  it("renders a whole-card button with name, progress bar, and step count", () => {
     const onOpen = vi.fn();
     render(<SlotEventHeader event={event} onOpen={onOpen} />);
 
+    const cardButton = screen.getByRole("button", {
+      name: "Open plan for Christmas Dinner",
+    });
+    expect(cardButton.getAttribute("data-testid")).toBe("slot-event-header");
     expect(screen.getByText("Christmas Dinner")).toBeTruthy();
     expect(screen.getByText("5 of 14 steps done")).toBeTruthy();
     expect(screen.getByText("5/14").getAttribute("aria-hidden")).toBe("true");
 
-    fireEvent.click(screen.getByRole("button", { name: "Open plan for Christmas Dinner" }));
+    const track = screen.getByTestId("slot-event-progress-track");
+    expect(track.getAttribute("aria-hidden")).toBe("true");
+    expect((track.firstElementChild as HTMLElement).style.width).toBe("36%");
+
+    fireEvent.click(screen.getByText("Christmas Dinner"));
     expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("omits the progress track when there are no steps yet", () => {
+    render(
+      <SlotEventHeader
+        event={{ ...event, doneCount: 0, totalCount: 0 }}
+        onOpen={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByTestId("slot-event-progress-track")).toBeNull();
+    expect(screen.getByText("0/0").getAttribute("aria-hidden")).toBe("true");
+    expect(screen.getByText("0 of 0 steps done")).toBeTruthy();
   });
 });
 
