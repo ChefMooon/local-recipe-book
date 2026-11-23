@@ -7,6 +7,7 @@ import {
   type GroceryList,
   formatListDate,
 } from "@/lib/grocery";
+import { BufferedInput } from "@/components/ui/buffered-input";
 import {
   Tooltip,
   TooltipContent,
@@ -45,7 +46,6 @@ export function ListEditor({
 }: Props) {
   const defaultDate = new Date().toISOString().slice(0, 10);
   const [editingName, setEditingName] = useState(false);
-  const [nameValue, setNameValue] = useState(list.name);
   const [editingDate, setEditingDate] = useState(false);
   const [dateValue, setDateValue] = useState(
     list.date ? list.date.slice(0, 10) : defaultDate
@@ -61,8 +61,8 @@ export function ListEditor({
   const nameInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    setNameValue(list.name);
-  }, [list.id, list.name]);
+    setEditingName(false);
+  }, [list.id]);
 
   useEffect(() => {
     setDateValue(list.date ? list.date.slice(0, 10) : defaultDate);
@@ -77,14 +77,6 @@ export function ListEditor({
 
   const checkedCount = list.items.filter((item) => item.checked).length;
   const pct = listProgress(list.items);
-
-  const saveName = async () => {
-    if (readOnly) { setNameValue(list.name); setEditingName(false); return; }
-    if (nameValue.trim() && nameValue !== list.name) {
-      await onUpdateList(list.id, { name: nameValue.trim() });
-    }
-    setEditingName(false);
-  };
 
   const moveItem = async (index: number, delta: -1 | 1) => {
     if (readOnly) return;
@@ -152,25 +144,21 @@ export function ListEditor({
         <div className={styles.editorHeader}>
           <div className={styles.editorTitleRow}>
             {editingName ? (
-              <input
+              <BufferedInput
+                allowEmpty={false}
                 aria-label="List name"
                 className={styles.editorNameInput}
+                commitOnEnter
+                debounceMs={null}
                 disabled={readOnly}
-                onBlur={() => {
-                  void saveName();
-                }}
-                onChange={(event) => setNameValue(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    void saveName();
-                  }
-                  if (event.key === "Escape") {
-                    setNameValue(list.name);
-                    setEditingName(false);
-                  }
-                }}
+                entityKey={`${list.id}:name`}
+                onBlur={() => setEditingName(false)}
+                onCancel={() => setEditingName(false)}
+                onCommit={(name) => onUpdateList(list.id, { name })}
+                onEnterCommit={() => setEditingName(false)}
                 ref={nameInputRef}
-                value={nameValue}
+                serverValue={list.name}
+                trimOnCommit
               />
             ) : (
               <h2
@@ -260,9 +248,7 @@ export function ListEditor({
               onDragStartItem={setDraggedItemId}
               onDropItem={(itemId, position) => void dropItem(itemId, position)}
               onMove={(delta) => void moveItem(index, delta)}
-              onUpdate={(changes) =>
-                void onUpdateItem(list.id, item.id, changes)
-              }
+              onUpdate={(changes) => onUpdateItem(list.id, item.id, changes)}
               total={list.items.length}
             />
           ))}

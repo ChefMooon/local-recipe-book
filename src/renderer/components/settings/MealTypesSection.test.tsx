@@ -317,4 +317,25 @@ describe("MealTypesSection", () => {
       expect(apiMocks.updateMealTypeDefinition).toHaveBeenCalledTimes(0);
     });
   });
+
+  it("does not uppercase hex color input on change and normalizes on blur", async () => {
+    renderWithQueryClient();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Update profile" })
+    );
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Update default meal type profile",
+    });
+    const modal = within(dialog);
+    const hexInputs = modal.getAllByLabelText("Color hex code") as HTMLInputElement[];
+    const profileHex = hexInputs[0];
+
+    fireEvent.change(profileHex, { target: { value: "#3b5e45" } });
+    expect(profileHex.value).toBe("#3b5e45");
+
+    fireEvent.blur(profileHex);
+    expect(profileHex.value).toBe("#3B5E45");
+  });
 });

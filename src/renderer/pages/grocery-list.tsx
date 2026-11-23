@@ -1,5 +1,5 @@
 import { fetchGroceryLists } from "@/lib/offline/snapshot-queries";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ShoppingCart } from "@phosphor-icons/react";
 import { useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -159,6 +159,29 @@ export default function GroceryListPage() {
     }
   };
 
+  const listMutationInFlightRef = useRef<Map<string, Promise<unknown>>>(new Map());
+  const listMutationVersionRef = useRef<Map<string, number>>(new Map());
+
+  const runSerializedListMutation = <T,>(
+    listId: string,
+    work: () => Promise<T>
+  ): { version: number; promise: Promise<T> } => {
+    const version = (listMutationVersionRef.current.get(listId) ?? 0) + 1;
+    listMutationVersionRef.current.set(listId, version);
+    const previous = listMutationInFlightRef.current.get(listId);
+    const next = previous ? previous.then(work, work) : work();
+    const tracked = next.finally(() => {
+      if (listMutationInFlightRef.current.get(listId) === tracked) {
+        listMutationInFlightRef.current.delete(listId);
+      }
+    });
+    listMutationInFlightRef.current.set(listId, tracked);
+    return { version, promise: next };
+  };
+
+  const isLatestListMutation = (listId: string, version: number) =>
+    listMutationVersionRef.current.get(listId) === version;
+
   const patchList = async (id: string, payload: Partial<GroceryList>) => {
     if (offline.groceryQueueEnabled) { await submitQueued({ type: "list.update", listId: id, patch: payload }, `Update ${lists.find((list) => list.id === id)?.name ?? "grocery list"}`); return; }
     if (offline.groceryWritesLocked) throw new Error("Grocery editing is unavailable while offline in read-only mode.");
@@ -177,17 +200,25 @@ export default function GroceryListPage() {
     );
     setListCache(id, (list) => ({ ...list, ...payload }));
 
+    const { version, promise } = runSerializedListMutation(id, () =>
+      fetchJson<{ data: GroceryList }>(`/api/grocery-lists/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      })
+    );
+
     try {
-      const response = await fetchJson<{ data: GroceryList }>(
-        `/api/grocery-lists/${id}`,
-        {
-          method: "PATCH",
-          body: JSON.stringify(payload),
-        }
-      );
-      syncList(response.data);
+      const response = await promise;
+      if (isLatestListMutation(id, version)) {
+        syncList(response.data);
+      }
     } catch (error) {
-      rollbackListSnapshots(previousLists, previousList, id);
+      if (isLatestListMutation(id, version)) {
+        rollbackListSnapshots(previousLists, previousList, id);
+      } else {
+        void queryClient.invalidateQueries?.({ queryKey: listsQueryKey });
+        void queryClient.invalidateQueries?.({ queryKey: ["grocery-list", id] });
+      }
       throw error;
     }
   };
@@ -223,17 +254,28 @@ export default function GroceryListPage() {
     );
     setListCache(listId, applyItemUpdate);
 
-    try {
-      const response = await fetchJson<{ data: GroceryList }>(
+    const { version, promise } = runSerializedListMutation(listId, () =>
+      fetchJson<{ data: GroceryList }>(
         `/api/grocery-lists/${listId}/items/${itemId}`,
         {
           method: "PATCH",
           body: JSON.stringify(payload),
         }
-      );
-      syncList(response.data);
+      )
+    );
+
+    try {
+      const response = await promise;
+      if (isLatestListMutation(listId, version)) {
+        syncList(response.data);
+      }
     } catch (error) {
-      rollbackListSnapshots(previousLists, previousList, listId);
+      if (isLatestListMutation(listId, version)) {
+        rollbackListSnapshots(previousLists, previousList, listId);
+      } else {
+        void queryClient.invalidateQueries?.({ queryKey: listsQueryKey });
+        void queryClient.invalidateQueries?.({ queryKey: ["grocery-list", listId] });
+      }
       throw error;
     }
   };
@@ -332,8 +374,8 @@ export default function GroceryListPage() {
                   );
                   setListCache(listId, applyCreate);
 
-                  try {
-                    const response = await fetchJson<{ data: GroceryList }>(
+                  const { version, promise } = runSerializedListMutation(listId, () =>
+                    fetchJson<{ data: GroceryList }>(
                       `/api/grocery-lists/${listId}/items`,
                       {
                         method: "POST",
@@ -347,10 +389,21 @@ export default function GroceryListPage() {
                           checked: false,
                         }),
                       }
-                    );
-                    syncList(response.data);
+                    )
+                  );
+
+                  try {
+                    const response = await promise;
+                    if (isLatestListMutation(listId, version)) {
+                      syncList(response.data);
+                    }
                   } catch (error) {
-                    rollbackListSnapshots(previousLists, previousList, listId);
+                    if (isLatestListMutation(listId, version)) {
+                      rollbackListSnapshots(previousLists, previousList, listId);
+                    } else {
+                      void queryClient.invalidateQueries?.({ queryKey: listsQueryKey });
+                      void queryClient.invalidateQueries?.({ queryKey: ["grocery-list", listId] });
+                    }
                     throw error;
                   }
                 }}
@@ -373,16 +426,27 @@ export default function GroceryListPage() {
                   );
                   setListCache(listId, applyDelete);
 
-                  try {
-                    const response = await fetchJson<{ data: GroceryList }>(
+                  const { version, promise } = runSerializedListMutation(listId, () =>
+                    fetchJson<{ data: GroceryList }>(
                       `/api/grocery-lists/${listId}/items/${itemId}`,
                       {
                         method: "DELETE",
                       }
-                    );
-                    syncList(response.data);
+                    )
+                  );
+
+                  try {
+                    const response = await promise;
+                    if (isLatestListMutation(listId, version)) {
+                      syncList(response.data);
+                    }
                   } catch (error) {
-                    rollbackListSnapshots(previousLists, previousList, listId);
+                    if (isLatestListMutation(listId, version)) {
+                      rollbackListSnapshots(previousLists, previousList, listId);
+                    } else {
+                      void queryClient.invalidateQueries?.({ queryKey: listsQueryKey });
+                      void queryClient.invalidateQueries?.({ queryKey: ["grocery-list", listId] });
+                    }
                     throw error;
                   }
                 }}
@@ -449,17 +513,28 @@ export default function GroceryListPage() {
                   );
                   setListCache(listId, applyReorder);
 
-                  try {
-                    const response = await fetchJson<{ data: GroceryList }>(
+                  const { version, promise } = runSerializedListMutation(listId, () =>
+                    fetchJson<{ data: GroceryList }>(
                       `/api/grocery-lists/${listId}/reorder`,
                       {
                         method: "POST",
                         body: JSON.stringify({ itemIds }),
                       }
-                    );
-                    syncList(response.data);
+                    )
+                  );
+
+                  try {
+                    const response = await promise;
+                    if (isLatestListMutation(listId, version)) {
+                      syncList(response.data);
+                    }
                   } catch (error) {
-                    rollbackListSnapshots(previousLists, previousList, listId);
+                    if (isLatestListMutation(listId, version)) {
+                      rollbackListSnapshots(previousLists, previousList, listId);
+                    } else {
+                      void queryClient.invalidateQueries?.({ queryKey: listsQueryKey });
+                      void queryClient.invalidateQueries?.({ queryKey: ["grocery-list", listId] });
+                    }
                     throw error;
                   }
                 }}

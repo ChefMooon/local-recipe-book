@@ -83,24 +83,34 @@ function ColorSwatches(props: {
         <input
           aria-label="Color hex code"
           className={styles.select}
-          onChange={(event) => props.onChange(event.target.value.toUpperCase())}
+          onBlur={(event) => {
+            const normalized = event.target.value.trim().toUpperCase();
+            if (normalized !== props.value) {
+              props.onChange(normalized);
+            }
+          }}
+          onChange={(event) => props.onChange(event.target.value)}
           placeholder="#E8885A"
+          style={{ textTransform: "uppercase" }}
           type="text"
           value={props.value}
         />
       </div>
       <div className={styles.subTypeSwatchRow}>
-        {PRESET_COLORS.map((color) => (
-          <button
-            aria-label={`Select ${color}`}
-            aria-pressed={props.value === color}
-            className={`${styles.subTypeSwatch} ${props.value === color ? styles.subTypeSwatchActive : ""}`}
-            key={color}
-            onClick={() => props.onChange(color)}
-            style={{ backgroundColor: color }}
-            type="button"
-          />
-        ))}
+        {PRESET_COLORS.map((color) => {
+          const selected = props.value.trim().toUpperCase() === color;
+          return (
+            <button
+              aria-label={`Select ${color}`}
+              aria-pressed={selected}
+              className={`${styles.subTypeSwatch} ${selected ? styles.subTypeSwatchActive : ""}`}
+              key={color}
+              onClick={() => props.onChange(color)}
+              style={{ backgroundColor: color }}
+              type="button"
+            />
+          );
+        })}
       </div>
     </div>
   );

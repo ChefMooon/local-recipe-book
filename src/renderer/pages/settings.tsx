@@ -224,6 +224,8 @@ export default function SettingsPage() {
   } = useSettingsController({ preferences });
   const householdTimerRef = useRef<number | null>(null);
   const notesTimerRef = useRef<number | null>(null);
+  const householdRevisionRef = useRef(0);
+  const notesRevisionRef = useRef(0);
   const [householdSizeDraft, setHouseholdSizeDraft] = useState(2);
   const [householdSizeDirty, setHouseholdSizeDirty] = useState(false);
   const [householdScheduled, setHouseholdScheduled] = useState(false);
@@ -672,16 +674,21 @@ export default function SettingsPage() {
   }, [householdScheduled, notesScheduled, pendingSaves, saveError]);
 
   const scheduleHouseholdSave = (value: number) => {
+    const revision = ++householdRevisionRef.current;
     setHouseholdSizeDraft(value);
     setHouseholdSizeDirty(true);
     setHouseholdScheduled(true);
     clearSaveError();
     clearBrowserTimer(householdTimerRef);
     householdTimerRef.current = window.setTimeout(async () => {
-      setHouseholdScheduled(false);
+      if (revision === householdRevisionRef.current) {
+        setHouseholdScheduled(false);
+      }
       try {
         await commitPatch({ householdSize: value }, false);
-        setHouseholdSizeDirty(false);
+        if (revision === householdRevisionRef.current) {
+          setHouseholdSizeDirty(false);
+        }
       } catch {
         // pill handles autosave errors
       }
@@ -689,16 +696,21 @@ export default function SettingsPage() {
   };
 
   const scheduleNotesSave = (value: string) => {
+    const revision = ++notesRevisionRef.current;
     setPlanningNotesDraft(value);
     setPlanningNotesDirty(true);
     setNotesScheduled(true);
     clearSaveError();
     clearBrowserTimer(notesTimerRef);
     notesTimerRef.current = window.setTimeout(async () => {
-      setNotesScheduled(false);
+      if (revision === notesRevisionRef.current) {
+        setNotesScheduled(false);
+      }
       try {
         await commitPatch({ planningNotes: value }, false);
-        setPlanningNotesDirty(false);
+        if (revision === notesRevisionRef.current) {
+          setPlanningNotesDirty(false);
+        }
       } catch {
         // pill handles autosave errors
       }
@@ -790,6 +802,8 @@ export default function SettingsPage() {
 
   const handleReset = async () => {
     try {
+      householdRevisionRef.current += 1;
+      notesRevisionRef.current += 1;
       clearBrowserTimer(householdTimerRef);
       clearBrowserTimer(notesTimerRef);
       setHouseholdScheduled(false);

@@ -1,7 +1,8 @@
-import { useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent } from "react";
 import { ArrowDown, ArrowUp, CaretDown, CaretUp, DotsSixVertical, X } from "@phosphor-icons/react";
 
 import { CATEGORIES, UNITS, type GroceryItem } from "@/lib/grocery";
+import { BufferedInput } from "@/components/ui/buffered-input";
 import {
   Tooltip,
   TooltipContent,
@@ -16,7 +17,7 @@ type Props = {
   index: number;
   total: number;
   dropPosition: "before" | "after" | null;
-  onUpdate: (changes: Partial<GroceryItem>) => void;
+  onUpdate: (changes: Partial<GroceryItem>) => void | Promise<void>;
   onDelete: () => void;
   onMove: (delta: -1 | 1) => void;
   onDragStartItem: (itemId: string) => void;
@@ -41,6 +42,8 @@ export function ItemRow({
 }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const deletingRef = useRef(false);
+  const shouldFlushOnUnmount = () => !deletingRef.current;
 
   const getDropPosition = (event: DragEvent<HTMLDivElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -82,24 +85,29 @@ export function ItemRow({
           onChange={(event) => { if (!readOnly) onUpdate({ checked: event.target.checked }); }}
           type="checkbox"
         />
-        <input
+        <BufferedInput
+          allowEmpty={false}
           aria-label="Item name"
-          disabled={readOnly}
           className={`${styles.itemNameInput} ${item.checked ? styles.itemDone : ""}`}
-          onChange={(event) => { if (!readOnly) onUpdate({ name: event.target.value }); }}
+          disabled={readOnly}
+          entityKey={`${item.id}:name`}
+          onCommit={(name) => onUpdate({ name })}
           placeholder="Item name..."
-          value={item.name}
+          serverValue={item.name}
+          shouldFlushOnUnmount={shouldFlushOnUnmount}
         />
         <div className={styles.itemQtyRow}>
-          <input
+          <BufferedInput
             aria-label={`Quantity for ${item.name}`}
-            disabled={readOnly}
             className={styles.itemQtyInput}
+            disabled={readOnly}
+            entityKey={`${item.id}:qty`}
             min="0"
-            onChange={(event) => { if (!readOnly) onUpdate({ qty: event.target.value }); }}
+            onCommit={(qty) => onUpdate({ qty })}
             placeholder="Qty"
+            serverValue={item.qty ?? ""}
+            shouldFlushOnUnmount={shouldFlushOnUnmount}
             type="text"
-            value={item.qty ?? ""}
           />
           <select
             aria-label={`Unit for ${item.name}`}
@@ -156,7 +164,16 @@ export function ItemRow({
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <button aria-label={`Remove ${item.name}`} className={`${styles.iconBtn} ${styles.itemDeleteBtn}`} disabled={readOnly} onClick={onDelete} type="button">
+              <button
+                aria-label={`Remove ${item.name}`}
+                className={`${styles.iconBtn} ${styles.itemDeleteBtn}`}
+                disabled={readOnly}
+                onClick={() => {
+                  deletingRef.current = true;
+                  onDelete();
+                }}
+                type="button"
+              >
                 <X aria-hidden="true" size={18} />
               </button>
             </TooltipTrigger>
@@ -168,24 +185,28 @@ export function ItemRow({
         <div className={styles.itemRowExtra}>
           <div className={styles.itemExtraField}>
             <label className={styles.itemExtraLabel}>Notes / Brand</label>
-            <input
+            <BufferedInput
               aria-label={`Notes for ${item.name}`}
-              disabled={readOnly}
               className={styles.itemExtraInput}
-              onChange={(event) => { if (!readOnly) onUpdate({ notes: event.target.value }); }}
+              disabled={readOnly}
+              entityKey={`${item.id}:notes`}
+              onCommit={(notes) => onUpdate({ notes })}
               placeholder="e.g. Free-range, organic..."
-              value={item.notes ?? ""}
+              serverValue={item.notes ?? ""}
+              shouldFlushOnUnmount={shouldFlushOnUnmount}
             />
           </div>
           <div className={styles.itemExtraField}>
             <label className={styles.itemExtraLabel}>Linked Meal</label>
-            <input
+            <BufferedInput
               aria-label={`Linked meal for ${item.name}`}
-              disabled={readOnly}
               className={styles.itemExtraInput}
-              onChange={(event) => { if (!readOnly) onUpdate({ meal: event.target.value }); }}
+              disabled={readOnly}
+              entityKey={`${item.id}:meal`}
+              onCommit={(meal) => onUpdate({ meal })}
               placeholder="e.g. Roast Chicken"
-              value={item.meal ?? ""}
+              serverValue={item.meal ?? ""}
+              shouldFlushOnUnmount={shouldFlushOnUnmount}
             />
           </div>
         </div>

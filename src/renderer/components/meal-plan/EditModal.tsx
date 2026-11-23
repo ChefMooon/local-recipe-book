@@ -256,8 +256,17 @@ export function EditModal({
   useEffect(() => {
     if (confirmLargeRun) largeRunConfirmRef.current?.focus();
   }, [confirmLargeRun]);
+  const normalizeIngredientsForSubmit = (ingredients: MealIngredient[]) =>
+    ingredients.map((ingredient) => ({
+      ...ingredient,
+      name: ingredient.name.trim(),
+      quantity: ingredient.quantity?.trim() || null,
+      notes: ingredient.notes?.trim() || null,
+    }));
+
   const submitMeal = async () => {
     if (readOnly) return;
+    const normalizedIngredients = normalizeIngredientsForSubmit(form.ingredients);
     if (canCreateRun && repeatActive && runDates.length > 0) {
       if (runDates.length > 25 && !confirmLargeRun) {
         setConfirmLargeRun(true);
@@ -266,7 +275,10 @@ export function EditModal({
       setRunPending(true);
       setRunError(null);
       try {
-        await onCreateRun?.({ ...form, name: form.name.trim() }, runDates);
+        await onCreateRun?.(
+          { ...form, name: form.name.trim(), ingredients: normalizedIngredients },
+          runDates
+        );
         onClose();
       } catch {
         setRunError("Couldn't create the repeated meals. Nothing was added. Try again.");
@@ -278,7 +290,11 @@ export function EditModal({
     }
     setIsSaving(true);
     try {
-      await onSave({ ...form, name: isLinked ? (form.linkedRecipe?.title ?? form.name) : form.name.trim() });
+      await onSave({
+        ...form,
+        name: isLinked ? (form.linkedRecipe?.title ?? form.name) : form.name.trim(),
+        ingredients: normalizedIngredients,
+      });
       onClose();
     } finally {
       setIsSaving(false);
@@ -559,7 +575,13 @@ export function EditModal({
                 aria-label="Save as Recipe"
                 className={`${styles.btnSaveAsRecipe} ${styles.footerActionButton}`}
                 disabled={readOnly || isSaving || !form.name.trim()}
-                onClick={() => onSaveAsRecipe({ ...form, name: form.name.trim() })}
+                onClick={() =>
+                  onSaveAsRecipe({
+                    ...form,
+                    name: form.name.trim(),
+                    ingredients: normalizeIngredientsForSubmit(form.ingredients),
+                  })
+                }
                 title="Save as Recipe"
                 type="button"
               >
@@ -1153,8 +1175,14 @@ export function EditModal({
                           <input
                             className={`${styles.formInput} ${styles.ingredientEditorInput}`}
                             key={`ingredient-qty-${index}`}
+                            onBlur={(event) => {
+                              const trimmed = event.target.value.trim() || null;
+                              if (trimmed !== ingredient.quantity) {
+                                updateIngredient(index, "quantity", trimmed);
+                              }
+                            }}
                             onChange={(event) =>
-                              updateIngredient(index, "quantity", event.target.value.trim() || null)
+                              updateIngredient(index, "quantity", event.target.value || null)
                             }
                             placeholder="1"
                             value={ingredient.quantity ?? ""}
@@ -1184,8 +1212,14 @@ export function EditModal({
                           <input
                             className={`${styles.formInput} ${styles.ingredientEditorInput}`}
                             key={`ingredient-notes-${index}`}
+                            onBlur={(event) => {
+                              const trimmed = event.target.value.trim() || null;
+                              if (trimmed !== ingredient.notes) {
+                                updateIngredient(index, "notes", trimmed);
+                              }
+                            }}
                             onChange={(event) =>
-                              updateIngredient(index, "notes", event.target.value.trim() || null)
+                              updateIngredient(index, "notes", event.target.value || null)
                             }
                             placeholder="optional"
                             value={ingredient.notes ?? ""}

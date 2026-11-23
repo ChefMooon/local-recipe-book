@@ -604,4 +604,59 @@ describe("EditModal", () => {
     expect((mealTypeBadge as HTMLElement).style.color).toBe("");
     expect(container).not.toHaveTextContent("disabled=");
   });
+
+  it("allows spaces while typing ingredient quantity and notes and trims on save", async () => {
+    const onSave = vi.fn(async () => undefined);
+    render(
+      <EditModal
+        meal={{
+          ...editableMeal,
+          ingredients: [
+            {
+              name: "Flour",
+              quantity: "1",
+              unit: "cup",
+              group: null,
+              notes: "",
+              order: 0,
+            },
+          ],
+        }}
+        mealSubTypes={[]}
+        mealTypeProfiles={mealTypeProfiles}
+        onClose={vi.fn()}
+        onDelete={vi.fn(async () => undefined)}
+        onSave={onSave}
+      />
+    );
+
+    const qtyInput = screen.getByPlaceholderText("1") as HTMLInputElement;
+    const notesInput = screen.getByPlaceholderText("optional") as HTMLInputElement;
+
+    fireEvent.change(qtyInput, { target: { value: "1 " } });
+    expect(qtyInput.value).toBe("1 ");
+    fireEvent.change(qtyInput, { target: { value: "1 1/2 " } });
+    expect(qtyInput.value).toBe("1 1/2 ");
+
+    fireEvent.change(notesInput, { target: { value: "finely " } });
+    expect(notesInput.value).toBe("finely ");
+    fireEvent.change(notesInput, { target: { value: " finely chopped " } });
+    expect(notesInput.value).toBe(" finely chopped ");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ingredients: [
+            expect.objectContaining({
+              name: "Flour",
+              quantity: "1 1/2",
+              notes: "finely chopped",
+            }),
+          ],
+        })
+      )
+    );
+  });
 });

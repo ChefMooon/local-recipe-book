@@ -31,6 +31,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { BufferedInput, BufferedTextarea } from "@/components/ui/buffered-input";
 import { Button } from "@/components/ui/button";
 import { ModalShell } from "@/components/ui/ModalShell";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -501,6 +502,30 @@ export default function PrepListsPage() {
     queryClient.setQueryData(["prep-list", listId], previousList);
   };
 
+  const listMutationInFlightRef = useRef<Map<string, Promise<unknown>>>(new Map());
+  const listMutationVersionRef = useRef<Map<string, number>>(new Map());
+  const deletingItemIdsRef = useRef<Set<string>>(new Set());
+
+  const runSerializedListMutation = <T,>(
+    listId: string,
+    work: () => Promise<T>
+  ): { version: number; promise: Promise<T> } => {
+    const version = (listMutationVersionRef.current.get(listId) ?? 0) + 1;
+    listMutationVersionRef.current.set(listId, version);
+    const previous = listMutationInFlightRef.current.get(listId);
+    const next = previous ? previous.then(work, work) : work();
+    const tracked = next.finally(() => {
+      if (listMutationInFlightRef.current.get(listId) === tracked) {
+        listMutationInFlightRef.current.delete(listId);
+      }
+    });
+    listMutationInFlightRef.current.set(listId, tracked);
+    return { version, promise: next };
+  };
+
+  const isLatestListMutation = (listId: string, version: number) =>
+    listMutationVersionRef.current.get(listId) === version;
+
   const patchList = async (id: string, payload: Partial<PrepList>) => {
     if (writesLocked || isServerUnreachable()) return;
     const previousLists = queryClient.getQueryData<PrepList[]>(listsQueryKey);
@@ -514,17 +539,25 @@ export default function PrepListsPage() {
     );
     setListCache(id, (list) => ({ ...list, ...payload }));
 
+    const { version, promise } = runSerializedListMutation(id, () =>
+      fetchJson<{ data: PrepList }>(`/api/prep-lists/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      })
+    );
+
     try {
-      const response = await fetchJson<{ data: PrepList }>(
-        `/api/prep-lists/${id}`,
-        {
-          method: "PATCH",
-          body: JSON.stringify(payload),
-        }
-      );
-      syncList(response.data);
+      const response = await promise;
+      if (isLatestListMutation(id, version)) {
+        syncList(response.data);
+      }
     } catch (error) {
-      rollback(previousLists, previousList, id);
+      if (isLatestListMutation(id, version)) {
+        rollback(previousLists, previousList, id);
+      } else {
+        void queryClient.invalidateQueries?.({ queryKey: listsQueryKey });
+        void queryClient.invalidateQueries?.({ queryKey: ["prep-list", id] });
+      }
       throw error;
     }
   };
@@ -649,17 +682,28 @@ export default function PrepListsPage() {
     );
     setListCache(listId, applyItemUpdate);
 
-    try {
-      const response = await fetchJson<{ data: PrepList }>(
+    const { version, promise } = runSerializedListMutation(listId, () =>
+      fetchJson<{ data: PrepList }>(
         `/api/prep-lists/${listId}/items/${itemId}`,
         {
           method: "PATCH",
           body: JSON.stringify(payload),
         }
-      );
-      syncList(response.data);
+      )
+    );
+
+    try {
+      const response = await promise;
+      if (isLatestListMutation(listId, version)) {
+        syncList(response.data);
+      }
     } catch (error) {
-      rollback(previousLists, previousList, listId);
+      if (isLatestListMutation(listId, version)) {
+        rollback(previousLists, previousList, listId);
+      } else {
+        void queryClient.invalidateQueries?.({ queryKey: listsQueryKey });
+        void queryClient.invalidateQueries?.({ queryKey: ["prep-list", listId] });
+      }
       throw error;
     }
   };
@@ -910,13 +954,23 @@ export default function PrepListsPage() {
 
   const deleteItem = async (listId: string, itemId: string) => {
     if (writesLocked) return;
-    const response = await fetchJson<{ data: PrepList }>(
-      `/api/prep-lists/${listId}/items/${itemId}`,
-      {
-        method: "DELETE",
-      }
+    deletingItemIdsRef.current.add(itemId);
+    const { version, promise } = runSerializedListMutation(listId, () =>
+      fetchJson<{ data: PrepList }>(
+        `/api/prep-lists/${listId}/items/${itemId}`,
+        {
+          method: "DELETE",
+        }
+      )
     );
-    syncList(response.data);
+    try {
+      const response = await promise;
+      if (isLatestListMutation(listId, version)) {
+        syncList(response.data);
+      }
+    } finally {
+      deletingItemIdsRef.current.delete(itemId);
+    }
   };
 
   const regenerateSelectedList = async () => {
@@ -1098,22 +1152,17 @@ export default function PrepListsPage() {
           <div className={styles.editorPanel} key={selectedList.id}>
             <div className={`${styles.editorHeader} ${styles.prepEditorHeader}`}>
               <div className={styles.editorTitleRow}>
-                <textarea
+                <BufferedTextarea
+                  allowEmpty={false}
                   aria-label="Prep list name"
                   className={styles.editorNameInput}
+                  commitOnEnter
                   disabled={writesLocked}
-                  onBlur={(event) => {
-                    if (
-                      event.target.value.trim() &&
-                      event.target.value.trim() !== selectedList.name
-                    ) {
-                      void patchList(selectedList.id, {
-                        name: event.target.value.trim(),
-                      });
-                    }
-                  }}
-                  defaultValue={selectedList.name}
+                  entityKey={`${selectedList.id}:name`}
+                  onCommit={(name) => patchList(selectedList.id, { name })}
                   rows={1}
+                  serverValue={selectedList.name}
+                  trimOnCommit
                 />
                 <div className={styles.editorHeaderMeta}>
                   <span
@@ -1304,44 +1353,53 @@ export default function PrepListsPage() {
                       }
                       type="checkbox"
                     />
-                    <input
+                    <BufferedInput
+                      allowEmpty={false}
                       aria-label="Prep item name"
                       className={`${styles.itemNameInput} ${item.checked ? styles.itemDone : ""}`}
-                      defaultValue={item.name}
                       disabled={writesLocked}
-                      onBlur={(event) => {
-                        const nextName = event.target.value.trim();
-                        if (nextName && nextName !== item.name) {
-                          void patchItem(selectedList.id, item.id, {
-                            name: nextName,
-                          });
-                        }
-                      }}
+                      entityKey={`${item.id}:name`}
+                      onCommit={(name) =>
+                        patchItem(selectedList.id, item.id, { name })
+                      }
+                      serverValue={item.name}
+                      shouldFlushOnUnmount={() =>
+                        !deletingItemIdsRef.current.has(item.id)
+                      }
+                      trimOnCommit
                     />
                     <div className={styles.itemQtyRow}>
-                      <input
+                      <BufferedInput
                         aria-label={`Quantity for ${item.name}`}
                         className={styles.itemQtyInput}
-                        defaultValue={item.qty ?? ""}
                         disabled={writesLocked}
-                        onBlur={(event) =>
-                          void patchItem(selectedList.id, item.id, {
-                            qty: event.target.value || null,
+                        entityKey={`${item.id}:qty`}
+                        onCommit={(qty) =>
+                          patchItem(selectedList.id, item.id, {
+                            qty: qty || null,
                           })
                         }
                         placeholder="qty"
+                        serverValue={item.qty ?? ""}
+                        shouldFlushOnUnmount={() =>
+                          !deletingItemIdsRef.current.has(item.id)
+                        }
                       />
-                      <input
+                      <BufferedInput
                         aria-label={`Unit for ${item.name}`}
                         className={styles.itemUnitSelect}
-                        defaultValue={item.unit ?? ""}
                         disabled={writesLocked}
-                        onBlur={(event) =>
-                          void patchItem(selectedList.id, item.id, {
-                            unit: event.target.value || null,
+                        entityKey={`${item.id}:unit`}
+                        onCommit={(unit) =>
+                          patchItem(selectedList.id, item.id, {
+                            unit: unit || null,
                           })
                         }
                         placeholder="unit"
+                        serverValue={item.unit ?? ""}
+                        shouldFlushOnUnmount={() =>
+                          !deletingItemIdsRef.current.has(item.id)
+                        }
                       />
                     </div>
                     <div className={styles.itemRowActions}>
@@ -1391,51 +1449,61 @@ export default function PrepListsPage() {
                     </div>
                     <div className={styles.itemExtraField}>
                       <span className={styles.itemExtraLabel}>Dish</span>
-                      <input
+                      <BufferedInput
                         aria-label={`Dish for ${item.name}`}
                         className={styles.itemExtraInput}
-                        defaultValue={item.dish ?? ""}
                         disabled={writesLocked}
-                        onBlur={(event) =>
-                          void patchItem(selectedList.id, item.id, {
-                            dish: event.target.value || null,
+                        entityKey={`${item.id}:dish`}
+                        onCommit={(dish) =>
+                          patchItem(selectedList.id, item.id, {
+                            dish: dish || null,
                           })
                         }
                         placeholder="Dish"
+                        serverValue={item.dish ?? ""}
+                        shouldFlushOnUnmount={() =>
+                          !deletingItemIdsRef.current.has(item.id)
+                        }
                       />
                     </div>
                     <div className={styles.itemExtraField}>
                       <span className={styles.itemExtraLabel}>
                         Ingredient Type
                       </span>
-                      <input
+                      <BufferedInput
                         aria-label={`Ingredient type for ${item.name}`}
                         className={styles.itemExtraInput}
-                        defaultValue={
-                          item.ingredientType ?? item.prepGroup ?? ""
-                        }
                         disabled={writesLocked}
-                        onBlur={(event) =>
-                          void patchItem(selectedList.id, item.id, {
-                            ingredientType: event.target.value || null,
+                        entityKey={`${item.id}:ingredientType`}
+                        onCommit={(ingredientType) =>
+                          patchItem(selectedList.id, item.id, {
+                            ingredientType: ingredientType || null,
                           })
                         }
                         placeholder="Type"
+                        serverValue={item.ingredientType ?? item.prepGroup ?? ""}
+                        shouldFlushOnUnmount={() =>
+                          !deletingItemIdsRef.current.has(item.id)
+                        }
                       />
                     </div>
                     <div className={styles.itemExtraField}>
                       <span className={styles.itemExtraLabel}>Notes</span>
-                      <input
+                      <BufferedInput
                         aria-label={`Notes for ${item.name}`}
                         className={styles.itemExtraInput}
-                        defaultValue={item.notes ?? ""}
                         disabled={writesLocked}
-                        onBlur={(event) =>
-                          void patchItem(selectedList.id, item.id, {
-                            notes: event.target.value || null,
+                        entityKey={`${item.id}:notes`}
+                        onCommit={(notes) =>
+                          patchItem(selectedList.id, item.id, {
+                            notes: notes || null,
                           })
                         }
                         placeholder="Notes"
+                        serverValue={item.notes ?? ""}
+                        shouldFlushOnUnmount={() =>
+                          !deletingItemIdsRef.current.has(item.id)
+                        }
                       />
                     </div>
                   </div>

@@ -38,23 +38,34 @@ type EditableMealTypeDraft = {
   cutoffTime: string;
 };
 
+function isValidHexColor(value: string) {
+  return /^#[0-9A-F]{6}$/i.test(value);
+}
+
 function ColorSwatches(props: {
   value: string;
   onChange: (value: string) => void;
 }) {
+  const colorInputValue = isValidHexColor(props.value)
+    ? props.value
+    : PRESET_COLORS[0];
+
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap gap-2">
-        {PRESET_COLORS.map((color) => (
-          <button
-            key={color}
-            aria-label={`Select ${color}`}
-            className={`h-7 w-7 rounded-full border ${props.value === color ? "border-[3px] border-neutral-900" : "border-white/70"}`}
-            onClick={() => props.onChange(color)}
-            style={{ backgroundColor: color }}
-            type="button"
-          />
-        ))}
+        {PRESET_COLORS.map((color) => {
+          const selected = props.value.trim().toUpperCase() === color;
+          return (
+            <button
+              key={color}
+              aria-label={`Select ${color}`}
+              className={`h-7 w-7 rounded-full border ${selected ? "border-[3px] border-neutral-900" : "border-white/70"}`}
+              onClick={() => props.onChange(color)}
+              style={{ backgroundColor: color }}
+              type="button"
+            />
+          );
+        })}
       </div>
       <div className="flex items-center gap-3">
         <input
@@ -62,13 +73,20 @@ function ColorSwatches(props: {
           className="h-10 w-14 cursor-pointer rounded border border-[var(--cream-dark)] bg-transparent p-1"
           onChange={(event) => props.onChange(event.target.value.toUpperCase())}
           type="color"
-          value={props.value}
+          value={colorInputValue}
         />
         <input
           aria-label="Color hex code"
           className={styles.select}
-          onChange={(event) => props.onChange(event.target.value.toUpperCase())}
+          onBlur={(event) => {
+            const normalized = event.target.value.trim().toUpperCase();
+            if (normalized !== props.value) {
+              props.onChange(normalized);
+            }
+          }}
+          onChange={(event) => props.onChange(event.target.value)}
           placeholder="#E8885A"
+          style={{ textTransform: "uppercase" }}
           type="text"
           value={props.value}
         />
