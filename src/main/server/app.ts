@@ -1,4 +1,5 @@
 import { Hono, type Context } from "hono";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { logger } from "hono/logger";
 import { cors } from "hono/cors";
 import { z } from "zod";
@@ -31,7 +32,7 @@ function getRequestId(c: Context): string | undefined {
 
 function sendApiError(
   c: Context,
-  status: number,
+  status: ContentfulStatusCode,
   code: string,
   message: string,
   details?: { path?: string; message: string; code?: string }[]
@@ -97,12 +98,16 @@ export function createApp(config: ServerConfig) {
       );
     }
 
-    const status =
-      typeof err === "object" &&
-      err !== null &&
-      "status" in err &&
-      typeof err.status === "number"
+    const rawStatus =
+      typeof err === "object" && err !== null && "status" in err
         ? err.status
+        : undefined;
+    const status: ContentfulStatusCode =
+      typeof rawStatus === "number" &&
+      Number.isInteger(rawStatus) &&
+      rawStatus >= 400 &&
+      rawStatus <= 599
+        ? (rawStatus as ContentfulStatusCode)
         : 500;
 
     const code =

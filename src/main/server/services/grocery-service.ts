@@ -277,8 +277,6 @@ export class GroceryService {
         return {
           groceryItemId: item.id,
           name: item.name,
-          quantity,
-          unit: item.unit,
           checked: item.checked,
           ...calculation,
           match,

@@ -268,12 +268,15 @@ export function registerIpcHandlers(): void {
           preferCSSPageSize: true,
         });
 
-        const dialogResult = await dialog.showSaveDialog(parentWindow ?? undefined, {
+        const saveOptions: Electron.SaveDialogOptions = {
           title: "Save Menu PDF",
           defaultPath: suggestedFileName,
           buttonLabel: "Save PDF",
           filters: [{ name: "PDF Files", extensions: ["pdf"] }],
-        });
+        };
+        const dialogResult = parentWindow
+          ? await dialog.showSaveDialog(parentWindow, saveOptions)
+          : await dialog.showSaveDialog(saveOptions);
 
         if (dialogResult.canceled || !dialogResult.filePath) {
           return { status: "canceled" };

@@ -121,7 +121,6 @@ describe("AddRecipeModal", () => {
         tags: [],
         ingredients: [
           {
-            id: "ingredient-1",
             name: "Pasta",
             quantity: null,
             unit: null,

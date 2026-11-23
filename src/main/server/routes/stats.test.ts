@@ -65,7 +65,7 @@ describe("statsRoutes", () => {
       attention: 0,
     });
     vi.mocked(pantryService.analysis).mockResolvedValue({
-      period: "30",
+      period: 30,
       historyStart: null,
       historyEnd: null,
       dataQuality: "insufficient",

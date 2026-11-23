@@ -3,7 +3,11 @@
 import { useMemo, useState } from "react";
 
 import { type CreateRecipeInput } from "@shared/types";
-import { CUISINE_OPTIONS } from "@shared/api/constants";
+import {
+  CUISINE_OPTIONS,
+  CUISINE_VALUES,
+  type CuisineValue,
+} from "@shared/api/constants";
 
 type RecipeFormProps = {
   initialValue?: Partial<CreateRecipeInput>;
@@ -14,7 +18,9 @@ export function RecipeForm({ initialValue, onSubmit }: RecipeFormProps) {
   const [title, setTitle] = useState(initialValue?.title ?? "");
   const [description, setDescription] = useState(initialValue?.description ?? "");
   const [servings, setServings] = useState(initialValue?.servings ?? 2);
-  const [cuisine, setCuisine] = useState(initialValue?.cuisine ?? "");
+  const [cuisine, setCuisine] = useState<CuisineValue | "">(
+    initialValue?.cuisine ?? ""
+  );
   const [ingredientsText, setIngredientsText] = useState(
     () =>
       initialValue?.ingredients
@@ -101,7 +107,14 @@ export function RecipeForm({ initialValue, onSubmit }: RecipeFormProps) {
       />
       <select
         className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-        onChange={(event) => setCuisine(event.target.value)}
+        onChange={(event) => {
+          const value = event.target.value;
+          setCuisine(
+            (CUISINE_VALUES as readonly string[]).includes(value)
+              ? (value as CuisineValue)
+              : ""
+          );
+        }}
         value={cuisine}
       >
         <option value="">No cuisine</option>

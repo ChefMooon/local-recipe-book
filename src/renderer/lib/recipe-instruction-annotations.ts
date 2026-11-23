@@ -66,7 +66,9 @@ export function annotateInstructionSteps(
       amountText: candidate.amountText?.trim() ?? null,
     }))
     .filter(
-      (candidate) =>
+      (
+        candidate
+      ): candidate is InstructionAnnotationCandidate & { amountText: string } =>
         candidate.ingredientName.length > 0 &&
         candidate.amountText != null &&
         candidate.amountText.length > 0

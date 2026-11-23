@@ -1,9 +1,18 @@
 import { normalizePantryIdentity, normalizePantryUnit, pantryUnitDimension } from "@shared/schemas/pantry-schemas";
-import type { PantryItemPayload } from "@shared/types";
 import { TO_G, TO_ML } from "../lib/unit-converter";
 import { prisma } from "../lib/prisma";
 
-type PantryCandidate = Pick<PantryItemPayload, "id" | "name" | "normalizedName" | "stockMode" | "aliases" | "locations" | "packages" | "replenishmentTarget" | "replenishmentUnit">;
+export type PantryCandidate = {
+  id: string;
+  name: string;
+  normalizedName: string;
+  stockMode: string;
+  aliases: Array<{ normalizedAlias: string }>;
+  locations: Array<{ quantity: number | null; unit: string | null; approximate: boolean }>;
+  packages: Array<{ label: string; quantity: number; unit: string; confirmed: boolean; enabled: boolean }>;
+  replenishmentTarget: number | null;
+  replenishmentUnit: string | null;
+};
 
 export type PantryMatch = {
   item: PantryCandidate | null;

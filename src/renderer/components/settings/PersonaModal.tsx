@@ -2,10 +2,17 @@
 
 import { useState } from "react";
 
-import { type CustomPersonaPayload } from "@/lib/api";
 import { ModalShell } from "@/components/ui/ModalShell";
 
 import styles from "./settings.module.css";
+
+type CustomPersonaPayload = {
+  id: string;
+  emoji: string;
+  title: string;
+  description: string;
+  prompt: string;
+};
 
 type PersonaModalMode =
   | { mode: "create" }

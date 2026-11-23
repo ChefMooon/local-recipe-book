@@ -3,11 +3,14 @@ import { promisify } from "node:util";
 import { load, type Cheerio } from "cheerio";
 import type { Element } from "domhandler";
 import { Prisma } from "@prisma/client";
-import type {
-  RecipeSearchSortModeValue,
-  RecipeSortByValue,
-  RecipeSortOrderValue,
+import {
+  CUISINE_VALUES,
+  type CuisineValue,
+  type RecipeSearchSortModeValue,
+  type RecipeSortByValue,
+  type RecipeSortOrderValue,
 } from "@shared/api/constants";
+import { normalizeRecipeUnit } from "@shared/recipe-units";
 
 import { prisma } from "../lib/prisma";
 import { bootstrapDatabase } from "../lib/bootstrap";
@@ -1032,6 +1035,7 @@ export type RecipeIngestionReport = {
     }>;
     flaggedLowConfidence: Array<{
       name: string;
+      order: number;
       quantity: number | null;
       unit: RecipeCanonicalUnit | null;
       notes: string | null;
@@ -1297,7 +1301,39 @@ function toOrigin(value: string): "manual" | "imported" {
   return "manual";
 }
 
-function toIngestExistingRecipe(recipe: SerializedRecipe) {
+function isCuisineValue(value: string): value is CuisineValue {
+  return (CUISINE_VALUES as readonly string[]).includes(value);
+}
+
+function toCuisineValue(value: string | null | undefined): CuisineValue | null {
+  if (!value) {
+    return null;
+  }
+
+  const trimmed = value.trim();
+  return isCuisineValue(trimmed) ? trimmed : null;
+}
+
+function toExportRecipeIngredient(
+  ingredient: SerializedRecipeIngredient
+): RecipeExportJson["recipes"][number]["ingredients"][number] {
+  return {
+    name: ingredient.name,
+    quantity: ingredient.quantity,
+    quantityNumerator: ingredient.quantityNumerator,
+    quantityDenominator: ingredient.quantityDenominator,
+    unit: normalizeRecipeUnit(ingredient.unit),
+    group: ingredient.group,
+    notes: ingredient.notes,
+    parseConfidence: ingredient.parseConfidence,
+    parseRaw: ingredient.parseRaw,
+    order: ingredient.order,
+  };
+}
+
+function toIngestExistingRecipe(
+  recipe: SerializedRecipe
+): RecipeExportJson["recipes"][number] {
   return {
     id: recipe.id,
     title: recipe.title,
@@ -1306,6 +1342,7 @@ function toIngestExistingRecipe(recipe: SerializedRecipe) {
     prepTime: recipe.prepTime,
     cookTime: recipe.cookTime,
     difficulty: recipe.difficulty,
+    cuisine: toCuisineValue(recipe.cuisine),
     instructions: recipe.instructions,
     sourceUrl: recipe.sourceUrl,
     sourceLabel: recipe.sourceLabel,
@@ -1315,7 +1352,7 @@ function toIngestExistingRecipe(recipe: SerializedRecipe) {
     cookNotes: recipe.cookNotes,
     lastMadeAt: recipe.lastMadeAt,
     tags: recipe.tags,
-    ingredients: recipe.ingredients,
+    ingredients: recipe.ingredients.map(toExportRecipeIngredient),
   };
 }
 
@@ -2004,7 +2041,7 @@ export class RecipeService {
       prepTime: source.prepTime,
       cookTime: source.cookTime,
       difficulty: source.difficulty,
-      cuisine: source.cuisine,
+      cuisine: toCuisineValue(source.cuisine),
       instructions: source.instructions,
       origin: "manual",
       sourceUrl: null,
@@ -2400,29 +2437,7 @@ export class RecipeService {
     return {
       version: "2",
       exportedAt: new Date().toISOString(),
-      recipes: recipes.map((recipe) => {
-        const serialized = serializeRecipe(recipe);
-        return {
-          id: serialized.id,
-          title: serialized.title,
-          description: serialized.description,
-          servings: serialized.servings,
-          prepTime: serialized.prepTime,
-          cookTime: serialized.cookTime,
-          difficulty: serialized.difficulty,
-          cuisine: serialized.cuisine,
-          instructions: serialized.instructions,
-          sourceUrl: serialized.sourceUrl,
-          sourceLabel: serialized.sourceLabel,
-          origin: serialized.origin as "manual" | "imported",
-          favourite: serialized.favourite,
-          rating: serialized.rating,
-          cookNotes: serialized.cookNotes,
-          lastMadeAt: serialized.lastMadeAt,
-          tags: serialized.tags,
-          ingredients: serialized.ingredients,
-        };
-      }),
+      recipes: recipes.map((recipe) => toIngestExistingRecipe(serializeRecipe(recipe))),
     };
   }
 

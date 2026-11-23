@@ -12,8 +12,8 @@ describe("shared IPC contract", () => {
     expect(IPC_CHANNELS).toContain("updates:download");
 
     const channel: IpcChannel = "window:minimize";
-    const payload: IpcInvokeMap[typeof channel] = undefined;
+    const handler: IpcInvokeMap[typeof channel] = () => Promise.resolve();
     expect(channel).toBe("window:minimize");
-    expect(payload).toBeUndefined();
+    expect(typeof handler).toBe("function");
   });
 });

@@ -1,3 +1,4 @@
+import type { Server } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 
 const electronMock = vi.hoisted(() => {
@@ -25,8 +26,11 @@ describe("closeHttpServer", () => {
   it("waits for the server close callback", async () => {
     let closeCallback!: (error?: Error) => void;
     const server = {
-      close: vi.fn((callback: (error?: Error) => void) => {
-        closeCallback = callback;
+      close: vi.fn((callback?: (error?: Error) => void) => {
+        if (callback) {
+          closeCallback = callback;
+        }
+        return server as unknown as Server;
       }),
     };
 
@@ -46,8 +50,9 @@ describe("closeHttpServer", () => {
 
   it("rejects when the server reports a close error", async () => {
     const server = {
-      close: (callback: (error?: Error) => void) => {
-        callback(new Error("close failed"));
+      close: (callback?: (error?: Error) => void) => {
+        callback?.(new Error("close failed"));
+        return server as unknown as Server;
       },
     };
 

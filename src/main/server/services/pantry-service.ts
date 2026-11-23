@@ -663,7 +663,7 @@ export class PantryService {
     const now = Date.now();
     const cutoff = period === "all" ? null : now - period * 86_400_000;
     const filtered = events.filter((event) => cutoff == null || event.occurredAt.getTime() >= cutoff);
-    const historyStart = events[0]?.occurredAt ?? null;
+    const historyStart = events.at(0)?.occurredAt ?? null;
     const historyEnd = events.at(-1)?.occurredAt ?? null;
     const weekly = new Map<string, number>();
     const consumed = new Map<string, number>();

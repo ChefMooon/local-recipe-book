@@ -46,7 +46,10 @@ describe("download helpers", () => {
 
     const downloadedBlob = createObjectURL.mock.calls[0]?.[0];
     expect(downloadedBlob).toBeInstanceOf(Blob);
-    expect(downloadedBlob?.type).toBe("application/json;charset=utf-8");
-    await expect(downloadedBlob?.text()).resolves.toContain("Crème brûlée");
+    if (!(downloadedBlob instanceof Blob)) {
+      throw new Error("Expected Blob");
+    }
+    expect(downloadedBlob.type).toBe("application/json;charset=utf-8");
+    await expect(downloadedBlob.text()).resolves.toContain("Crème brûlée");
   });
 });

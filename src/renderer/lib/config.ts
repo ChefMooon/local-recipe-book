@@ -32,7 +32,9 @@ export function subscribeConfigUpdates(listener: () => void): () => void {
   };
 }
 
-export function isServerConfigReady(config: ServerConfig | null): boolean {
+export function isServerConfigReady(
+  config: ServerConfig | null
+): config is ServerConfig {
   if (!config) {
     return false;
   }
@@ -67,11 +69,12 @@ export async function loadServerConfig(): Promise<ServerConfig> {
   const config = await getPlatform().getServerConfig();
   assertServerConfigReady(config);
 
+  const previousConfig = getCachedConfig();
   if (
-    !cachedConfig ||
-    cachedConfig.url !== config.url ||
-    cachedConfig.token !== config.token ||
-    cachedConfig.mode !== config.mode
+    !previousConfig ||
+    previousConfig.url !== config.url ||
+    previousConfig.token !== config.token ||
+    previousConfig.mode !== config.mode
   ) {
     cachedConfig = config;
     emitConfigUpdated();

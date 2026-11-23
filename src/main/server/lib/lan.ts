@@ -112,7 +112,7 @@ export function resolveLanRuntimeSettings(apiPortFallback: number): LanRuntimeSe
   const advertisedOverride = settings.lan_advertised_host;
   const fallbackAdvertisedHost = runtimeConfig.lan.candidates[0]?.address ?? LOOPBACK_HOST;
   const advertisedHost = lanEnabled
-    ? isLoopbackHost(advertisedOverride)
+    ? !advertisedOverride || isLoopbackHost(advertisedOverride)
       ? fallbackAdvertisedHost
       : advertisedOverride
     : LOOPBACK_HOST;

@@ -1,4 +1,5 @@
 import { Hono, type Context } from "hono";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
 import {
   CreateRecipeInputSchema,
   IngestProgressEventSchema,
@@ -10,13 +11,47 @@ import {
   RECIPE_SEARCH_SORT_MODE_VALUES,
   RECIPE_SORT_BY_VALUES,
   RECIPE_SORT_ORDER_VALUES,
+  type RecipeSearchSortModeValue,
+  type RecipeSortByValue,
+  type RecipeSortOrderValue,
 } from "@shared/api/constants";
 import { z } from "zod";
 import { mealService, recipeService } from "../services.js";
 
 export const recipesRoutes = new Hono();
 
-function toRecipeErrorResponse(error: unknown, fallbackMessage: string, fallbackCode: string) {
+function isRecipeSortByValue(value: string): value is RecipeSortByValue {
+  return (RECIPE_SORT_BY_VALUES as readonly string[]).includes(value);
+}
+
+function isRecipeSortOrderValue(value: string): value is RecipeSortOrderValue {
+  return (RECIPE_SORT_ORDER_VALUES as readonly string[]).includes(value);
+}
+
+function isRecipeSearchSortModeValue(
+  value: string
+): value is RecipeSearchSortModeValue {
+  return (RECIPE_SEARCH_SORT_MODE_VALUES as readonly string[]).includes(value);
+}
+
+function toRecipeErrorResponse(
+  error: unknown,
+  fallbackMessage: string,
+  fallbackCode: string
+): {
+  body:
+    | {
+        error: string;
+        code: string;
+        reason: string;
+        existing: unknown;
+      }
+    | {
+        error: string;
+        code: string;
+      };
+  status: ContentfulStatusCode;
+} {
   if (
     error instanceof Error &&
     "code" in error &&
@@ -77,20 +112,11 @@ function parseFilters(c: Context): RecipeFilters {
           : undefined,
     rating: rating ? Number.parseInt(rating, 10) : undefined,
     tags: tags && tags.length > 0 ? tags : undefined,
-    sortBy:
-      sortBy && (RECIPE_SORT_BY_VALUES as readonly string[]).includes(sortBy)
-        ? sortBy
-        : undefined,
+    sortBy: sortBy && isRecipeSortByValue(sortBy) ? sortBy : undefined,
     sortOrder:
-      sortOrder &&
-      (RECIPE_SORT_ORDER_VALUES as readonly string[]).includes(sortOrder)
-        ? sortOrder
-        : undefined,
+      sortOrder && isRecipeSortOrderValue(sortOrder) ? sortOrder : undefined,
     searchSortMode:
-      searchSortMode &&
-      (RECIPE_SEARCH_SORT_MODE_VALUES as readonly string[]).includes(
-        searchSortMode
-      )
+      searchSortMode && isRecipeSearchSortModeValue(searchSortMode)
         ? searchSortMode
         : undefined,
   };

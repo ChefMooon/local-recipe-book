@@ -20,39 +20,39 @@ function trimToNull(value: string | null | undefined) {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-const nullableTrimmedStringSchema = z.preprocess((value) => {
-  if (typeof value !== "string") {
-    return value;
-  }
+const nullableTrimmedStringSchema = z
+  .string()
+  .nullable()
+  .transform((value) => trimToNull(value));
 
-  return trimToNull(value);
-}, z.string().nullable());
+const requiredTrimmedStringSchema = z.string().trim().min(1);
 
-const requiredTrimmedStringSchema = z.preprocess((value) => {
-  if (typeof value !== "string") {
-    return value;
-  }
+const recipeIngredientUnitSchema = z
+  .string()
+  .nullable()
+  .transform((value, ctx): RecipeCanonicalUnit | null => {
+    if (value == null) {
+      return null;
+    }
 
-  return value.trim();
-}, z.string().min(1));
+    const trimmed = value.trim();
+    if (trimmed.length === 0) {
+      return null;
+    }
 
-const recipeIngredientUnitSchema = z.preprocess((value) => {
-  if (value == null) {
-    return null;
-  }
+    const canonical = normalizeRecipeUnit(trimmed);
+    if (canonical) {
+      return canonical;
+    }
 
-  if (typeof value !== "string") {
-    return value;
-  }
-
-  const canonical = normalizeRecipeUnit(value);
-  if (canonical) {
-    return canonical;
-  }
-
-  const trimmed = value.trim();
-  return trimmed.length === 0 ? null : trimmed.toLowerCase();
-}, z.enum(RECIPE_CANONICAL_UNITS).nullable());
+    ctx.addIssue({
+      code: z.ZodIssueCode.invalid_enum_value,
+      options: [...RECIPE_CANONICAL_UNITS],
+      received: trimmed.toLowerCase(),
+      message: `Invalid enum value. Expected ${RECIPE_CANONICAL_UNITS.map((unit) => `'${unit}'`).join(" | ")}, received '${trimmed.toLowerCase()}'`,
+    });
+    return z.NEVER;
+  });
 
 const quantitySchema = z.number().finite().nonnegative();
 
@@ -187,27 +187,46 @@ function normalizeInstructions(steps: string[]) {
   return steps.map((step) => step.trim()).filter(Boolean);
 }
 
-const sourceUrlSchema = z.preprocess((value) => {
-  if (typeof value !== "string") {
-    return value;
-  }
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}, z.string().url().nullable()).refine(
-  (value) => {
+const sourceUrlSchema = z
+  .string()
+  .nullable()
+  .transform((value, ctx): string | null => {
     if (value === null) {
-      return true;
+      return null;
+    }
+
+    const trimmed = value.trim();
+    if (trimmed.length === 0) {
+      return null;
+    }
+
+    const parsedUrl = z.string().url().safeParse(trimmed);
+    if (!parsedUrl.success) {
+      for (const issue of parsedUrl.error.issues) {
+        ctx.addIssue(issue);
+      }
+      return z.NEVER;
     }
 
     try {
-      const protocol = new URL(value).protocol;
-      return protocol === "http:" || protocol === "https:";
+      const protocol = new URL(parsedUrl.data).protocol;
+      if (protocol !== "http:" && protocol !== "https:") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Source URL must use http:// or https://",
+        });
+        return z.NEVER;
+      }
     } catch {
-      return false;
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Source URL must use http:// or https://",
+      });
+      return z.NEVER;
     }
-  },
-  "Source URL must use http:// or https://"
-);
+
+    return parsedUrl.data;
+  });
 
 export const CreateRecipeInputSchema = z.object({
   title: requiredTrimmedStringSchema,

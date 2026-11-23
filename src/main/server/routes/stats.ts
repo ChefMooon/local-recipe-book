@@ -17,7 +17,14 @@ export const statsRoutes = new Hono();
 
 statsRoutes.get("/stats", async (c) => {
   const periodQuery = c.req.query("pantryPeriod");
-  const pantryPeriod = periodQuery === "90" || periodQuery === "365" || periodQuery === "all" ? periodQuery : "30";
+  const pantryPeriod: 30 | 90 | 365 | "all" =
+    periodQuery === "90"
+      ? 90
+      : periodQuery === "365"
+        ? 365
+        : periodQuery === "all"
+          ? "all"
+          : 30;
   const [
     heatmap,
     mealTypeBreakdown,

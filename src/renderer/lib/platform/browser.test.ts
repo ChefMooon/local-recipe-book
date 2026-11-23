@@ -16,7 +16,7 @@ describe("browser platform connection storage", () => {
   beforeEach(() => {
     window.localStorage.clear();
     window.history.replaceState(null, "", "/#/connect");
-    globalThis.fetch = undefined as typeof fetch;
+    globalThis.fetch = undefined as unknown as typeof fetch;
   });
 
   it("stores and clears browser connection config", () => {
@@ -128,7 +128,7 @@ describe("browser platform connection storage", () => {
           status: 200,
           headers: { "Content-Type": "application/json" },
         }
-      ) as typeof fetch;
+      );
 
     const config = await createBrowserPlatform().getServerConfig();
 
@@ -159,7 +159,7 @@ describe("browser platform connection storage", () => {
           status: 200,
           headers: { "Content-Type": "application/json" },
         }
-      ) as typeof fetch;
+      );
 
     const config = await createBrowserPlatform().getServerConfig();
 

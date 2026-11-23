@@ -28,7 +28,7 @@ export const pairingRoutes = new Hono();
 
 pairingRoutes.post("/pairing/code", (c) => {
   const token = getBearerToken(c.req.header("authorization"));
-  if (!matchesMachineToken(token, revealMachineToken())) {
+  if (!token || !matchesMachineToken(token, revealMachineToken())) {
     return unauthorized("Unauthorized");
   }
 
