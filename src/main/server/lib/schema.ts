@@ -49,6 +49,7 @@ export const MEAL_EVENT_SCHEMA_STATEMENTS = [
       "posX" REAL,
       "posY" REAL,
       "detailsVisible" INTEGER NOT NULL DEFAULT 0,
+      "doneAt" DATETIME,
       "sortOrder" INTEGER NOT NULL DEFAULT 0,
       "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
@@ -932,6 +933,7 @@ export async function ensureDatabaseSchema(): Promise<void> {
 
   await ensureMissingColumns("MealEventDish", {
     formerMealId: `ALTER TABLE "MealEventDish" ADD COLUMN "formerMealId" TEXT`,
+    doneAt: `ALTER TABLE "MealEventDish" ADD COLUMN "doneAt" DATETIME`,
   });
   await ensureMissingColumns("Meal", safeMealAlterStatements);
   await ensureMissingColumns("MealTypeProfile", safeMealTypeProfileAlterStatements);

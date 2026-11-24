@@ -32,6 +32,7 @@ import {
   useMealEventGraph,
   useRemoveMealEventDish,
   useResetMealEventDishChecklist,
+  useTickDish,
   useTickItem,
   useUpdateMealEvent,
   useUpdateMealEventDish,
@@ -179,6 +180,7 @@ export function MealEventPlanOverlay({
 
   const query = useMealEventGraph(eventId, { live: true });
   const tick = useTickItem();
+  const tickDish = useTickDish();
   const layout = useUpdateMealEventLayout();
   const updateEvent = useUpdateMealEvent();
   const deleteEvent = useDeleteMealEvent();
@@ -249,10 +251,18 @@ export function MealEventPlanOverlay({
     query.error instanceof ApiError && query.error.status === 404;
   const loadFailed = Boolean(query.error) && !notFound && !graph;
   const progress = graph ? getEventProgress(graph) : null;
-  const saving = tick.isPending || layout.isPending || pendingEdits > 0;
-  const saveFailed = tick.isError || layout.isError || editFailed;
+  const saving =
+    tick.isPending ||
+    tickDish.isPending ||
+    layout.isPending ||
+    pendingEdits > 0;
+  const saveFailed =
+    tick.isError || tickDish.isError || layout.isError || editFailed;
   const pendingItemId = tick.isPending
     ? (tick.variables?.itemId ?? null)
+    : null;
+  const pendingDishId = tickDish.isPending
+    ? (tickDish.variables?.dishId ?? null)
     : null;
 
   const handleEditStatus = useCallback((status: EditStatus) => {
@@ -270,13 +280,32 @@ export function MealEventPlanOverlay({
   const writesDisabledRef = useRef(writesDisabled);
   writesDisabledRef.current = writesDisabled;
   const markDishDoneMutateAsync = markDishDone.mutateAsync;
+  const tickDishMutateAsync = tickDish.mutateAsync;
 
   const handleMarkAllDone = useCallback(
     (dish: MealEventDishView) => {
       const currentGraph = graphRef.current;
       if (!currentGraph || writesDisabledRef.current) return;
-      const itemIds = currentGraph.items
-        .filter((item) => item.dishId === dish.id && item.doneAt === null)
+      const dishItems = currentGraph.items.filter(
+        (item) => item.dishId === dish.id
+      );
+      if (dishItems.length === 0) {
+        const currentDish = currentGraph.dishes.find((d) => d.id === dish.id);
+        if (
+          !currentDish ||
+          !isLiveDish(currentDish) ||
+          currentDish.doneAt !== null
+        ) {
+          return;
+        }
+        trackEdit(
+          handleEditStatus,
+          tickDishMutateAsync({ eventId, dishId: dish.id, done: true })
+        );
+        return;
+      }
+      const itemIds = dishItems
+        .filter((item) => item.doneAt === null)
         .map((item) => item.id);
       if (itemIds.length === 0) return;
       trackEdit(
@@ -284,7 +313,7 @@ export function MealEventPlanOverlay({
         markDishDoneMutateAsync({ eventId, itemIds })
       );
     },
-    [eventId, handleEditStatus, markDishDoneMutateAsync]
+    [eventId, handleEditStatus, markDishDoneMutateAsync, tickDishMutateAsync]
   );
 
   const handleOpenRecipe = useCallback(
@@ -374,6 +403,11 @@ export function MealEventPlanOverlay({
     tick.mutate({ eventId, itemId, done });
   };
 
+  const handleTickDish = (dishId: string, done: boolean) => {
+    if (writesDisabled) return;
+    tickDish.mutate({ eventId, dishId, done });
+  };
+
   const handleTidy = () => {
     if (writesDisabled || !graph) return;
     const heights = canvasRef.current?.getNodeHeights();
@@ -442,7 +476,9 @@ export function MealEventPlanOverlay({
         <div className={planStyles.listView}>
           <EventNowList
             graph={graph}
+            onTickDish={handleTickDish}
             onTickItem={handleTick}
+            pendingDishId={pendingDishId}
             pendingItemId={pendingItemId}
             scrollToDayKey={focusDayKey}
             writesDisabled={writesDisabled}
@@ -452,7 +488,9 @@ export function MealEventPlanOverlay({
         <EventCanvas
           graph={graph}
           onSelect={setSelectedDishId}
+          onTickDish={handleTickDish}
           onTickItem={handleTick}
+          pendingDishId={pendingDishId}
           pendingItemId={pendingItemId}
           readOnly={writesDisabled || phone}
           ref={canvasRef}
@@ -530,17 +568,16 @@ export function MealEventPlanOverlay({
             {progress ? (
               <>
                 <span className={planStyles.progressLabel}>
-                  {progress.doneCount} of {progress.totalCount} steps done
+                  {progress.doneCount} of {progress.totalCount} tasks done
                 </span>
                 {progress.totalCount > 0 ? (
                   <span aria-hidden="true" className={planStyles.progressBar}>
                     <span
                       className={planStyles.progressFill}
                       style={{
-                        width: `${Math.min(
-                          100,
-                          Math.max(0, Math.round(progress.fraction * 100))
-                        )}%`,
+                        transform: `scaleX(${Number(
+                          Math.min(1, Math.max(0, progress.fraction)).toFixed(4)
+                        )})`,
                       }}
                     />
                   </span>
@@ -783,6 +820,8 @@ export function MealEventPlanOverlay({
             onClose={() => setSelectedDishId(null)}
             onOpenRecipe={handleOpenRecipe}
             onTick={handleTick}
+            onTickDish={handleTickDish}
+            pendingDish={pendingDishId === sheetDish.id}
             pendingItemId={pendingItemId}
             writesDisabled={writesDisabled}
           />

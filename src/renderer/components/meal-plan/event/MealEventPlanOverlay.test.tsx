@@ -40,6 +40,7 @@ function makeGraph(): MealEventGraph {
     posX: null,
     posY: null,
     detailsVisible: false,
+    doneAt: null,
     sortOrder,
     createdAt: "",
     name,
@@ -161,7 +162,7 @@ describe("MealEventPlanOverlay", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
     expect(document.body.style.overflow).toBe("hidden");
     expect(await screen.findByText("Christmas Dinner")).toBeTruthy();
-    expect(screen.getByText("0 of 3 steps done")).toBeTruthy();
+    expect(screen.getByText("0 of 3 tasks done")).toBeTruthy();
     expect(screen.getByText(/^Event plan · .*· Dinner$/)).toBeTruthy();
   });
 
@@ -193,7 +194,7 @@ describe("MealEventPlanOverlay", () => {
     expect(checkbox.checked).toBe(false);
     fireEvent.click(checkbox);
     await waitFor(() =>
-      expect(screen.getByText("1 of 3 steps done")).toBeTruthy()
+      expect(screen.getByText("1 of 3 tasks done")).toBeTruthy()
     );
     expect(
       (

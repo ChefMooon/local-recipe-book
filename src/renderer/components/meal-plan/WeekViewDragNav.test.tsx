@@ -314,7 +314,7 @@ describe("week view drag navigation", () => {
     expect(cell).toHaveClass(styles.weekSlotCellWithEvent);
     expect(header.nextElementSibling).toHaveClass(styles.weekSlotStack);
     expect(screen.getByRole("button", { name: "Open plan for Christmas Dinner" })).toBeTruthy();
-    expect(screen.getByText("5 of 14 steps done")).toBeTruthy();
+    expect(screen.getByText("5 of 14 tasks done")).toBeTruthy();
 
     const cells = Array.from(container.querySelectorAll(`.${styles.weekSlotCell}`));
     expect(cells.some((candidate) => candidate !== cell && candidate.classList.contains(styles.weekSlotCellWithEvent))).toBe(false);

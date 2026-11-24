@@ -16,8 +16,10 @@ export type SlotEventHeaderProps = {
 
 export function SlotEventHeader({ event, onOpen }: SlotEventHeaderProps) {
   const hasSteps = event.totalCount > 0;
-  const progressPercent = hasSteps
-    ? Math.min(100, Math.max(0, Math.round((event.doneCount / event.totalCount) * 100)))
+  const progressScale = hasSteps
+    ? Number(
+        Math.min(1, Math.max(0, event.doneCount / event.totalCount)).toFixed(4)
+      )
     : 0;
 
   return (
@@ -49,7 +51,7 @@ export function SlotEventHeader({ event, onOpen }: SlotEventHeaderProps) {
             >
               <span
                 className={eventStyles.progressFill}
-                style={{ width: `${progressPercent}%` }}
+                style={{ transform: `scaleX(${progressScale})` }}
               />
             </span>
           ) : null}
@@ -57,7 +59,7 @@ export function SlotEventHeader({ event, onOpen }: SlotEventHeaderProps) {
             {event.doneCount}/{event.totalCount}
           </span>
           <span className="sr-only">
-            {event.doneCount} of {event.totalCount} steps done
+            {event.doneCount} of {event.totalCount} tasks done
           </span>
         </span>
         <span aria-hidden="true" className={eventStyles.openCue}>
@@ -85,12 +87,13 @@ export type EventReminderMarkerProps = {
 };
 
 function markerText(eventName: string, count: number, kind: "event" | "reminder") {
-  const steps = `${count} ${count === 1 ? "step" : "steps"}`;
   if (kind === "event") {
+    const tasks = `${count} ${count === 1 ? "task" : "tasks"}`;
     return count > 0
-      ? `${eventName}: event day, ${steps} left`
+      ? `${eventName}: event day, ${tasks} left`
       : `${eventName}: event day`;
   }
+  const steps = `${count} ${count === 1 ? "step" : "steps"}`;
   return `${eventName}: ${steps} to do`;
 }
 

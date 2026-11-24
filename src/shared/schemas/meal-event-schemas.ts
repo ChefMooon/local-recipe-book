@@ -33,6 +33,7 @@ export const UpdateMealEventDishSchema = z
     posX: coordinate.optional(),
     posY: coordinate.optional(),
     detailsVisible: z.boolean().optional(),
+    done: z.boolean().optional(),
   })
   .strict();
 

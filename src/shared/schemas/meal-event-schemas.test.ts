@@ -35,6 +35,9 @@ describe("meal event schemas", () => {
     expect(AddMealEventDishesSchema.safeParse({ mealIds: ["a", "b"] }).success).toBe(true);
     expect(AddMealEventDishesSchema.safeParse({ mealIds: [""] }).success).toBe(false);
     expect(UpdateMealEventDishSchema.safeParse({ posX: 1, posY: 2, detailsVisible: true }).success).toBe(true);
+    expect(UpdateMealEventDishSchema.safeParse({ done: true }).success).toBe(true);
+    expect(UpdateMealEventDishSchema.safeParse({ done: false }).success).toBe(true);
+    expect(UpdateMealEventDishSchema.safeParse({ done: "yes" }).success).toBe(false);
     expect(UpdateMealEventDishSchema.safeParse({ posX: "1" }).success).toBe(false);
     expect(
       UpdateMealEventLayoutSchema.safeParse({ positions: [{ dishId: "a", posX: 0, posY: 0 }] }).success,

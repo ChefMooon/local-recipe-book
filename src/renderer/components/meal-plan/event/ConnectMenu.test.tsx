@@ -34,6 +34,7 @@ function makeGraph(): MealEventGraph {
     posX: sortOrder * 400,
     posY: 0,
     detailsVisible: false,
+    doneAt: null,
     sortOrder,
     createdAt: "",
     name,

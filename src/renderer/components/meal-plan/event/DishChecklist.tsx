@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -270,6 +271,12 @@ export interface DishChecklistProps {
   /** Step whose connector port is hovered or being dragged from. */
   highlightedItemId?: string | null;
   onTick: (itemId: string, done: boolean) => void;
+  /** Completion timestamp for a 0-step dish; used when `items` is empty and `onTickDish` is set. */
+  dishDoneAt?: string | null;
+  /** Provided for live dishes; renders the single "Mark done" row when `items` is empty. */
+  onTickDish?: (done: boolean) => void;
+  /** True while this 0-step dish's tick is in flight. */
+  dishPending?: boolean;
   onEditStatus?: (status: EditStatus) => void;
 }
 
@@ -282,8 +289,12 @@ export function DishChecklist({
   pendingItemId = null,
   highlightedItemId = null,
   onTick,
+  dishDoneAt = null,
+  onTickDish,
+  dishPending = false,
   onEditStatus,
 }: DishChecklistProps) {
+  const dishDoneTextId = useId();
   const updateItem = useUpdateMealEventItem();
   const addItem = useAddMealEventItem();
   const deleteItem = useDeleteMealEventItem();
@@ -346,12 +357,43 @@ export function DishChecklist({
     );
   };
 
+  const dishChecked = dishDoneAt !== null;
+  const dishDisabled = writesDisabled || dishPending;
+  const dishRowClasses = [
+    planStyles.row,
+    dishChecked ? planStyles.rowDone : "",
+    dishPending ? planStyles.rowPending : "",
+    dishDisabled ? planStyles.rowDisabled : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <div className={planStyles.checklist}>
       {items.length === 0 ? (
-        <p className={planStyles.emptyRows}>
-          {readOnly ? "No steps yet" : "No steps. Add one below."}
-        </p>
+        onTickDish ? (
+          <ul className={planStyles.rows}>
+            <li aria-busy={dishPending || undefined} className={dishRowClasses}>
+              <label className={planStyles.rowLabel}>
+                <input
+                  aria-labelledby={dishDoneTextId}
+                  checked={dishChecked}
+                  className={planStyles.checkbox}
+                  disabled={dishDisabled}
+                  onChange={(event) => onTickDish(event.target.checked)}
+                  type="checkbox"
+                />
+                <span className={planStyles.rowText} id={dishDoneTextId}>
+                  Mark done
+                </span>
+              </label>
+            </li>
+          </ul>
+        ) : (
+          <p className={planStyles.emptyRows}>
+            {readOnly ? "No steps yet" : "No steps. Add one below."}
+          </p>
+        )
       ) : (
         <ul className={planStyles.rows}>
           {items.map((item, index) => {

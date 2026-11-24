@@ -36,6 +36,7 @@ function makeGraph(): MealEventGraph {
     posX: 100 + sortOrder * 400,
     posY: 100,
     detailsVisible: false,
+    doneAt: null,
     sortOrder,
     createdAt: "",
     name,
@@ -101,25 +102,29 @@ function writes(): Call[] {
 
 const onEditStatus = vi.fn();
 
-function renderCanvas(readOnly = false) {
+function renderCanvas(readOnly = false, onTickDish = vi.fn()) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider>
-        <DishNodeActionsContext.Provider value={{ onEditStatus }}>
-          <EventCanvas
-            graph={makeGraph()}
-            onSelect={vi.fn()}
-            onTickItem={vi.fn()}
-            readOnly={readOnly}
-            selectedDishId={null}
-          />
-        </DishNodeActionsContext.Provider>
-      </TooltipProvider>
-    </QueryClientProvider>
-  );
+  return {
+    onTickDish,
+    ...render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <DishNodeActionsContext.Provider value={{ onEditStatus }}>
+            <EventCanvas
+              graph={makeGraph()}
+              onSelect={vi.fn()}
+              onTickDish={onTickDish}
+              onTickItem={vi.fn()}
+              readOnly={readOnly}
+              selectedDishId={null}
+            />
+          </DishNodeActionsContext.Provider>
+        </TooltipProvider>
+      </QueryClientProvider>
+    ),
+  };
 }
 
 function nodeElement(name: string): HTMLElement {
@@ -156,6 +161,7 @@ describe("EventCanvas moving nodes", () => {
             <EventCanvas
               graph={graph}
               onSelect={vi.fn()}
+              onTickDish={vi.fn()}
               onTickItem={vi.fn()}
               readOnly={false}
               selectedDishId={null}
@@ -189,7 +195,7 @@ describe("EventCanvas moving nodes", () => {
     ]);
   });
 
-  it("renders a slim progress track when a dish has steps and omits it when empty", () => {
+  it("renders a slim progress track for stepped dishes and 0-step live dishes", () => {
     const graph = makeGraph();
     graph.items.push({
       id: "i1b",
@@ -202,6 +208,7 @@ describe("EventCanvas moving nodes", () => {
       createdAt: "",
       updatedAt: "",
     });
+    const onTickDish = vi.fn();
     const client = new QueryClient({
       defaultOptions: {
         queries: { retry: false },
@@ -215,6 +222,7 @@ describe("EventCanvas moving nodes", () => {
             <EventCanvas
               graph={graph}
               onSelect={vi.fn()}
+              onTickDish={onTickDish}
               onTickItem={vi.fn()}
               readOnly={false}
               selectedDishId={null}
@@ -226,10 +234,22 @@ describe("EventCanvas moving nodes", () => {
 
     const turkeyTrack = screen.getByTestId("dish-progress-track-d1");
     expect(turkeyTrack).toHaveAttribute("aria-hidden", "true");
-    expect((turkeyTrack.firstElementChild as HTMLElement).style.width).toBe(
-      "50%"
+    expect((turkeyTrack.firstElementChild as HTMLElement).style.transform).toBe(
+      "scaleX(0.5)"
     );
-    expect(screen.queryByTestId("dish-progress-track-d3")).toBeNull();
+
+    const stuffing = screen.getByRole("group", { name: "Stuffing, not done" });
+    expect(within(stuffing).getByText("0/1")).toBeTruthy();
+    const stuffingTrack = screen.getByTestId("dish-progress-track-d3");
+    expect(stuffingTrack).toHaveAttribute("aria-hidden", "true");
+    expect(
+      (stuffingTrack.firstElementChild as HTMLElement).style.transform
+    ).toBe("scaleX(0)");
+    const markDone = within(stuffing).getByRole("checkbox", {
+      name: "Mark done",
+    });
+    fireEvent.click(markDone);
+    expect(onTickDish).toHaveBeenCalledWith("d3", true);
   });
 
   it("saves a keyboard move once, 16px per arrow key and 64px with Shift", async () => {
@@ -359,6 +379,7 @@ describe("EventCanvas arrows", () => {
             <EventCanvas
               graph={graph}
               onSelect={vi.fn()}
+              onTickDish={vi.fn()}
               onTickItem={vi.fn()}
               readOnly={readOnly}
               selectedDishId={null}

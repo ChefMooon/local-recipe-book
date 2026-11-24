@@ -121,7 +121,9 @@ export interface EventCanvasProps {
   selectedDishId: string | null;
   onSelect: (dishId: string | null) => void;
   onTickItem: (itemId: string, done: boolean) => void;
+  onTickDish: (dishId: string, done: boolean) => void;
   pendingItemId?: string | null;
+  pendingDishId?: string | null;
 }
 
 export interface EventCanvasHandle {
@@ -160,7 +162,9 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
       selectedDishId,
       onSelect,
       onTickItem,
+      onTickDish,
       pendingItemId = null,
+      pendingDishId = null,
     },
     ref
   ) {
@@ -860,6 +864,8 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
                       onSelect(dishId);
                     }}
                     onTick={onTickItem}
+                    onTickDish={onTickDish}
+                    pendingDish={pendingDishId === dish.id}
                     pendingItemId={pendingItemId}
                     readOnly={readOnly}
                     selected={dish.id === selectedDishId}

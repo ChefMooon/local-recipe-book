@@ -22,6 +22,11 @@ vi.mock("@/lib/api", () => ({
 vi.mock("@/lib/use-server-config", () => ({ useServerConfig: () => ({}) }));
 vi.mock("@/lib/config", () => ({ isServerConfigReady: () => true }));
 
+import { TooltipProvider } from "@/components/ui/tooltip";
+
+import { DishChecklist } from "./DishChecklist";
+import { DishNode } from "./DishNode";
+import planStyles from "./event-plan.module.css";
 import { MealEventPlanOverlay } from "./MealEventPlanOverlay";
 
 function makeGraph(options: { available?: boolean } = {}): MealEventGraph {
@@ -34,6 +39,7 @@ function makeGraph(options: { available?: boolean } = {}): MealEventGraph {
     posX: null,
     posY: null,
     detailsVisible: false,
+    doneAt: null,
     sortOrder,
     createdAt: "",
     name,
@@ -334,7 +340,7 @@ describe("DishChecklist editing", () => {
     ).toBe(true);
   });
 
-  it("shows the empty state", async () => {
+  it("shows a Mark done row with 0/1 chip and progress track for a live 0-step dish", async () => {
     mocks.fetchJson.mockImplementation(async () => {
       const graph = makeGraph();
       graph.items = graph.items.filter((item) => item.dishId !== "d2");
@@ -343,9 +349,382 @@ describe("DishChecklist editing", () => {
     });
     renderOverlay();
     await screen.findByText("Christmas Dinner");
+    const gravy = screen.getByRole("group", { name: "Gravy, not done" });
+    expect(within(gravy).getByText("0/1")).toBeTruthy();
+    const track = screen.getByTestId("dish-progress-track-d2");
+    expect((track.firstElementChild as HTMLElement).style.transform).toBe(
+      "scaleX(0)"
+    );
+    const checkbox = within(gravy).getByRole("checkbox", {
+      name: "Mark done",
+    }) as HTMLInputElement;
+    expect(checkbox.checked).toBe(false);
+    expect(within(gravy).queryByText("No steps. Add one below.")).toBeNull();
+    expect(within(gravy).getByRole("textbox", { name: "New step" })).toBeTruthy();
+    // Stepped dish does not render the 0-step Mark done row.
     expect(
-      within(node("Gravy")).getByText("No steps. Add one below.")
+      within(node("Turkey")).queryByRole("checkbox", { name: "Mark done" })
+    ).toBeNull();
+  });
+
+  it("checks and unchecks a 0-step dish with optimistic UI, pending state, and inline Done badge", async () => {
+    let resolvePatch!: (value: { data: object }) => void;
+    let doneAt: string | null = null;
+    mocks.fetchJson.mockImplementation(
+      async (_path: string, init?: { method?: string; body?: string }) => {
+        if (init?.method === "PATCH") {
+          const body = init.body ? JSON.parse(init.body) : {};
+          doneAt = body.done ? "2026-12-25T12:00:00.000Z" : null;
+          return new Promise<{ data: object }>((resolve) => {
+            resolvePatch = resolve;
+          });
+        }
+        const graph = makeGraph();
+        graph.items = graph.items.filter((item) => item.dishId !== "d2");
+        graph.arrows = [];
+        graph.dishes[1]!.doneAt = doneAt;
+        return { data: graph };
+      }
+    );
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+
+    const gravy = screen.getByRole("group", { name: "Gravy, not done" });
+    expect(screen.getByTestId("dish-progress-track-d2")).toBeTruthy();
+    const checkbox = within(gravy).getByRole("checkbox", {
+      name: "Mark done",
+    }) as HTMLInputElement;
+    fireEvent.click(checkbox);
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("group", { name: "Gravy, done" })
+      ).toBeTruthy()
+    );
+    const doneGravy = screen.getByRole("group", { name: "Gravy, done" });
+    const pendingCheckbox = within(doneGravy).getByRole("checkbox", {
+      name: "Mark done",
+    }) as HTMLInputElement;
+    const row = pendingCheckbox.closest("li") as HTMLElement;
+    expect(pendingCheckbox.checked).toBe(true);
+    expect(pendingCheckbox.disabled).toBe(true);
+    expect(row).toHaveAttribute("aria-busy", "true");
+    expect(row.className).toContain(planStyles.rowPending);
+    expect(row.className).toContain(planStyles.rowDone);
+    const chip = within(doneGravy).getByText("1/1");
+    const doneBadge = within(doneGravy).getByText("Done");
+    expect(doneBadge.className).toContain(planStyles.nodeDoneBadge);
+    expect(doneBadge.parentElement).toBe(chip.parentElement);
+    expect(doneBadge.parentElement?.className).toContain(planStyles.nodeProgress);
+    expect(screen.queryByTestId("dish-progress-track-d2")).toBeNull();
+    expect(doneGravy.querySelector(`.${planStyles.nodeStatus}`)).toBeNull();
+    const overlayProgressLabel = screen.getByText("1 of 3 tasks done");
+    expect(overlayProgressLabel).toBeTruthy();
+    const overlayProgressFill = overlayProgressLabel.parentElement?.querySelector(
+      `.${planStyles.progressFill}`
+    ) as HTMLElement;
+    expect(overlayProgressFill.style.transform).toBe("scaleX(0.3333)");
+
+    resolvePatch({ data: {} });
+    await waitFor(() => expect(pendingCheckbox.disabled).toBe(false));
+    expect(row).not.toHaveAttribute("aria-busy");
+    expect(writes()).toEqual([
+      {
+        path: expect.stringContaining("/dishes/d2"),
+        method: "PATCH",
+        body: { done: true },
+      },
+    ]);
+
+    // Unchecking PATCHes { done: false } and restores the progress track
+    fireEvent.click(pendingCheckbox);
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    expect(writes()[1]).toEqual({
+      path: expect.stringContaining("/dishes/d2"),
+      method: "PATCH",
+      body: { done: false },
+    });
+    resolvePatch({ data: {} });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("group", { name: "Gravy, not done" })
+      ).toBeTruthy()
+    );
+    const uncheckedGravy = screen.getByRole("group", {
+      name: "Gravy, not done",
+    });
+    expect(within(uncheckedGravy).queryByText("Done")).toBeNull();
+    expect(screen.getByTestId("dish-progress-track-d2")).toBeTruthy();
+    expect(
+      (
+        screen
+          .getByText("0 of 3 tasks done")
+          .parentElement?.querySelector(`.${planStyles.progressFill}`) as HTMLElement
+      ).style.transform
+    ).toBe("scaleX(0)");
+  });
+
+  it("shows Done inline in the header for a completed stepped dish and restores the progress track when unchecked", () => {
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
+    const graph = makeGraph();
+    const dish = graph.dishes[0]!;
+    const doneItems = graph.items
+      .filter((item) => item.dishId === dish.id)
+      .map((item) => ({ ...item, doneAt: "2026-12-25T12:00:00.000Z" }));
+
+    const { rerender } = render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <DishNode
+            dish={dish}
+            items={doneItems}
+            onSelect={vi.fn()}
+            onTick={vi.fn()}
+            onTickDish={vi.fn()}
+            readOnly={false}
+            selected={false}
+            state={{
+              locked: false,
+              blockedBy: [],
+              doneCount: doneItems.length,
+              totalCount: doneItems.length,
+            }}
+          />
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+
+    const doneNode = screen.getByRole("group", {
+      name: "Turkey, 2 of 2 steps done",
+    });
+    const chip = within(doneNode).getByText("2/2");
+    const doneBadge = within(doneNode).getByText("Done");
+    expect(doneBadge.className).toContain(planStyles.nodeDoneBadge);
+    expect(doneBadge.parentElement).toBe(chip.parentElement);
+    expect(doneBadge.parentElement?.className).toContain(planStyles.nodeProgress);
+    expect(screen.queryByTestId("dish-progress-track-d1")).toBeNull();
+    expect(doneNode.querySelector(`.${planStyles.nodeStatus}`)).toBeNull();
+
+    // Unchecked restores the progress track and removes the inline Done badge
+    rerender(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <DishNode
+            dish={dish}
+            items={doneItems.map((item, idx) =>
+              idx === 0 ? { ...item, doneAt: null } : item
+            )}
+            onSelect={vi.fn()}
+            onTick={vi.fn()}
+            onTickDish={vi.fn()}
+            readOnly={false}
+            selected={false}
+            state={{
+              locked: false,
+              blockedBy: [],
+              doneCount: 1,
+              totalCount: doneItems.length,
+            }}
+          />
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+
+    expect(within(doneNode).queryByText("Done")).toBeNull();
+    const restoredTrack = screen.getByTestId("dish-progress-track-d1");
+    expect((restoredTrack.firstElementChild as HTMLElement).style.transform).toBe(
+      "scaleX(0.5)"
+    );
+  });
+
+  it("keeps a locked 0-step dish checkable while showing its waiting banner", async () => {
+    let doneAt: string | null = null;
+    mocks.fetchJson.mockImplementation(
+      async (_path: string, init?: { method?: string; body?: string }) => {
+        if (init?.method === "PATCH") {
+          const body = init.body ? JSON.parse(init.body) : {};
+          doneAt = body.done ? "2026-12-25T12:00:00.000Z" : null;
+          return { data: {} };
+        }
+        const graph = makeGraph();
+        graph.items = graph.items.filter((item) => item.dishId !== "d2");
+        graph.dishes[1]!.doneAt = doneAt;
+        return { data: graph };
+      }
+    );
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+
+    const lockedGravy = screen.getByRole("group", {
+      name: "Gravy, not done, waiting on Turkey",
+    });
+    expect(lockedGravy.textContent).toContain("Waiting on Turkey: Roast");
+    const checkbox = within(lockedGravy).getByRole("checkbox", {
+      name: "Mark done",
+    }) as HTMLInputElement;
+    expect(checkbox.disabled).toBe(false);
+
+    fireEvent.click(checkbox);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("group", { name: "Gravy, done, waiting on Turkey" })
+      ).toBeTruthy()
+    );
+    const checkedLocked = screen.getByRole("group", {
+      name: "Gravy, done, waiting on Turkey",
+    });
+    expect(within(checkedLocked).getByText("1/1")).toBeTruthy();
+    expect(checkedLocked.textContent).toContain("Waiting on Turkey: Roast");
+    expect(within(checkedLocked).queryByText("Done")).toBeNull();
+    expect(screen.getByTestId("dish-progress-track-d2")).toBeTruthy();
+  });
+
+  it("disables the 0-step Mark done checkbox when writes are disabled", async () => {
+    mocks.fetchJson.mockImplementation(async () => {
+      const graph = makeGraph();
+      graph.items = graph.items.filter((item) => item.dishId !== "d2");
+      graph.arrows = [];
+      return { data: graph };
+    });
+    renderOverlay({ writesDisabled: true });
+    await screen.findByText("Christmas Dinner");
+
+    const gravy = screen.getByRole("group", { name: "Gravy, not done" });
+    const checkbox = within(gravy).getByRole("checkbox", {
+      name: "Mark done",
+    }) as HTMLInputElement;
+    expect(checkbox.disabled).toBe(true);
+    expect(checkbox.closest("li")?.className).toContain(planStyles.rowDisabled);
+  });
+
+  it("shows Mark done in phone DishSheet without the add-step form and ticks the dish", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("600px"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    let doneAt: string | null = null;
+    mocks.fetchJson.mockImplementation(
+      async (_path: string, init?: { method?: string; body?: string }) => {
+        if (init?.method === "PATCH") {
+          const body = init.body ? JSON.parse(init.body) : {};
+          doneAt = body.done ? "2026-12-25T12:00:00.000Z" : null;
+          return { data: {} };
+        }
+        const graph = makeGraph();
+        graph.items = graph.items.filter((item) => item.dishId !== "d2");
+        graph.arrows = [];
+        graph.dishes[1]!.doneAt = doneAt;
+        return { data: graph };
+      }
+    );
+    try {
+      renderOverlay();
+      await screen.findByText("Christmas Dinner");
+      // Phone opens on List; switch to Map (canvas) and tap Gravy to open DishSheet.
+      fireEvent.click(screen.getByRole("button", { name: "Map" }));
+      fireEvent.click(screen.getByRole("group", { name: "Gravy, not done" }));
+
+      const sheet = await screen.findByRole("dialog", { name: "Gravy" });
+      expect(
+        within(sheet).queryByRole("textbox", { name: "New step" })
+      ).toBeNull();
+      const checkbox = within(sheet).getByRole("checkbox", {
+        name: "Mark done",
+      }) as HTMLInputElement;
+      expect(checkbox.disabled).toBe(false);
+      fireEvent.click(checkbox);
+
+      await waitFor(() =>
+        expect(writes()).toEqual([
+          {
+            path: expect.stringContaining("/dishes/d2"),
+            method: "PATCH",
+            body: { done: true },
+          },
+        ])
+      );
+      await waitFor(() => expect(checkbox.checked).toBe(true));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("falls back to the empty-state text when DishChecklist has no onTickDish handler", () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const { rerender } = render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <DishChecklist
+            dishId="d2"
+            eventId="e1"
+            items={[]}
+            onTick={vi.fn()}
+          />
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+    expect(screen.getByText("No steps. Add one below.")).toBeTruthy();
+    rerender(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <DishChecklist
+            dishId="d2"
+            eventId="e1"
+            items={[]}
+            onTick={vi.fn()}
+            readOnly
+          />
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+    expect(screen.getByText("No steps yet")).toBeTruthy();
+  });
+
+  it("keeps the 0 of 0 steps done aria-label on DishNode for an orphaned 0-step dish", () => {
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
+    const orphanDish = {
+      ...makeGraph().dishes[0]!,
+      id: "d-orphan",
+      mealId: null,
+      formerMealId: "meal-old",
+      orphanedAt: "2026-12-20T00:00:00.000Z",
+      name: "Removed dish",
+      doneAt: null,
+    };
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <DishNode
+            dish={orphanDish}
+            items={[]}
+            onSelect={vi.fn()}
+            onTick={vi.fn()}
+            onTickDish={vi.fn()}
+            readOnly={false}
+            selected={false}
+            state={{ locked: false, blockedBy: [], doneCount: 0, totalCount: 0 }}
+          />
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+    expect(
+      screen.getByRole("group", { name: "Removed dish, 0 of 0 steps done" })
     ).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Mark done" })).toBeNull();
   });
 
   it("hides the Event day chip for dayOffset 0 while showing Day before for dayOffset 1", async () => {
@@ -645,6 +1024,57 @@ describe("event confirmations and toolbar", () => {
         },
       ])
     );
+  });
+
+  it("enables Mark all done for an unchecked 0-step dish and disables it once checked", async () => {
+    let doneAt: string | null = null;
+    mocks.fetchJson.mockImplementation(
+      async (_path: string, init?: { method?: string; body?: string }) => {
+        if (init?.method === "PATCH") {
+          const body = init.body ? JSON.parse(init.body) : {};
+          doneAt = body.done ? "2026-12-25T12:00:00.000Z" : null;
+          return { data: {} };
+        }
+        const graph = makeGraph();
+        graph.items = graph.items.filter((item) => item.dishId !== "d2");
+        graph.arrows = [];
+        graph.dishes[1]!.doneAt = doneAt;
+        return { data: graph };
+      }
+    );
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+
+    fireEvent.click(
+      within(node("Gravy")).getByRole("button", { name: "More" })
+    );
+    const markAll = (await screen.findByRole("menuitem", {
+      name: "Mark all done",
+    })) as HTMLButtonElement;
+    expect(markAll.disabled).toBe(false);
+    fireEvent.click(markAll);
+
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        {
+          path: expect.stringContaining("/dishes/d2"),
+          method: "PATCH",
+          body: { done: true },
+        },
+      ])
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("group", { name: "Gravy, done" })).toBeTruthy()
+    );
+
+    // Once checked, Mark all done is disabled
+    fireEvent.click(
+      within(node("Gravy")).getByRole("button", { name: "More" })
+    );
+    const disabledMarkAll = (await screen.findByRole("menuitem", {
+      name: "Mark all done",
+    })) as HTMLButtonElement;
+    expect(disabledMarkAll.disabled).toBe(true);
   });
 
   it("waits for all Mark all done requests to settle on partial failure, refetches once, and shows error banner", async () => {

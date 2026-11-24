@@ -18,7 +18,11 @@ import {
   MEAL_EVENT_PLAN_ICON_REGISTRY,
 } from "@/lib/icon-registry";
 import { useUpdateMealEventDish } from "@/lib/meal-events-api";
-import { getDishFacts, type DishState } from "@shared/meal-event-graph";
+import {
+  getDishFacts,
+  isLiveDish,
+  type DishState,
+} from "@shared/meal-event-graph";
 import type {
   MealEventDishView,
   MealEventItem,
@@ -67,10 +71,13 @@ export interface DishNodeProps {
   readOnly: boolean;
   /** Item whose tick is being saved; its checkbox is disabled until it settles. */
   pendingItemId?: string | null;
+  /** True while this 0-step dish's tick is being saved; its checkbox is disabled until it settles. */
+  pendingDish?: boolean;
   /** Item whose connector port is currently hovered or active. */
   highlightedItemId?: string | null;
   onSelect: (dishId: string) => void;
   onTick: (itemId: string, done: boolean) => void;
+  onTickDish: (dishId: string, done: boolean) => void;
   /** Omit to hide the Move handle (read-only). */
   move?: DishNodeMoveHandlers;
   dragging?: boolean;
@@ -92,9 +99,11 @@ export function DishNode({
   selected,
   readOnly,
   pendingItemId = null,
+  pendingDish = false,
   highlightedItemId = null,
   onSelect,
   onTick,
+  onTickDish,
   move,
   dragging = false,
   connectState = null,
@@ -122,17 +131,22 @@ export function DishNode({
     state.totalCount > 0 &&
     state.doneCount === state.totalCount;
   const hasSteps = state.totalCount > 0;
-  const progressPercent = hasSteps
-    ? Math.min(
-        100,
-        Math.max(0, Math.round((state.doneCount / state.totalCount) * 100))
+  const progressScale = hasSteps
+    ? Number(
+        Math.min(1, Math.max(0, state.doneCount / state.totalCount)).toFixed(4)
       )
     : 0;
   const waitingOn = state.blockedBy.map(
     (blocker) => blocker.sourceDishName ?? "another dish"
   );
+  const progressText =
+    items.length === 0 && dish.mealId !== null
+      ? dish.doneAt !== null
+        ? "done"
+        : "not done"
+      : `${state.doneCount} of ${state.totalCount} steps done`;
   const label =
-    `${name}, ${state.doneCount} of ${state.totalCount} steps done` +
+    `${name}, ${progressText}` +
     (state.locked ? `, waiting on ${waitingOn.join(" and ")}` : "");
 
   const classes = [
@@ -207,7 +221,17 @@ export function DishNode({
             >
               {state.doneCount}/{state.totalCount}
             </span>
-            {hasSteps ? (
+            {isDone ? (
+              <span className={planStyles.nodeDoneBadge}>
+                <VisualIcon
+                  aria-hidden="true"
+                  icon={MEAL_EVENT_PLAN_ICON_REGISTRY.done}
+                  size={14}
+                  weight="fill"
+                />
+                Done
+              </span>
+            ) : hasSteps ? (
               <span
                 aria-hidden="true"
                 className={planStyles.nodeProgressTrack}
@@ -215,7 +239,7 @@ export function DishNode({
               >
                 <span
                   className={planStyles.nodeProgressFill}
-                  style={{ width: `${progressPercent}%` }}
+                  style={{ transform: `scaleX(${progressScale})` }}
                 />
               </span>
             ) : null}
@@ -276,11 +300,7 @@ export function DishNode({
                     </MenuItem>
                   ) : null}
                   <MenuItem
-                    disabled={
-                      readOnly ||
-                      state.totalCount === 0 ||
-                      state.doneCount === state.totalCount
-                    }
+                    disabled={readOnly || state.doneCount === state.totalCount}
                     icon={MEAL_EVENT_PLAN_ICON_REGISTRY.done}
                     onSelect={() => {
                       close();
@@ -385,25 +405,20 @@ export function DishNode({
             ))}
           </div>
         </div>
-      ) : isDone ? (
-        <p className={`${planStyles.nodeStatus} ${planStyles.statusDone}`}>
-          <VisualIcon
-            aria-hidden="true"
-            icon={MEAL_EVENT_PLAN_ICON_REGISTRY.done}
-            size={16}
-            weight="fill"
-          />
-          Done
-        </p>
       ) : null}
 
       <DishChecklist
+        dishDoneAt={dish.doneAt}
         dishId={dish.id}
+        dishPending={pendingDish}
         eventId={dish.eventId}
         highlightedItemId={highlightedItemId}
         items={items}
         onEditStatus={onEditStatus}
         onTick={onTick}
+        onTickDish={
+          isLiveDish(dish) ? (done) => onTickDish(dish.id, done) : undefined
+        }
         pendingItemId={pendingItemId}
         writesDisabled={readOnly}
       />

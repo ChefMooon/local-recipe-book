@@ -21,6 +21,7 @@ export interface MealEventDish {
   posX: number | null;
   posY: number | null;
   detailsVisible: boolean;
+  doneAt: string | null;
   sortOrder: number;
   createdAt: string;
 }

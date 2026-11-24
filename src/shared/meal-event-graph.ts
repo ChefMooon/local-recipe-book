@@ -26,12 +26,14 @@ export interface DishState {
 export interface EventProgress {
   doneCount: number;
   totalCount: number;
-  /** 0-1; 0 when there are no items. */
+  /** 0-1; 0 when there are no tasks. */
   fraction: number;
 }
 
 export interface TaskEntry {
-  itemId: string;
+  kind: "step" | "dish";
+  key: string;
+  itemId: string | null;
   dishId: string;
   dishName: string | null;
   text: string;
@@ -41,7 +43,9 @@ export interface TaskEntry {
 }
 
 export interface DoneTaskEntry {
-  itemId: string;
+  kind: "step" | "dish";
+  key: string;
+  itemId: string | null;
   dishId: string;
   dishName: string | null;
   text: string;
@@ -129,9 +133,20 @@ export function wouldCreateCycle(
   return reaches(arrows as MealEventArrow[], targetDishId, sourceDishId);
 }
 
+/** Live (non-orphaned) dish ids that have zero checklist items. */
+function steplessLiveDishIds(graph: GraphDishesItems): Set<string> {
+  const withItems = new Set(graph.items.map((item) => item.dishId));
+  return new Set(
+    graph.dishes
+      .filter((dish) => dish.mealId !== null && !withItems.has(dish.id))
+      .map((dish) => dish.id),
+  );
+}
+
 /**
  * An anchored arrow is satisfied when its step is done; otherwise every item of
- * the source dish must be done. Empty, orphaned or missing sources count as done.
+ * the source dish must be done (or, for a live dish with no items, the dish
+ * itself must be done). Orphaned or missing sources count as done.
  */
 export function isArrowSatisfied(arrow: MealEventArrow, graph: GraphDishesItems): boolean {
   const source = graph.dishes.find((dish) => dish.id === arrow.sourceDishId);
@@ -140,6 +155,9 @@ export function isArrowSatisfied(arrow: MealEventArrow, graph: GraphDishesItems)
     const anchor = graph.items.find((item) => item.id === arrow.sourceItemId);
     // A dangling anchor cannot block anything.
     return anchor ? anchor.doneAt !== null : true;
+  }
+  if (steplessLiveDishIds(graph).has(source.id)) {
+    return source.doneAt !== null;
   }
   return graph.items
     .filter((item) => item.dishId === arrow.sourceDishId)
@@ -170,9 +188,10 @@ function blockedByFor(arrow: MealEventArrow, graph: GraphData): BlockedBy {
   };
 }
 
-/** Per live dish: lock state (AND rule over incoming arrows) and item counts. */
+/** Per live dish: lock state (AND rule over incoming arrows) and task counts. */
 export function getDishStates(graph: GraphData): Record<string, DishState> {
   const arrows = effectiveArrows(graph);
+  const stepless = steplessLiveDishIds(graph);
   const states: Record<string, DishState> = {};
   for (const dish of graph.dishes) {
     if (dish.mealId === null) continue;
@@ -180,11 +199,16 @@ export function getDishStates(graph: GraphData): Record<string, DishState> {
     const blockedBy = arrows
       .filter((arrow) => arrow.targetDishId === dish.id && !isArrowSatisfied(arrow, graph))
       .map((arrow) => blockedByFor(arrow, graph));
+    const isStepless = stepless.has(dish.id);
     states[dish.id] = {
       locked: blockedBy.length > 0,
       blockedBy,
-      doneCount: items.filter((item) => item.doneAt !== null).length,
-      totalCount: items.length,
+      doneCount: isStepless
+        ? dish.doneAt !== null
+          ? 1
+          : 0
+        : items.filter((item) => item.doneAt !== null).length,
+      totalCount: isStepless ? 1 : items.length,
     };
   }
   return states;
@@ -195,15 +219,33 @@ function liveItems(graph: GraphData): MealEventItem[] {
   return graph.items.filter((item) => live.has(item.dishId));
 }
 
-/** Done items over all items across live dishes. */
+/** Done tasks over all tasks across live dishes (including implicit 0-step dish tasks). */
 export function getEventProgress(graph: GraphData): EventProgress {
   const items = liveItems(graph);
-  const doneCount = items.filter((item) => item.doneAt !== null).length;
-  const totalCount = items.length;
+  const stepless = steplessLiveDishIds(graph);
+  const steplessDishes = graph.dishes.filter((dish) => stepless.has(dish.id));
+  const doneCount =
+    items.filter((item) => item.doneAt !== null).length +
+    steplessDishes.filter((dish) => dish.doneAt !== null).length;
+  const totalCount = items.length + steplessDishes.length;
   return { doneCount, totalCount, fraction: totalCount === 0 ? 0 : doneCount / totalCount };
 }
 
 const STATUS_ORDER: Record<TaskStatus, number> = { now: 0, next: 1, later: 2 };
+
+interface RawTask {
+  kind: "step" | "dish";
+  key: string;
+  itemId: string | null;
+  dishId: string;
+  dishName: string | null;
+  text: string;
+  dayOffset: number;
+  date: string;
+  doneAt: string | null;
+  dishSortOrder: number;
+  itemSortOrder: number;
+}
 
 /** Builds the day-grouped task list. Dates are YYYY-MM-DD keys. */
 export function deriveTaskList(
@@ -213,13 +255,46 @@ export function deriveTaskList(
   const states = getDishStates(graph);
   const dishById = new Map(graph.dishes.map((dish) => [dish.id, dish]));
   const items = liveItems(graph);
-  const dueOf = (item: MealEventItem) => addDaysToKey(eventDateKey, -item.dayOffset);
+  const stepless = steplessLiveDishIds(graph);
 
-  const undone = items.filter((item) => item.doneAt === null);
-  const activeDate = undone.length > 0 ? undone.map(dueOf).sort()[0] : null;
+  const tasks: RawTask[] = [
+    ...items.map((item): RawTask => ({
+      kind: "step",
+      key: `item:${item.id}`,
+      itemId: item.id,
+      dishId: item.dishId,
+      dishName: dishById.get(item.dishId)?.name ?? null,
+      text: item.text,
+      dayOffset: item.dayOffset,
+      date: addDaysToKey(eventDateKey, -item.dayOffset),
+      doneAt: item.doneAt,
+      dishSortOrder: dishById.get(item.dishId)?.sortOrder ?? 0,
+      itemSortOrder: item.sortOrder,
+    })),
+    ...graph.dishes
+      .filter((dish) => stepless.has(dish.id))
+      .map((dish): RawTask => ({
+        kind: "dish",
+        key: `dish:${dish.id}`,
+        itemId: null,
+        dishId: dish.id,
+        dishName: dish.name,
+        text: dish.name ?? "Untitled dish",
+        dayOffset: 0,
+        date: eventDateKey,
+        doneAt: dish.doneAt,
+        dishSortOrder: dish.sortOrder,
+        itemSortOrder: -1,
+      })),
+  ];
+
+  const undone = tasks.filter((task) => task.doneAt === null);
+  const activeDate = undone.length > 0 ? undone.map((task) => task.date).sort()[0] : null;
 
   const firstUndoneByDish = new Map<string, string>();
-  for (const item of [...undone].sort((a, b) => a.sortOrder - b.sortOrder)) {
+  for (const item of [...items]
+    .filter((i) => i.doneAt === null)
+    .sort((a, b) => a.sortOrder - b.sortOrder)) {
     if (!firstUndoneByDish.has(item.dishId)) firstUndoneByDish.set(item.dishId, item.id);
   }
 
@@ -240,32 +315,29 @@ export function deriveTaskList(
     return day;
   };
 
-  const sortKey = (item: MealEventItem) => [
-    dishById.get(item.dishId)?.sortOrder ?? 0,
-    item.sortOrder,
-  ];
-  const byDishThenItem = (a: MealEventItem, b: MealEventItem) => {
-    const [ad, ai] = sortKey(a);
-    const [bd, bi] = sortKey(b);
-    return ad - bd || ai - bi;
-  };
+  const byDishThenItem = (a: RawTask, b: RawTask) =>
+    a.dishSortOrder - b.dishSortOrder ||
+    (a.kind === "dish" ? 1 : 0) - (b.kind === "dish" ? 1 : 0) ||
+    a.itemSortOrder - b.itemSortOrder;
 
-  const entries: { item: MealEventItem; entry: TaskEntry }[] = [];
-  for (const item of undone) {
-    const state = states[item.dishId];
-    const date = dueOf(item);
+  const entries: { task: RawTask; entry: TaskEntry }[] = [];
+  for (const task of undone) {
+    const state = states[task.dishId];
     let status: TaskStatus;
     if (state?.locked) status = "later";
-    else if (date !== activeDate) status = "later";
-    else status = firstUndoneByDish.get(item.dishId) === item.id ? "now" : "next";
+    else if (task.date !== activeDate) status = "later";
+    else if (task.kind === "dish") status = "now";
+    else status = firstUndoneByDish.get(task.dishId) === task.itemId ? "now" : "next";
     entries.push({
-      item,
+      task,
       entry: {
-        itemId: item.id,
-        dishId: item.dishId,
-        dishName: dishById.get(item.dishId)?.name ?? null,
-        text: item.text,
-        dayOffset: item.dayOffset,
+        kind: task.kind,
+        key: task.key,
+        itemId: task.itemId,
+        dishId: task.dishId,
+        dishName: task.dishName,
+        text: task.text,
+        dayOffset: task.dayOffset,
         status,
         blockedBy: state?.locked ? state.blockedBy[0] : null,
       },
@@ -274,17 +346,19 @@ export function deriveTaskList(
   entries.sort(
     (a, b) =>
       STATUS_ORDER[a.entry.status] - STATUS_ORDER[b.entry.status] ||
-      byDishThenItem(a.item, b.item),
+      byDishThenItem(a.task, b.task),
   );
-  for (const { item, entry } of entries) dayFor(dueOf(item)).items.push(entry);
+  for (const { task, entry } of entries) dayFor(task.date).items.push(entry);
 
-  for (const item of items.filter((i) => i.doneAt !== null).sort(byDishThenItem)) {
-    dayFor(dueOf(item)).doneItems.push({
-      itemId: item.id,
-      dishId: item.dishId,
-      dishName: dishById.get(item.dishId)?.name ?? null,
-      text: item.text,
-      dayOffset: item.dayOffset,
+  for (const task of tasks.filter((t) => t.doneAt !== null).sort(byDishThenItem)) {
+    dayFor(task.date).doneItems.push({
+      kind: task.kind,
+      key: task.key,
+      itemId: task.itemId,
+      dishId: task.dishId,
+      dishName: task.dishName,
+      text: task.text,
+      dayOffset: task.dayOffset,
     });
   }
 

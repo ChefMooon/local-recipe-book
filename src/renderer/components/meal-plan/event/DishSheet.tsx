@@ -6,7 +6,7 @@ import {
   MEAL_EVENT_ICON_REGISTRY,
   MEAL_EVENT_PLAN_ICON_REGISTRY,
 } from "@/lib/icon-registry";
-import { getDishFacts } from "@shared/meal-event-graph";
+import { getDishFacts, isLiveDish } from "@shared/meal-event-graph";
 import type {
   MealEventDishView,
   MealEventItem,
@@ -22,7 +22,9 @@ export interface DishSheetProps {
   items: readonly MealEventItem[];
   writesDisabled: boolean;
   pendingItemId?: string | null;
+  pendingDish?: boolean;
   onTick: (itemId: string, done: boolean) => void;
+  onTickDish: (dishId: string, done: boolean) => void;
   onOpenRecipe?: (recipeId: string) => void;
   onClose: () => void;
 }
@@ -33,7 +35,9 @@ export function DishSheet({
   items,
   writesDisabled,
   pendingItemId = null,
+  pendingDish = false,
   onTick,
+  onTickDish,
   onOpenRecipe,
   onClose,
 }: DishSheetProps) {
@@ -126,10 +130,17 @@ export function DishSheet({
         </div>
         <div className={planStyles.sheetBody}>
           <DishChecklist
+            dishDoneAt={dish.doneAt}
             dishId={dish.id}
+            dishPending={pendingDish}
             eventId={dish.eventId}
             items={items}
             onTick={onTick}
+            onTickDish={
+              isLiveDish(dish)
+                ? (done) => onTickDish(dish.id, done)
+                : undefined
+            }
             pendingItemId={pendingItemId}
             readOnly
             writesDisabled={writesDisabled}

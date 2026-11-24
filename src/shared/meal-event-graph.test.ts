@@ -18,7 +18,12 @@ import type {
 const EVENT = "2026-12-25";
 const opts = { eventDateKey: EVENT, todayKey: "2026-12-24" };
 
-function dish(id: string, sortOrder = 0, mealId: string | null = `meal-${id}`): MealEventDishView {
+function dish(
+  id: string,
+  sortOrder = 0,
+  mealId: string | null = `meal-${id}`,
+  done = false,
+): MealEventDishView {
   return {
     id,
     eventId: "e",
@@ -28,6 +33,7 @@ function dish(id: string, sortOrder = 0, mealId: string | null = `meal-${id}`): 
     posX: null,
     posY: null,
     detailsVisible: false,
+    doneAt: done ? "2026-12-01" : null,
     sortOrder,
     createdAt: "",
     recipeId: null,
@@ -71,7 +77,7 @@ const graph = (
 ) => ({ dishes, items, arrows });
 
 const flat = (g: ReturnType<typeof graph>, o = opts) =>
-  deriveTaskList(g, o).flatMap((d) => d.items.map((i) => [i.itemId, i.status] as const));
+  deriveTaskList(g, o).flatMap((d) => d.items.map((i) => [i.itemId ?? i.key, i.status] as const));
 
 describe("addDaysToKey", () => {
   it("handles month and year boundaries", () => {
@@ -108,10 +114,18 @@ describe("isArrowSatisfied", () => {
     const g = graph([dish("a"), dish("b")], [item("i1", "a", 0, 0, true), item("i2", "a", 1)]);
     expect(isArrowSatisfied(arrow("x", "a", "b"), g)).toBe(false);
   });
-  it("counts empty, orphaned and missing sources as done", () => {
-    const g = graph([dish("a"), dish("o", 1, null), dish("b")], [item("i", "o")]);
-    expect(isArrowSatisfied(arrow("x", "a", "b"), g)).toBe(true);
+  it("requires a live 0-step source dish to be done for whole-dish arrows", () => {
+    const pending = graph([dish("a"), dish("b")], []);
+    expect(isArrowSatisfied(arrow("x", "a", "b"), pending)).toBe(false);
+    const done = graph([dish("a", 0, "meal-a", true), dish("b")], []);
+    expect(isArrowSatisfied(arrow("x", "a", "b"), done)).toBe(true);
+    // Dangling anchor remains satisfied
+    expect(isArrowSatisfied(arrow("x", "a", "b", "dangling"), pending)).toBe(true);
+  });
+  it("counts orphaned and missing sources as done", () => {
+    const g = graph([dish("o", 0, null), dish("o2", 1, null), dish("b", 2)], [item("i", "o")]);
     expect(isArrowSatisfied(arrow("x", "o", "b"), g)).toBe(true);
+    expect(isArrowSatisfied(arrow("x", "o2", "b"), g)).toBe(true);
     expect(isArrowSatisfied(arrow("x", "missing", "b"), g)).toBe(true);
   });
 });
@@ -156,6 +170,34 @@ describe("getDishStates", () => {
     expect(states.b.locked).toBe(false);
     expect(states.c.locked).toBe(true);
   });
+  it("gives live 0-step dishes 0/1 -> 1/1 counts and enforces incoming and outgoing arrows", () => {
+    const pending = graph(
+      [dish("a", 0), dish("b", 1), dish("c", 2), dish("o", 3, null)],
+      [item("c1", "c")],
+      [arrow("1", "a", "b"), arrow("2", "b", "c")],
+    );
+    const pendingStates = getDishStates(pending);
+    expect(pendingStates.a).toEqual({ locked: false, blockedBy: [], doneCount: 0, totalCount: 1 });
+    expect(pendingStates.b.doneCount).toBe(0);
+    expect(pendingStates.b.totalCount).toBe(1);
+    expect(pendingStates.b.locked).toBe(true);
+    expect(pendingStates.b.blockedBy).toEqual([
+      { sourceDishId: "a", sourceDishName: "Dish a", sourceItemId: null, sourceItemText: null },
+    ]);
+    expect(pendingStates.c.locked).toBe(true);
+    expect(pendingStates.c.blockedBy.map((b) => b.sourceDishId)).toEqual(["b"]);
+    expect(pendingStates.o).toBeUndefined();
+
+    const aDone = graph(
+      [dish("a", 0, "meal-a", true), dish("b", 1), dish("c", 2)],
+      [item("c1", "c")],
+      [arrow("1", "a", "b"), arrow("2", "b", "c")],
+    );
+    const aDoneStates = getDishStates(aDone);
+    expect(aDoneStates.a).toEqual({ locked: false, blockedBy: [], doneCount: 1, totalCount: 1 });
+    expect(aDoneStates.b.locked).toBe(false);
+    expect(aDoneStates.c.locked).toBe(true);
+  });
 });
 
 describe("getEventProgress", () => {
@@ -165,7 +207,31 @@ describe("getEventProgress", () => {
       [item("1", "a", 0, 0, true), item("2", "a", 1), item("3", "o", 0, 0, true)],
     );
     expect(getEventProgress(g)).toEqual({ doneCount: 1, totalCount: 2, fraction: 0.5 });
-    expect(getEventProgress(graph([dish("a")], [])).fraction).toBe(0);
+    expect(getEventProgress(graph([], []))).toEqual({ doneCount: 0, totalCount: 0, fraction: 0 });
+  });
+
+  it("includes live 0-step dishes as implicit tasks and excludes orphaned 0-step dishes", () => {
+    expect(getEventProgress(graph([dish("a")], []))).toEqual({
+      doneCount: 0,
+      totalCount: 1,
+      fraction: 0,
+    });
+    expect(getEventProgress(graph([dish("a", 0, "meal-a", true)], []))).toEqual({
+      doneCount: 1,
+      totalCount: 1,
+      fraction: 1,
+    });
+    const mixed = graph(
+      [
+        dish("a", 0),
+        dish("b", 1, "meal-b", true),
+        dish("c", 2),
+        dish("o", 3, null, true),
+      ],
+      [item("c1", "c", 0, 0, true), item("c2", "c", 1)],
+    );
+    // a: 0/1, b: 1/1, c: 1/2, o: excluded -> 2/4
+    expect(getEventProgress(mixed)).toEqual({ doneCount: 2, totalCount: 4, fraction: 0.5 });
   });
 });
 
@@ -237,9 +303,106 @@ describe("deriveTaskList", () => {
     expect(flat(g)).toEqual([["b1", "now"]]);
   });
 
-  it("treats a dish with no items as a satisfied source", () => {
-    const g = graph([dish("a"), dish("b", 1)], [item("b1", "b")], [arrow("1", "a", "b")]);
-    expect(flat(g)).toEqual([["b1", "now"]]);
+  it("blocks downstream dishes on an unchecked 0-step source and releases them when done", () => {
+    const pending = graph(
+      [dish("a", 0), dish("b", 1)],
+      [item("b1", "b")],
+      [arrow("1", "a", "b")],
+    );
+    expect(flat(pending)).toEqual([
+      ["dish:a", "now"],
+      ["b1", "later"],
+    ]);
+    const pendingDay = deriveTaskList(pending, opts)[0];
+    expect(pendingDay.items[0]).toMatchObject({
+      kind: "dish",
+      key: "dish:a",
+      itemId: null,
+      dishId: "a",
+      dishName: "Dish a",
+      text: "Dish a",
+      dayOffset: 0,
+      status: "now",
+      blockedBy: null,
+    });
+    expect(pendingDay.items[1]).toMatchObject({
+      kind: "step",
+      key: "item:b1",
+      itemId: "b1",
+      status: "later",
+      blockedBy: {
+        sourceDishId: "a",
+        sourceDishName: "Dish a",
+        sourceItemId: null,
+        sourceItemText: null,
+      },
+    });
+
+    const released = graph(
+      [dish("a", 0, "meal-a", true), dish("b", 1)],
+      [item("b1", "b")],
+      [arrow("1", "a", "b")],
+    );
+    const releasedDays = deriveTaskList(released, opts);
+    expect(releasedDays).toHaveLength(1);
+    expect(releasedDays[0].date).toBe(EVENT);
+    expect(releasedDays[0].items.map((i) => [i.key, i.status])).toEqual([["item:b1", "now"]]);
+    expect(releasedDays[0].doneItems).toEqual([
+      {
+        kind: "dish",
+        key: "dish:a",
+        itemId: null,
+        dishId: "a",
+        dishName: "Dish a",
+        text: "Dish a",
+        dayOffset: 0,
+      },
+    ]);
+  });
+
+  it("handles incoming locks, activeDate, untitled fallback, sorting, and orphans for 0-step dishes", () => {
+    // Incoming arrow locks a 0-step dish in LATER with blockedBy
+    const locked = graph(
+      [dish("a", 0), dish("b", 1), dish("o", 2, null)],
+      [item("a1", "a")],
+      [arrow("1", "a", "b")],
+    );
+    const lockedDay = deriveTaskList(locked, opts)[0];
+    expect(lockedDay.items).toEqual([
+      expect.objectContaining({ kind: "step", key: "item:a1", status: "now" }),
+      expect.objectContaining({
+        kind: "dish",
+        key: "dish:b",
+        itemId: null,
+        status: "later",
+        blockedBy: {
+          sourceDishId: "a",
+          sourceDishName: "Dish a",
+          sourceItemId: null,
+          sourceItemText: null,
+        },
+      }),
+    ]);
+
+    // Earlier prep-day step shifts activeDate before event day, putting 0-step dish in LATER
+    const prepDay = graph([dish("a", 0), dish("b", 1)], [item("a1", "a", 0, 2)]);
+    const prepDays = deriveTaskList(prepDay, opts);
+    expect(prepDays.map((d) => d.date)).toEqual(["2026-12-23", EVENT]);
+    expect(prepDays[0].items[0]).toMatchObject({ key: "item:a1", status: "now" });
+    expect(prepDays[1].items[0]).toMatchObject({ kind: "dish", key: "dish:b", status: "later" });
+
+    // Untitled 0-step dish falls back to "Untitled dish" and sorts after steps of the same dish order slot
+    const unnamed: MealEventDishView = { ...dish("u", 0), name: null };
+    const sameSlot = graph([unnamed, dish("s", 0)], [item("s1", "s", 0)]);
+    const slotItems = deriveTaskList(sameSlot, opts)[0].items;
+    expect(slotItems.map((e) => [e.key, e.text])).toEqual([
+      ["item:s1", "Step s1"],
+      ["dish:u", "Untitled dish"],
+    ]);
+
+    // Orphaned 0-step dishes (unchecked or checked) are excluded from the task list
+    const orphanOnly = graph([dish("o1", 0, null), dish("o2", 1, null, true)], []);
+    expect(deriveTaskList(orphanOnly, opts)).toEqual([]);
   });
 
   it("ignores cyclic arrows defensively", () => {
@@ -307,6 +470,11 @@ describe("getReminderOffsets", () => {
       ],
     );
     expect(getReminderOffsets(g)).toEqual({ 2: 2 });
+  });
+
+  it("ignores live 0-step dishes", () => {
+    const g = graph([dish("a"), dish("b", 1, "meal-b", true)], []);
+    expect(getReminderOffsets(g)).toEqual({});
   });
 });
 

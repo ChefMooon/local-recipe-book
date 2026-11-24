@@ -19,7 +19,7 @@ vi.mock("./change-event-bus", () => ({
   publishCommittedChange: vi.fn(),
 }));
 
-import { MEAL_EVENT_SCHEMA_STATEMENTS } from "../lib/schema";
+import { ensureDatabaseSchema, MEAL_EVENT_SCHEMA_STATEMENTS } from "../lib/schema";
 import {
   MealEventConflictError,
   MealEventNotFoundError,
@@ -151,6 +151,63 @@ describe("schema statements", () => {
     await db().mealEventDish.create({ data: { eventId: "e", mealId: null } });
     await db().mealEventDish.create({ data: { eventId: "e", mealId: null } });
   });
+
+  it("adds doneAt to an existing MealEventDish table via ensureDatabaseSchema and reads existing rows as null", async () => {
+    const legacyPath = resolve("tmp", `meal-event-legacy-${randomUUID()}.db`);
+    const legacyClient = new PrismaClient({ datasourceUrl: `file:${legacyPath.replace(/\\/g, "/")}` });
+    const previousClient = holder.client;
+    try {
+      await legacyClient.$executeRawUnsafe(`
+        CREATE TABLE "MealEvent" (
+          "id" TEXT NOT NULL PRIMARY KEY,
+          "name" TEXT NOT NULL,
+          "date" DATETIME NOT NULL,
+          "mealType" TEXT NOT NULL,
+          "notes" TEXT,
+          "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      await legacyClient.$executeRawUnsafe(`
+        CREATE TABLE "MealEventDish" (
+          "id" TEXT NOT NULL PRIMARY KEY,
+          "eventId" TEXT NOT NULL,
+          "mealId" TEXT,
+          "formerMealId" TEXT,
+          "orphanedAt" DATETIME,
+          "posX" REAL,
+          "posY" REAL,
+          "detailsVisible" INTEGER NOT NULL DEFAULT 0,
+          "sortOrder" INTEGER NOT NULL DEFAULT 0,
+          "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      await legacyClient.$executeRawUnsafe(`
+        INSERT INTO "MealEvent" ("id", "name", "date", "mealType")
+        VALUES ('legacy-event', 'Legacy Feast', '2026-05-10T12:00:00.000Z', 'DINNER')
+      `);
+      await legacyClient.$executeRawUnsafe(`
+        INSERT INTO "MealEventDish" ("id", "eventId", "mealId", "detailsVisible", "sortOrder")
+        VALUES ('legacy-dish', 'legacy-event', 'legacy-meal', 0, 0)
+      `);
+
+      holder.client = legacyClient;
+      await ensureDatabaseSchema();
+
+      const columns = await legacyClient.$queryRawUnsafe<Array<{ name: string }>>(
+        `PRAGMA table_info("MealEventDish")`
+      );
+      expect(columns.map((column) => column.name)).toContain("doneAt");
+
+      const graph = await service.getEventGraph("legacy-event");
+      expect(graph.dishes).toHaveLength(1);
+      expect(graph.dishes[0]).toMatchObject({ id: "legacy-dish", doneAt: null });
+    } finally {
+      holder.client = previousClient;
+      await legacyClient.$disconnect();
+      await unlink(legacyPath).catch(() => undefined);
+    }
+  });
 });
 
 describe("createEvent", () => {
@@ -247,10 +304,110 @@ describe("events", () => {
     const soup = await addMeal("Soup");
     const graph = await createEvent();
     const dishId = graph.dishes[0].id;
-    expect(await service.updateDish(graph.event.id, dishId, { posX: 5, detailsVisible: true })).toMatchObject({ posX: 5, posY: null, detailsVisible: true });
+    expect(await service.updateDish(graph.event.id, dishId, { posX: 5, detailsVisible: true })).toMatchObject({ posX: 5, posY: null, detailsVisible: true, doneAt: null });
     await service.updateLayout(graph.event.id, { positions: [{ dishId, posX: 340, posY: 280 }] });
-    expect((await service.getEventGraph(graph.event.id)).dishes[0]).toMatchObject({ posX: 340, posY: 280, name: soup.name });
+    expect((await service.getEventGraph(graph.event.id)).dishes[0]).toMatchObject({ posX: 340, posY: 280, name: soup.name, doneAt: null });
     await expect(service.updateLayout(graph.event.id, { positions: [{ dishId: "nope", posX: 0, posY: 0 }] })).rejects.toBeInstanceOf(MealEventNotFoundError);
+  });
+
+  it("ticks a 0-step dish idempotently, clears it, and rejects stepped or orphaned dishes", async () => {
+    const salad = await addMeal("Salad");
+    const soup = await addMeal("Soup", { steps: ["Chop"] });
+    const graph = await createEvent();
+    const saladDish = graph.dishes.find((dish) => dish.mealId === salad.id)!;
+    const soupDish = graph.dishes.find((dish) => dish.mealId === soup.id)!;
+
+    const first = await service.updateDish(graph.event.id, saladDish.id, { done: true });
+    expect(first.doneAt).toBe(new Date(T0).toISOString());
+
+    nowMs = T0 + HOUR;
+    const second = await service.updateDish(graph.event.id, saladDish.id, { done: true });
+    expect(second.doneAt).toBe(first.doneAt);
+
+    const cleared = await service.updateDish(graph.event.id, saladDish.id, { done: false });
+    expect(cleared.doneAt).toBeNull();
+
+    await expect(service.updateDish(graph.event.id, soupDish.id, { done: true })).rejects.toThrow(
+      MealEventConflictError
+    );
+    await expect(service.updateDish(graph.event.id, soupDish.id, { done: true })).rejects.toThrow(
+      "Only a dish with no steps can be marked done directly."
+    );
+    expect((await service.updateDish(graph.event.id, soupDish.id, { done: false })).doneAt).toBeNull();
+
+    await db().$transaction((tx) => service.orphanDishesForMealsInTx(tx, [salad.id]));
+    await expect(service.updateDish(graph.event.id, saladDish.id, { done: true })).rejects.toThrow(
+      MealEventConflictError
+    );
+    expect((await service.updateDish(graph.event.id, saladDish.id, { done: false })).doneAt).toBeNull();
+  });
+
+  it("clears dish doneAt on step addition, keeps it null after step deletion, and clears it on reset", async () => {
+    const salad = await addMeal("Salad");
+    const soup = await addMeal("Soup", { steps: ["Chop"] });
+    const graph = await createEvent();
+    const saladDish = graph.dishes.find((dish) => dish.mealId === salad.id)!;
+    const soupDish = graph.dishes.find((dish) => dish.mealId === soup.id)!;
+
+    // Adding a step clears doneAt and deleting that step does not resurrect it
+    await service.updateDish(graph.event.id, saladDish.id, { done: true });
+    const addedItem = await service.addItem(graph.event.id, saladDish.id, { text: "Toss greens" });
+    expect(
+      (await service.getEventGraph(graph.event.id)).dishes.find((dish) => dish.id === saladDish.id)!.doneAt
+    ).toBeNull();
+
+    await service.deleteItem(graph.event.id, addedItem.id);
+    expect(
+      (await service.getEventGraph(graph.event.id)).dishes.find((dish) => dish.id === saladDish.id)!.doneAt
+    ).toBeNull();
+
+    // Deleting the last step of a completed stepped dish leaves doneAt null
+    await service.updateItem(graph.event.id, graph.items[0].id, { done: true });
+    await service.deleteItem(graph.event.id, graph.items[0].id);
+    expect(
+      (await service.getEventGraph(graph.event.id)).dishes.find((dish) => dish.id === soupDish.id)!.doneAt
+    ).toBeNull();
+
+    // resetDishChecklist clears doneAt even when the meal still has 0 steps
+    await service.updateDish(graph.event.id, saladDish.id, { done: true });
+    const resetItems = await service.resetDishChecklist(graph.event.id, saladDish.id);
+    expect(resetItems).toEqual([]);
+    expect(
+      (await service.getEventGraph(graph.event.id)).dishes.find((dish) => dish.id === saladDish.id)!.doneAt
+    ).toBeNull();
+  });
+
+  it("counts checked and unchecked 0-step dishes in listEventsInRange summary without affecting undoneByOffset", async () => {
+    await addMeal("Soup", { steps: ["Chop", "Simmer"] });
+    const salad = await addMeal("Salad");
+    const graph = await createEvent();
+    const saladDish = graph.dishes.find((dish) => dish.mealId === salad.id)!;
+    const soupItems = graph.items.filter((item) => item.dishId !== saladDish.id);
+    await service.updateItem(graph.event.id, soupItems[0].id, { done: true });
+    await service.updateItem(graph.event.id, soupItems[1].id, { dayOffset: 2 });
+
+    const [before] = await service.listEventsInRange("2026-05-01", "2026-05-31");
+    expect(before).toMatchObject({
+      doneCount: 1,
+      totalCount: 3,
+      undoneByOffset: { 2: 1 },
+    });
+
+    await service.updateDish(graph.event.id, saladDish.id, { done: true });
+    const [checked] = await service.listEventsInRange("2026-05-01", "2026-05-31");
+    expect(checked).toMatchObject({
+      doneCount: 2,
+      totalCount: 3,
+      undoneByOffset: { 2: 1 },
+    });
+
+    await service.updateDish(graph.event.id, saladDish.id, { done: false });
+    const [unchecked] = await service.listEventsInRange("2026-05-01", "2026-05-31");
+    expect(unchecked).toMatchObject({
+      doneCount: 1,
+      totalCount: 3,
+      undoneByOffset: { 2: 1 },
+    });
   });
 });
 

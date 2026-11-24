@@ -15,7 +15,9 @@ import planStyles from "./event-plan.module.css";
 export interface EventNowListProps {
   graph: MealEventGraph;
   onTickItem: (itemId: string, done: boolean) => void;
+  onTickDish: (dishId: string, done: boolean) => void;
   pendingItemId?: string | null;
+  pendingDishId?: string | null;
   writesDisabled?: boolean;
   /** Scrolls this day's section into view once, when the list first shows. */
   scrollToDayKey?: string;
@@ -104,45 +106,55 @@ function blockedText(entry: TaskEntry): string | null {
 }
 
 function TaskRow({
-  itemId,
+  taskKey,
+  kind,
   text,
   dishName,
   waiting,
   done,
+  pending,
   disabled,
-  onTick,
+  onToggle,
 }: {
-  itemId: string;
+  taskKey: string;
+  kind: TaskEntry["kind"];
   text: string;
   dishName: string | null;
   waiting?: string | null;
   done: boolean;
+  pending: boolean;
   disabled: boolean;
-  onTick: (itemId: string, done: boolean) => void;
+  onToggle: (done: boolean) => void;
 }) {
-  const textId = `now-item-${itemId}-text`;
+  const textId = `now-task-${taskKey}-text`;
+  const rowClasses = [
+    planStyles.nowRow,
+    done ? planStyles.rowDone : "",
+    pending ? planStyles.rowPending : "",
+    disabled ? planStyles.rowDisabled : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
-    <li
-      className={`${planStyles.nowRow} ${done ? planStyles.rowDone : ""} ${
-        disabled ? planStyles.rowDisabled : ""
-      }`}
-    >
+    <li aria-busy={pending || undefined} className={rowClasses}>
       <label className={planStyles.nowRowLabel}>
         <input
           aria-labelledby={textId}
           checked={done}
           className={planStyles.nowCheckbox}
           disabled={disabled}
-          onChange={(event) => onTick(itemId, event.target.checked)}
+          onChange={(event) => onToggle(event.target.checked)}
           type="checkbox"
         />
         <span className={planStyles.nowRowBody}>
           <span className={planStyles.rowText} id={textId}>
             {text}
           </span>
-          <span className={planStyles.nowRowMeta}>
-            {dishName ?? "Untitled dish"}
-          </span>
+          {kind === "step" ? (
+            <span className={planStyles.nowRowMeta}>
+              {dishName ?? "Untitled dish"}
+            </span>
+          ) : null}
           {waiting ? (
             <span className={planStyles.nowRowWaiting}>{waiting}</span>
           ) : null}
@@ -155,7 +167,9 @@ function TaskRow({
 export function EventNowList({
   graph,
   onTickItem,
+  onTickDish,
   pendingItemId = null,
+  pendingDishId = null,
   writesDisabled = false,
   scrollToDayKey,
   todayKey,
@@ -188,10 +202,26 @@ export function EventNowList({
       return next;
     });
 
+  const isPending = (entry: Pick<TaskEntry, "kind" | "dishId" | "itemId">) =>
+    entry.kind === "dish"
+      ? pendingDishId === entry.dishId
+      : entry.itemId !== null && pendingItemId === entry.itemId;
+
+  const handleToggle = (
+    entry: Pick<TaskEntry, "kind" | "dishId" | "itemId">,
+    done: boolean
+  ) => {
+    if (entry.kind === "dish") {
+      onTickDish(entry.dishId, done);
+    } else if (entry.itemId !== null) {
+      onTickItem(entry.itemId, done);
+    }
+  };
+
   if (days.length === 0) {
     return (
       <div className={planStyles.nowList}>
-        <p className={planStyles.emptyRows}>No steps yet</p>
+        <p className={planStyles.emptyRows}>No tasks yet</p>
       </div>
     );
   }
@@ -252,20 +282,23 @@ export function EventNowList({
                     {label}
                   </h4>
                   <ul className={planStyles.rows}>
-                    {entries.map((entry) => (
-                      <TaskRow
-                        dishName={entry.dishName}
-                        disabled={
-                          writesDisabled || pendingItemId === entry.itemId
-                        }
-                        done={false}
-                        itemId={entry.itemId}
-                        key={entry.itemId}
-                        onTick={onTickItem}
-                        text={entry.text}
-                        waiting={blockedText(entry)}
-                      />
-                    ))}
+                    {entries.map((entry) => {
+                      const pending = isPending(entry);
+                      return (
+                        <TaskRow
+                          disabled={writesDisabled || pending}
+                          dishName={entry.dishName}
+                          done={false}
+                          key={entry.key}
+                          kind={entry.kind}
+                          onToggle={(done) => handleToggle(entry, done)}
+                          pending={pending}
+                          taskKey={entry.key}
+                          text={entry.text}
+                          waiting={blockedText(entry)}
+                        />
+                      );
+                    })}
                   </ul>
                 </div>
               );
@@ -293,19 +326,22 @@ export function EventNowList({
                 </button>
                 {open ? (
                   <ul className={planStyles.rows} id={doneId}>
-                    {day.doneItems.map((entry) => (
-                      <TaskRow
-                        dishName={entry.dishName}
-                        disabled={
-                          writesDisabled || pendingItemId === entry.itemId
-                        }
-                        done
-                        itemId={entry.itemId}
-                        key={entry.itemId}
-                        onTick={onTickItem}
-                        text={entry.text}
-                      />
-                    ))}
+                    {day.doneItems.map((entry) => {
+                      const pending = isPending(entry);
+                      return (
+                        <TaskRow
+                          disabled={writesDisabled || pending}
+                          dishName={entry.dishName}
+                          done
+                          key={entry.key}
+                          kind={entry.kind}
+                          onToggle={(done) => handleToggle(entry, done)}
+                          pending={pending}
+                          taskKey={entry.key}
+                          text={entry.text}
+                        />
+                      );
+                    })}
                   </ul>
                 ) : null}
               </div>

@@ -12,17 +12,34 @@ vi.mock("@/lib/config", () => ({ isServerConfigReady: () => true }));
 
 import { ENTITY_TO_QUERY_KEYS, invalidateQueriesForEntity } from "./query-invalidation";
 import {
+  applyOptimisticDishTick,
   applyOptimisticTick,
   buildMealEventDishIndex,
   findEventForSlot,
   getReminderEntriesForDate,
   mealEventGraphKey,
   updateMealEventItem,
+  useTickDish,
   useTickItem,
 } from "./meal-events-api";
 
 function graph(): MealEventGraph {
   const base = { eventId: "e1", dishId: "d1", sortOrder: 0, dayOffset: 0, createdAt: "", updatedAt: "" };
+  const dishBase = {
+    eventId: "e1",
+    formerMealId: null,
+    orphanedAt: null,
+    posX: null,
+    posY: null,
+    detailsVisible: false,
+    createdAt: "",
+    recipeId: null,
+    notes: null,
+    description: null,
+    servings: null,
+    prepTime: null,
+    cookTime: null,
+  };
   return {
     event: {
       id: "e1",
@@ -33,7 +50,17 @@ function graph(): MealEventGraph {
       createdAt: "",
       updatedAt: "",
     },
-    dishes: [],
+    dishes: [
+      { ...dishBase, id: "d1", mealId: "m1", name: "Salad", sortOrder: 0, doneAt: null },
+      {
+        ...dishBase,
+        id: "d2",
+        mealId: "m2",
+        name: "Bread",
+        sortOrder: 1,
+        doneAt: "2026-12-24T10:00:00.000Z",
+      },
+    ],
     items: [
       { ...base, id: "i1", text: "chop", doneAt: null },
       { ...base, id: "i2", text: "roast", doneAt: "2026-12-24T10:00:00.000Z" },
@@ -119,6 +146,84 @@ describe("useTickItem", () => {
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(
       queryClient.getQueryData<MealEventGraph>(mealEventGraphKey("e1"))!.items[0].doneAt
+    ).toBeNull();
+  });
+});
+
+describe("optimistic dish tick", () => {
+  it("sets and clears dish doneAt in the graph cache and returns the snapshot for rollback", async () => {
+    const queryClient = new QueryClient();
+    const key = mealEventGraphKey("e1");
+    queryClient.setQueryData(key, graph());
+
+    const ctx = await applyOptimisticDishTick(queryClient, {
+      eventId: "e1",
+      dishId: "d1",
+      done: true,
+    });
+    let dishes = queryClient.getQueryData<MealEventGraph>(key)!.dishes;
+    expect(dishes[0].doneAt).not.toBeNull();
+    expect(ctx.previous?.dishes[0].doneAt).toBeNull();
+
+    await applyOptimisticDishTick(queryClient, {
+      eventId: "e1",
+      dishId: "d2",
+      done: false,
+    });
+    dishes = queryClient.getQueryData<MealEventGraph>(key)!.dishes;
+    expect(dishes[1].doneAt).toBeNull();
+  });
+
+  it("does nothing when the graph is not cached", async () => {
+    const queryClient = new QueryClient();
+    const ctx = await applyOptimisticDishTick(queryClient, {
+      eventId: "x",
+      dishId: "d1",
+      done: true,
+    });
+    expect(ctx.previous).toBeUndefined();
+    expect(queryClient.getQueryData(mealEventGraphKey("x"))).toBeUndefined();
+  });
+});
+
+describe("useTickDish", () => {
+  function setup() {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(mealEventGraphKey("e1"), graph());
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client: queryClient }, children);
+    return { queryClient, ...renderHook(() => useTickDish(), { wrapper }) };
+  }
+
+  it("applies the dish tick optimistically and PATCHes the dish", async () => {
+    let resolve!: (value: unknown) => void;
+    fetchJson.mockReturnValue(new Promise((r) => (resolve = r)));
+    const { queryClient, result } = setup();
+
+    act(() => result.current.mutate({ eventId: "e1", dishId: "d1", done: true }));
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryData<MealEventGraph>(mealEventGraphKey("e1"))!.dishes[0].doneAt
+      ).not.toBeNull()
+    );
+    expect(fetchJson).toHaveBeenCalledWith("/api/meal-events/e1/dishes/d1", {
+      method: "PATCH",
+      body: JSON.stringify({ done: true }),
+    });
+    resolve({ data: {} });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  });
+
+  it("rolls back when the dish tick request fails", async () => {
+    fetchJson.mockImplementation(async () => {
+      throw new Error("boom");
+    });
+    const { queryClient, result } = setup();
+
+    act(() => result.current.mutate({ eventId: "e1", dishId: "d1", done: true }));
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(
+      queryClient.getQueryData<MealEventGraph>(mealEventGraphKey("e1"))!.dishes[0].doneAt
     ).toBeNull();
   });
 });

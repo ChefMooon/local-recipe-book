@@ -106,6 +106,7 @@ function toDish(row: DishRow): MealEventDish {
     posX: row.posX,
     posY: row.posY,
     detailsVisible: row.detailsVisible,
+    doneAt: row.doneAt?.toISOString() ?? null,
     sortOrder: row.sortOrder,
     createdAt: row.createdAt.toISOString(),
   };
@@ -419,17 +420,30 @@ export class MealEventService {
     });
   }
 
+  /** `done: true` stamps doneAt only when unset (idempotent) on a live, stepless dish; `done: false` clears it. */
   async updateDish(eventId: string, dishId: string, input: UpdateMealEventDishInput): Promise<MealEventDish> {
     return this.mutate("update", async (tx) => {
       const dish = await loadDish(tx, dishId, eventId);
-      const row = await tx.mealEventDish.update({
-        where: { id: dishId },
-        data: {
-          ...(input.posX !== undefined ? { posX: input.posX } : {}),
-          ...(input.posY !== undefined ? { posY: input.posY } : {}),
-          ...(input.detailsVisible !== undefined ? { detailsVisible: input.detailsVisible } : {}),
-        },
-      });
+      const data: Prisma.MealEventDishUpdateInput = {};
+      if (input.posX !== undefined) data.posX = input.posX;
+      if (input.posY !== undefined) data.posY = input.posY;
+      if (input.detailsVisible !== undefined) data.detailsVisible = input.detailsVisible;
+      if (input.done === true) {
+        if (dish.mealId === null) {
+          throw new MealEventConflictError("An orphaned dish cannot be marked done.");
+        }
+        const itemCount = await tx.mealEventItem.count({ where: { dishId } });
+        if (itemCount > 0) {
+          throw new MealEventConflictError("Only a dish with no steps can be marked done directly.");
+        }
+        if (dish.doneAt === null) data.doneAt = this.now();
+      } else if (input.done === false) {
+        data.doneAt = null;
+      }
+      const row =
+        Object.keys(data).length > 0
+          ? await tx.mealEventDish.update({ where: { id: dishId }, data })
+          : dish;
       return { eventId: dish.eventId, value: toDish(row) };
     });
   }
@@ -464,6 +478,7 @@ export class MealEventService {
         data: { sourceItemId: null },
       });
       await tx.mealEventItem.deleteMany({ where: { dishId } });
+      await tx.mealEventDish.update({ where: { id: dishId }, data: { doneAt: null } });
       await createItemsFromMeal(tx, dish, meal);
       const items = await tx.mealEventItem.findMany({
         where: { dishId },
@@ -503,6 +518,9 @@ export class MealEventService {
       } else {
         const last = await tx.mealEventItem.aggregate({ where: { dishId }, _max: { sortOrder: true } });
         sortOrder = (last._max.sortOrder ?? -1) + 1;
+      }
+      if (dish.doneAt !== null) {
+        await tx.mealEventDish.update({ where: { id: dishId }, data: { doneAt: null } });
       }
       const row = await tx.mealEventItem.create({
         data: {

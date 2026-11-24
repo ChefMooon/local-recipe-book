@@ -292,6 +292,37 @@ export async function applyOptimisticTick(queryClient: QueryClient, v: TickVaria
   return { previous };
 }
 
+type TickDishVariables = { eventId: string; dishId: string; done: boolean };
+
+/** Ticks or unticks a 0-step dish. The graph cache is updated optimistically and rolled back on error. */
+export function useTickDish() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (v: TickDishVariables) => updateMealEventDish(v.eventId, v.dishId, { done: v.done }),
+    onMutate: (v) => applyOptimisticDishTick(queryClient, v),
+    onError: (_error, v, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(mealEventGraphKey(v.eventId), context.previous);
+      }
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: MEAL_EVENTS_KEY }),
+  });
+}
+
+export async function applyOptimisticDishTick(queryClient: QueryClient, v: TickDishVariables) {
+  const key = mealEventGraphKey(v.eventId);
+  await queryClient.cancelQueries({ queryKey: key });
+  const previous = queryClient.getQueryData<MealEventGraph>(key);
+  if (previous) {
+    const doneAt = v.done ? new Date().toISOString() : null;
+    queryClient.setQueryData<MealEventGraph>(key, {
+      ...previous,
+      dishes: previous.dishes.map((dish) => (dish.id === v.dishId ? { ...dish, doneAt } : dish)),
+    });
+  }
+  return { previous };
+}
+
 // Meal types are compared the way the server stores them: upper-case with underscores.
 function normalizeMealType(value: string): string {
   return value

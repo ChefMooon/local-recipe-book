@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router";
@@ -28,13 +29,22 @@ vi.mock("@/lib/api", () => ({
 vi.mock("@/lib/use-server-config", () => ({ useServerConfig: () => ({}) }));
 vi.mock("@/lib/config", () => ({ isServerConfigReady: () => true }));
 
-import { EventNowList } from "./EventNowList";
+import {
+  EventNowList,
+  pickFocusDayKey,
+  resolveFocusDayKey,
+} from "./EventNowList";
 import { MealEventPlanOverlay } from "./MealEventPlanOverlay";
 
 const TODAY = "2026-12-24";
 
-function makeGraph(doneIds: string[] = []): MealEventGraph {
-  const dish = (id: string, name: string, sortOrder: number) => ({
+function makeDish(
+  id: string,
+  name: string | null,
+  sortOrder: number,
+  overrides: Partial<MealEventGraph["dishes"][number]> = {}
+): MealEventGraph["dishes"][number] {
+  return {
     id,
     eventId: "e1",
     mealId: `meal-${id}`,
@@ -43,6 +53,7 @@ function makeGraph(doneIds: string[] = []): MealEventGraph {
     posX: null,
     posY: null,
     detailsVisible: false,
+    doneAt: null,
     sortOrder,
     createdAt: "",
     name,
@@ -52,7 +63,11 @@ function makeGraph(doneIds: string[] = []): MealEventGraph {
     servings: null,
     prepTime: null,
     cookTime: null,
-  });
+    ...overrides,
+  };
+}
+
+function makeGraph(doneIds: string[] = []): MealEventGraph {
   const item = (
     id: string,
     dishId: string,
@@ -80,7 +95,7 @@ function makeGraph(doneIds: string[] = []): MealEventGraph {
       createdAt: "",
       updatedAt: "",
     },
-    dishes: [dish("d1", "Turkey", 0), dish("d2", "Gravy", 1)],
+    dishes: [makeDish("d1", "Turkey", 0), makeDish("d2", "Gravy", 1)],
     items: [
       item("i0", "d1", "Buy the bird", 3, 0),
       item("i1", "d1", "Brine the bird", 1, 1),
@@ -112,7 +127,12 @@ afterEach(() => {
 describe("EventNowList", () => {
   it("groups by day in date order with Overdue, Today and Event day headings", () => {
     render(
-      <EventNowList graph={makeGraph()} onTickItem={vi.fn()} todayKey={TODAY} />
+      <EventNowList
+        graph={makeGraph()}
+        onTickDish={vi.fn()}
+        onTickItem={vi.fn()}
+        todayKey={TODAY}
+      />
     );
     const headings = screen
       .getAllByRole("heading", { level: 3 })
@@ -139,7 +159,12 @@ describe("EventNowList", () => {
 
   it("orders Now before Next before Later and explains blocked steps", () => {
     render(
-      <EventNowList graph={makeGraph()} onTickItem={vi.fn()} todayKey={TODAY} />
+      <EventNowList
+        graph={makeGraph()}
+        onTickDish={vi.fn()}
+        onTickItem={vi.fn()}
+        todayKey={TODAY}
+      />
     );
     const sections = screen.getAllByRole("region");
     expect(
@@ -160,6 +185,7 @@ describe("EventNowList", () => {
     const { rerender } = render(
       <EventNowList
         graph={makeGraph()}
+        onTickDish={vi.fn()}
         onTickItem={vi.fn()}
         todayKey="2026-12-25"
       />
@@ -168,6 +194,7 @@ describe("EventNowList", () => {
     rerender(
       <EventNowList
         graph={makeGraph(["i0", "i1", "i2"])}
+        onTickDish={vi.fn()}
         onTickItem={vi.fn()}
         todayKey="2026-12-25"
       />
@@ -185,6 +212,7 @@ describe("EventNowList", () => {
     render(
       <EventNowList
         graph={makeGraph(["i0"])}
+        onTickDish={vi.fn()}
         onTickItem={onTickItem}
         todayKey={TODAY}
       />
@@ -200,6 +228,245 @@ describe("EventNowList", () => {
       name: "Buy the bird",
     }) as HTMLInputElement;
     expect(done.checked).toBe(true);
+  });
+
+  it("renders 0-step dishes under Event day with only the dish name and no duplicated subtitle", () => {
+    const graph: MealEventGraph = {
+      ...makeGraph(),
+      dishes: [
+        makeDish("d1", "Green Salad", 0),
+        makeDish("d2", "Dinner Rolls", 1),
+      ],
+      items: [],
+      arrows: [],
+    };
+    render(
+      <EventNowList
+        graph={graph}
+        onTickDish={vi.fn()}
+        onTickItem={vi.fn()}
+        todayKey={TODAY}
+      />
+    );
+    expect(screen.queryByText("No tasks yet")).toBeNull();
+    const section = screen.getByRole("region", { name: /^Event day / });
+    expect(within(section).getByRole("heading", { name: "Now" })).toBeTruthy();
+
+    const saladCheckbox = within(section).getByRole("checkbox", {
+      name: "Green Salad",
+    });
+    const saladRow = saladCheckbox.closest("li")!;
+    expect(within(saladRow).getAllByText("Green Salad")).toHaveLength(1);
+    expect(saladRow.textContent).toBe("Green Salad");
+    expect(saladCheckbox.getAttribute("aria-labelledby")).toBe(
+      "now-task-dish:d1-text"
+    );
+
+    const rollsCheckbox = within(section).getByRole("checkbox", {
+      name: "Dinner Rolls",
+    });
+    expect(rollsCheckbox.closest("li")!.textContent).toBe("Dinner Rolls");
+  });
+
+  it("ticks and unticks 0-step dishes via onTickDish and counts them in Done (N)", () => {
+    const onTickDish = vi.fn();
+    const onTickItem = vi.fn();
+    const graph: MealEventGraph = {
+      ...makeGraph(["i2"]),
+      dishes: [
+        makeDish("d1", "Turkey", 0),
+        makeDish("d2", "Green Salad", 1),
+        makeDish("d3", "Cranberry Sauce", 2, {
+          doneAt: "2026-12-25T10:00:00.000Z",
+        }),
+      ],
+      items: [makeGraph(["i2"]).items[2]!],
+      arrows: [],
+    };
+    render(
+      <EventNowList
+        graph={graph}
+        onTickDish={onTickDish}
+        onTickItem={onTickItem}
+        todayKey={TODAY}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Green Salad" }));
+    expect(onTickDish).toHaveBeenCalledWith("d2", true);
+    expect(onTickItem).not.toHaveBeenCalled();
+
+    const toggle = screen.getByRole("button", { name: "Done (2)" });
+    fireEvent.click(toggle);
+    const doneDish = screen.getByRole("checkbox", {
+      name: "Cranberry Sauce",
+    }) as HTMLInputElement;
+    expect(doneDish.checked).toBe(true);
+    expect(doneDish.closest("li")!.textContent).toBe("Cranberry Sauce");
+    fireEvent.click(doneDish);
+    expect(onTickDish).toHaveBeenCalledWith("d3", false);
+    expect(onTickItem).not.toHaveBeenCalled();
+  });
+
+  it("disables pending dish tasks with aria-busy and respects writesDisabled", () => {
+    const graph: MealEventGraph = {
+      ...makeGraph(),
+      dishes: [
+        makeDish("d1", "Green Salad", 0),
+        makeDish("d2", "Dinner Rolls", 1, {
+          doneAt: "2026-12-25T10:00:00.000Z",
+        }),
+      ],
+      items: [],
+      arrows: [],
+    };
+    const { rerender } = render(
+      <EventNowList
+        graph={graph}
+        onTickDish={vi.fn()}
+        onTickItem={vi.fn()}
+        pendingDishId="d1"
+        todayKey={TODAY}
+      />
+    );
+    const salad = screen.getByRole("checkbox", {
+      name: "Green Salad",
+    }) as HTMLInputElement;
+    expect(salad.disabled).toBe(true);
+    expect(salad.closest("li")?.getAttribute("aria-busy")).toBe("true");
+
+    rerender(
+      <EventNowList
+        graph={graph}
+        onTickDish={vi.fn()}
+        onTickItem={vi.fn()}
+        pendingDishId="d2"
+        todayKey={TODAY}
+      />
+    );
+    const openSalad = screen.getByRole("checkbox", {
+      name: "Green Salad",
+    }) as HTMLInputElement;
+    expect(openSalad.disabled).toBe(false);
+    expect(openSalad.closest("li")?.getAttribute("aria-busy")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Done (1)" }));
+    const doneRolls = screen.getByRole("checkbox", {
+      name: "Dinner Rolls",
+    }) as HTMLInputElement;
+    expect(doneRolls.disabled).toBe(true);
+    expect(doneRolls.closest("li")?.getAttribute("aria-busy")).toBe("true");
+
+    rerender(
+      <EventNowList
+        graph={graph}
+        onTickDish={vi.fn()}
+        onTickItem={vi.fn()}
+        todayKey={TODAY}
+        writesDisabled
+      />
+    );
+    expect(
+      (screen.getByRole("checkbox", { name: "Green Salad" }) as HTMLInputElement)
+        .disabled
+    ).toBe(true);
+    expect(
+      screen.getByRole("checkbox", { name: "Green Salad" }).closest("li")?.getAttribute("aria-busy")
+    ).toBeNull();
+    expect(
+      (screen.getByRole("checkbox", { name: "Dinner Rolls" }) as HTMLInputElement)
+        .disabled
+    ).toBe(true);
+  });
+
+  it("places a locked 0-step dish in Later with Waiting on copy", () => {
+    const graph: MealEventGraph = {
+      ...makeGraph(),
+      dishes: [
+        makeDish("d1", "Turkey", 0),
+        makeDish("d2", "Pan Gravy", 1),
+      ],
+      items: [],
+      arrows: [
+        {
+          id: "a1",
+          eventId: "e1",
+          sourceDishId: "d1",
+          sourceItemId: null,
+          targetDishId: "d2",
+          createdAt: "",
+        },
+      ],
+    };
+    render(
+      <EventNowList
+        graph={graph}
+        onTickDish={vi.fn()}
+        onTickItem={vi.fn()}
+        todayKey={TODAY}
+      />
+    );
+    const section = screen.getByRole("region", { name: /^Event day / });
+    const laterHeading = within(section).getByRole("heading", { name: "Later" });
+    const laterGroup = laterHeading.parentElement!;
+    const gravyCheckbox = within(laterGroup).getByRole("checkbox", {
+      name: "Pan Gravy",
+    });
+    const gravyRow = gravyCheckbox.closest("li")!;
+    expect(within(gravyRow).getAllByText("Pan Gravy")).toHaveLength(1);
+    expect(within(gravyRow).getByText("Waiting on Turkey")).toBeTruthy();
+  });
+
+  it("shows 'No tasks yet' when the event has no live dishes or items", () => {
+    const emptyGraph: MealEventGraph = {
+      ...makeGraph(),
+      dishes: [
+        makeDish("d-orphan", "Removed dish", 0, {
+          mealId: null,
+          orphanedAt: "2026-12-24T10:00:00.000Z",
+        }),
+      ],
+      items: [],
+      arrows: [],
+    };
+    render(
+      <EventNowList
+        graph={emptyGraph}
+        onTickDish={vi.fn()}
+        onTickItem={vi.fn()}
+        todayKey={TODAY}
+      />
+    );
+    expect(screen.getByText("No tasks yet")).toBeTruthy();
+  });
+
+  it("counts 0-step dishes as open in pickFocusDayKey and resolveFocusDayKey", () => {
+    const openGraph: MealEventGraph = {
+      ...makeGraph(),
+      dishes: [makeDish("d1", "Green Salad", 0)],
+      items: [],
+      arrows: [],
+    };
+    expect(pickFocusDayKey(openGraph, TODAY)).toBe("2026-12-25");
+    expect(resolveFocusDayKey(openGraph, TODAY, "2026-12-25")).toBe(
+      "2026-12-25"
+    );
+    expect(resolveFocusDayKey(openGraph, TODAY, "2026-01-01")).toBe(
+      "2026-12-25"
+    );
+
+    const doneGraph: MealEventGraph = {
+      ...openGraph,
+      dishes: [
+        makeDish("d1", "Green Salad", 0, {
+          doneAt: "2026-12-25T10:00:00.000Z",
+        }),
+      ],
+    };
+    expect(pickFocusDayKey(doneGraph, TODAY)).toBeUndefined();
+    expect(resolveFocusDayKey(doneGraph, TODAY, "2026-12-25")).toBe(
+      "2026-12-25"
+    );
   });
 });
 
@@ -259,6 +526,29 @@ describe("MealEventPlanOverlay views", () => {
   it("opens on the list when the URL asks for it", async () => {
     renderOverlay("/?event=e1&view=list");
     expect(await screen.findByTestId("event-now-list")).toBeTruthy();
+  });
+
+  it("ticks a 0-step dish from List view via PATCH /dishes/:dishId", async () => {
+    const graph: MealEventGraph = {
+      ...makeGraph(),
+      dishes: [makeDish("d1", "Green Salad", 0)],
+      items: [],
+      arrows: [],
+    };
+    renderOverlay("/?event=e1&view=list", { graph });
+    const checkbox = await screen.findByRole("checkbox", {
+      name: "Green Salad",
+    });
+    fireEvent.click(checkbox);
+    await waitFor(() =>
+      expect(mocks.fetchJson).toHaveBeenCalledWith(
+        expect.stringContaining("/dishes/d1"),
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ done: true }),
+        })
+      )
+    );
   });
 
   it("opens on the list on a phone, with a read-only map and a Map label", async () => {
