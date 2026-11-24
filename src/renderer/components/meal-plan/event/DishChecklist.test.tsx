@@ -8,7 +8,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MealEventGraph } from "@shared/meal-event-types";
 
@@ -37,6 +37,7 @@ function makeGraph(options: { available?: boolean } = {}): MealEventGraph {
     sortOrder,
     createdAt: "",
     name,
+    recipeId: null as string | null,
     notes: "Brine overnight",
     description: "A big bird",
     servings: 8,
@@ -104,6 +105,11 @@ function writes(): Call[] {
     .filter((call) => call.method !== "GET");
 }
 
+function LocationSpy() {
+  const location = useLocation();
+  return <output data-testid="router-location">{location.pathname}</output>;
+}
+
 function renderOverlay(
   props: {
     writesDisabled?: boolean;
@@ -117,6 +123,7 @@ function renderOverlay(
   });
   render(
     <MemoryRouter>
+      <LocationSpy />
       <QueryClientProvider client={client}>
         <MealEventPlanOverlay
           eventId="e1"
@@ -341,6 +348,86 @@ describe("DishChecklist editing", () => {
     ).toBeTruthy();
   });
 
+  it("hides the Event day chip for dayOffset 0 while showing Day before for dayOffset 1", async () => {
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    const turkey = node("Turkey");
+    expect(within(turkey).getByText("Day before")).toBeTruthy();
+    expect(within(turkey).queryByText("Event day")).toBeNull();
+    expect(within(node("Gravy")).queryByText("Event day")).toBeNull();
+
+    // Still selectable from the step menu's Day selector
+    const menu = await openStepMenu("Turkey", "Roast");
+    const daySelect = within(menu).getByRole("combobox", {
+      name: "Day",
+    }) as HTMLSelectElement;
+    expect(daySelect.value).toBe("0");
+    expect(within(daySelect).getByRole("option", { name: "Event day" })).toBeTruthy();
+  });
+
+  it("flips a popover menu above its trigger when it would clip the bottom of the viewport", async () => {
+    const originalInnerHeight = window.innerHeight;
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      value: 600,
+    });
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.getAttribute("role") === "menu") {
+          return new DOMRect(0, 0, 272, 200);
+        }
+        if (this.getAttribute("aria-label") === "Step options") {
+          return new DOMRect(100, 540, 32, 32);
+        }
+        return new DOMRect(0, 0, 0, 0);
+      });
+    try {
+      renderOverlay();
+      await screen.findByText("Christmas Dinner");
+      const menu = await openStepMenu("Turkey", "Roast");
+      // Trigger top is 540, panel height is 200 -> flipped above at 540 - 200 - 4 = 336
+      expect(menu.style.top).toBe("336px");
+    } finally {
+      rectSpy.mockRestore();
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: originalInnerHeight,
+      });
+    }
+  });
+
+  it("clamps a popover menu to the top edge when the trigger is above or near a short viewport", async () => {
+    const originalInnerHeight = window.innerHeight;
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      value: 150,
+    });
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.getAttribute("role") === "menu") {
+          return new DOMRect(0, 0, 272, 200);
+        }
+        if (this.getAttribute("aria-label") === "Step options") {
+          return new DOMRect(100, -40, 32, 32);
+        }
+        return new DOMRect(0, 0, 0, 0);
+      });
+    try {
+      renderOverlay();
+      await screen.findByText("Christmas Dinner");
+      const menu = await openStepMenu("Turkey", "Roast");
+      expect(menu.style.top).toBe("8px");
+    } finally {
+      rectSpy.mockRestore();
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: originalInnerHeight,
+      });
+    }
+  });
+
   it("surfaces a failed edit in the inline banner", async () => {
     renderOverlay();
     await screen.findByText("Christmas Dinner");
@@ -519,6 +606,238 @@ describe("event confirmations and toolbar", () => {
       { detailsVisible: true },
       { detailsVisible: true },
     ]);
+  });
+
+  it("marks only undone steps done via Mark all done and disables it when already done", async () => {
+    mocks.fetchJson.mockImplementation(
+      async (_path: string, init?: { method?: string }) => {
+        if (init?.method && init.method !== "GET") return { data: {} };
+        const graph = makeGraph();
+        graph.items[0]!.doneAt = "2026-12-24T10:00:00.000Z";
+        graph.items[2]!.doneAt = "2026-12-24T10:00:00.000Z";
+        return { data: graph };
+      }
+    );
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+
+    // Gravy has all steps done -> Mark all done is disabled
+    fireEvent.click(within(node("Gravy")).getByRole("button", { name: "More" }));
+    const disabledMarkAll = (await screen.findByRole("menuitem", {
+      name: "Mark all done",
+    })) as HTMLButtonElement;
+    expect(disabledMarkAll.disabled).toBe(true);
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    // Turkey has i1 done and i2 undone -> PATCHes only i2
+    fireEvent.click(
+      within(node("Turkey")).getByRole("button", { name: "More" })
+    );
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Mark all done" })
+    );
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        {
+          path: expect.stringContaining("/items/i2"),
+          method: "PATCH",
+          body: { done: true },
+        },
+      ])
+    );
+  });
+
+  it("waits for all Mark all done requests to settle on partial failure, refetches once, and shows error banner", async () => {
+    let resolveSecond!: (value: { data: object }) => void;
+    const secondCall = new Promise<{ data: object }>((resolve) => {
+      resolveSecond = resolve;
+    });
+    let getCount = 0;
+
+    mocks.fetchJson.mockImplementation(
+      async (path: string, init?: { method?: string }) => {
+        if (init?.method === "PATCH") {
+          if (path.includes("/items/i1")) {
+            throw new Error("i1 failed");
+          }
+          if (path.includes("/items/i2")) {
+            return secondCall;
+          }
+          return { data: {} };
+        }
+        getCount += 1;
+        return { data: makeGraph() };
+      }
+    );
+
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    expect(getCount).toBe(1);
+
+    fireEvent.click(
+      within(node("Turkey")).getByRole("button", { name: "More" })
+    );
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Mark all done" })
+    );
+
+    // Wait for both PATCH requests to be fired while i2 is still pending.
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    // Must not settle/show error before i2 completes.
+    expect(screen.queryByText("Couldn't save. Try again.")).toBeNull();
+    expect(getCount).toBe(1);
+
+    resolveSecond({ data: {} });
+    expect(await screen.findByText("Couldn't save. Try again.")).toBeTruthy();
+    await waitFor(() => expect(getCount).toBe(2));
+  });
+
+  it("opens the linked recipe from the dish menu and details panel without calling onClose", async () => {
+    mocks.fetchJson.mockImplementation(async () => {
+      const graph = makeGraph();
+      graph.dishes[0]!.recipeId = "rec-42";
+      graph.dishes[0]!.detailsVisible = true;
+      return { data: graph };
+    });
+    const { onClose } = renderOverlay();
+    await screen.findByText("Christmas Dinner");
+
+    // Details panel button navigates without calling onClose (preserving Back history)
+    const details = screen.getByTestId("dish-details-d1");
+    fireEvent.click(within(details).getByRole("button", { name: "Open recipe" }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId("router-location").textContent).toBe(
+      "/recipes/rec-42"
+    );
+
+    // Dish More menu also offers Open recipe for recipe-linked dish, and hides it when recipeId is null
+    fireEvent.click(within(node("Gravy")).getByRole("button", { name: "More" }));
+    await screen.findByRole("menuitem", { name: "Reset checklist" });
+    expect(screen.queryByRole("menuitem", { name: "Open recipe" })).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    fireEvent.click(
+      within(node("Turkey")).getByRole("button", { name: "More" })
+    );
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Open recipe" })
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId("router-location").textContent).toBe(
+      "/recipes/rec-42"
+    );
+  });
+
+  it("keeps Open recipe available in readOnly mode while disabling write actions in the dish menu", async () => {
+    mocks.fetchJson.mockImplementation(async () => {
+      const graph = makeGraph();
+      graph.dishes[0]!.recipeId = "rec-42";
+      return { data: graph };
+    });
+    const { onClose } = renderOverlay({ writesDisabled: true });
+    await screen.findByText("Christmas Dinner");
+
+    // Dish without recipeId keeps More disabled in readOnly mode
+    expect(
+      (
+        within(node("Gravy")).getByRole("button", {
+          name: "More",
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true);
+
+    // Dish with recipeId keeps More enabled, with only Open recipe enabled
+    const turkeyMore = within(node("Turkey")).getByRole("button", {
+      name: "More",
+    }) as HTMLButtonElement;
+    expect(turkeyMore.disabled).toBe(false);
+    fireEvent.click(turkeyMore);
+
+    const openRecipe = (await screen.findByRole("menuitem", {
+      name: "Open recipe",
+    })) as HTMLButtonElement;
+    expect(openRecipe.disabled).toBe(false);
+    expect(
+      (
+        screen.getByRole("menuitem", {
+          name: "Mark all done",
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true);
+    expect(
+      (
+        screen.getByRole("menuitem", {
+          name: "Reset checklist",
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true);
+    expect(
+      (
+        screen.getByRole("menuitem", {
+          name: "Remove from event",
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true);
+
+    fireEvent.click(openRecipe);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId("router-location").textContent).toBe(
+      "/recipes/rec-42"
+    );
+  });
+
+  it("ignores orphaned dishes for Show all details and Hide all details", async () => {
+    mocks.fetchJson.mockImplementation(
+      async (_path: string, init?: { method?: string }) => {
+        if (init?.method && init.method !== "GET") return { data: {} };
+        const graph = makeGraph();
+        graph.dishes.push({
+          ...graph.dishes[0]!,
+          id: "d-orphan",
+          mealId: null,
+          formerMealId: "meal-old",
+          orphanedAt: "2026-12-20T00:00:00.000Z",
+          detailsVisible: false,
+          sortOrder: 2,
+          name: null,
+          recipeId: null,
+        });
+        return { data: graph };
+      }
+    );
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    fireEvent.click(screen.getByRole("button", { name: "Show all details" }));
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    expect(writes().map((call) => call.path)).toEqual([
+      expect.stringContaining("/dishes/d1"),
+      expect.stringContaining("/dishes/d2"),
+    ]);
+  });
+
+  it("shows Hide all details when all live dishes have details visible even if an orphan does not", async () => {
+    mocks.fetchJson.mockImplementation(async () => {
+      const graph = makeGraph();
+      graph.dishes[0]!.detailsVisible = true;
+      graph.dishes[1]!.detailsVisible = true;
+      graph.dishes.push({
+        ...graph.dishes[0]!,
+        id: "d-orphan",
+        mealId: null,
+        formerMealId: "meal-old",
+        orphanedAt: "2026-12-20T00:00:00.000Z",
+        detailsVisible: false,
+        sortOrder: 2,
+        name: null,
+        recipeId: null,
+      });
+      return { data: graph };
+    });
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    expect(
+      screen.getByRole("button", { name: "Hide all details" })
+    ).toBeTruthy();
   });
 
   it("never calls a meals or recipes write endpoint from edit flows", async () => {

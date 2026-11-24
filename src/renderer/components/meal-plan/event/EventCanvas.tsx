@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
@@ -25,7 +26,14 @@ import {
   useDeleteMealEventArrow,
   useUpdateMealEventDish,
 } from "@/lib/meal-events-api";
-import { autoLayout, getDishStates, isLiveDish, itemsForDish } from "@shared/meal-event-graph";
+import {
+  autoLayout,
+  getDishStates,
+  isArrowSatisfied,
+  isLiveDish,
+  itemsForDish,
+  type DishPosition,
+} from "@shared/meal-event-graph";
 import type { MealEventGraph } from "@shared/meal-event-types";
 
 import {
@@ -52,6 +60,8 @@ import { useCanvasViewport } from "./use-canvas-viewport";
 
 /** Used until a node has been measured (and in jsdom, which has no layout). */
 const FALLBACK_NODE_HEIGHT = 160;
+/** Default header-row Y offset (world units from node top) before DOM measurement. */
+const FALLBACK_HEADER_PORT_OFFSET = 30;
 /** Keyboard nudge of a focused Move handle, in world units. */
 const KEY_MOVE_STEP = 16;
 const KEY_MOVE_STEP_LARGE = 64;
@@ -117,17 +127,20 @@ export interface EventCanvasProps {
 export interface EventCanvasHandle {
   zoomIn: () => void;
   zoomOut: () => void;
-  fit: () => void;
+  fit: (positionsOverride?: readonly DishPosition[]) => void;
+  getNodeHeights: () => ReadonlyMap<string, number>;
 }
 
 interface Measurements {
   heights: Map<string, number>;
   rowOffsets: Map<string, number>;
+  headerOffsets: Map<string, number>;
 }
 
 const EMPTY_MEASUREMENTS: Measurements = {
   heights: new Map(),
   rowOffsets: new Map(),
+  headerOffsets: new Map(),
 };
 
 function sameMap(
@@ -169,7 +182,17 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
       fit,
       reveal,
     } = useCanvasViewport({ size });
-    const { ref: viewportSurfaceRef, ...surfaceHandlers } = surfaceProps;
+    const {
+      ref: viewportSurfaceRef,
+      style: surfaceStyle,
+      ...surfaceHandlers
+    } = surfaceProps;
+    const canvasSurfaceStyle = {
+      ...surfaceStyle,
+      "--canvas-x": `${viewport.x}px`,
+      "--canvas-y": `${viewport.y}px`,
+      "--canvas-grid": `${Math.max(14, Math.min(48, 24 * viewport.scale))}px`,
+    } as CSSProperties;
     const { onEditStatus } = useContext(DishNodeActionsContext);
     const updateDish = useUpdateMealEventDish();
     const addArrow = useAddMealEventArrow();
@@ -181,6 +204,12 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
       new Map()
     );
     const [draggingId, setDraggingId] = useState<string | null>(null);
+    const [hoveredDishId, setHoveredDishId] = useState<string | null>(null);
+    const [hoveredPort, setHoveredPort] = useState<{
+      dishId: string;
+      itemId: string;
+    } | null>(null);
+    const [focusedDishId, setFocusedDishId] = useState<string | null>(null);
     const [connectDrag, setConnectDrag] = useState<ConnectDrag | null>(null);
     const [connectRequest, setConnectRequest] = useState<ConnectRequest | null>(
       null
@@ -243,8 +272,15 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
     const measure = useCallback(() => {
       const heights = new Map<string, number>();
       const rowOffsets = new Map<string, number>();
+      const headerOffsets = new Map<string, number>();
       for (const [dishId, element] of slotRefs.current) {
         heights.set(dishId, element.offsetHeight);
+        const header = element.querySelector<HTMLElement>(
+          "[data-dish-header-anchor]"
+        );
+        if (header && header.offsetHeight > 0) {
+          headerOffsets.set(dishId, header.offsetTop + header.offsetHeight / 2);
+        }
         element
           .querySelectorAll<HTMLElement>("[data-item-id]")
           .forEach((row) => {
@@ -255,9 +291,10 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
       }
       setMeasurements((current) =>
         sameMap(current.heights, heights) &&
-        sameMap(current.rowOffsets, rowOffsets)
+        sameMap(current.rowOffsets, rowOffsets) &&
+        sameMap(current.headerOffsets, headerOffsets)
           ? current
-          : { heights, rowOffsets }
+          : { heights, rowOffsets, headerOffsets }
       );
     }, []);
 
@@ -303,8 +340,26 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
 
     useImperativeHandle(
       ref,
-      () => ({ zoomIn, zoomOut, fit: () => fit(rectList) }),
-      [fit, rectList, zoomIn, zoomOut]
+      () => ({
+        zoomIn,
+        zoomOut,
+        fit: (positionsOverride?: readonly DishPosition[]) => {
+          if (!positionsOverride) {
+            fit(rectList);
+            return;
+          }
+          const rects: Rect[] = positionsOverride.map((position) => ({
+            x: position.posX,
+            y: position.posY,
+            width: DISH_NODE_WIDTH,
+            height:
+              measurements.heights.get(position.dishId) || FALLBACK_NODE_HEIGHT,
+          }));
+          fit(rects);
+        },
+        getNodeHeights: () => measurements.heights,
+      }),
+      [fit, measurements.heights, rectList, zoomIn, zoomOut]
     );
 
     const registerSlot = (dishId: string) => (element: HTMLElement | null) => {
@@ -325,6 +380,21 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
     // Latest values for handlers that outlive a render (window listeners, timers).
     const latest = useRef({ viewport, positions, visibleArrows, readOnly });
     latest.current = { viewport, positions, visibleArrows, readOnly };
+
+    useEffect(() => {
+      if (!readOnly) return;
+      setHoveredPort(null);
+      setHoveredDishId(null);
+      connectRef.current = null;
+      setConnectDrag(null);
+    }, [readOnly]);
+
+    useEffect(() => {
+      if (!hoveredPort) return;
+      if (!graph.items.some((item) => item.id === hoveredPort.itemId)) {
+        setHoveredPort(null);
+      }
+    }, [graph.items, hoveredPort]);
 
     const setOverride = (dishId: string, point: Point) =>
       setOverrides((current) => new Map(current).set(dishId, point));
@@ -559,6 +629,32 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
       }
     };
 
+    const dishHeaderOffsets = useMemo(() => {
+      const offsets = new Map<string, number>();
+      for (const dish of liveDishes) {
+        offsets.set(
+          dish.id,
+          measurements.headerOffsets.get(dish.id) ?? FALLBACK_HEADER_PORT_OFFSET
+        );
+      }
+      return offsets;
+    }, [liveDishes, measurements.headerOffsets]);
+
+    const portArrowStatus = useMemo(() => {
+      const status = new Map<string, "satisfied" | "pending">();
+      for (const arrow of visibleArrows) {
+        const key = arrow.sourceItemId ?? arrow.sourceDishId;
+        const satisfied = isArrowSatisfied(arrow, graph);
+        const existing = status.get(key);
+        if (!existing) {
+          status.set(key, satisfied ? "satisfied" : "pending");
+        } else if (!satisfied) {
+          status.set(key, "pending");
+        }
+      }
+      return status;
+    }, [graph, visibleArrows]);
+
     const selectedArrow = selectedArrowId
       ? visibleArrows.find((arrow) => arrow.id === selectedArrowId)
       : undefined;
@@ -566,6 +662,7 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
       ? getArrowMidpoint(selectedArrow, {
           dishRects,
           itemRowOffsets: measurements.rowOffsets,
+          dishHeaderOffsets,
         })
       : null;
 
@@ -577,11 +674,22 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
         source,
         connectDrag.itemId
           ? measurements.rowOffsets.get(connectDrag.itemId)
-          : undefined,
+          : dishHeaderOffsets.get(connectDrag.dishId),
         "right"
       );
       const to = screenToWorld(viewport, connectDrag.pointer);
       return { d: arrowPath(from, to), to };
+    })();
+
+    const targetLandingPoint = (() => {
+      if (!connectDrag?.targetId || connectDrag.reason) return null;
+      const targetRect = dishRects.get(connectDrag.targetId);
+      if (!targetRect) return null;
+      return portPoint(
+        targetRect,
+        dishHeaderOffsets.get(connectDrag.targetId),
+        "left"
+      );
     })();
 
     const ports = readOnly
@@ -590,12 +698,19 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
           const rect = dishRects.get(dish.id);
           if (!rect) return [];
           const name = dish.name ?? "Untitled dish";
+          const dishActive =
+            dish.id === selectedDishId ||
+            dish.id === hoveredDishId ||
+            dish.id === focusedDishId ||
+            connectDrag?.dishId === dish.id;
           const entries = [
             {
               key: dish.id,
               itemId: null as string | null,
               label: `Start arrow from ${name}`,
-              point: portPoint(rect, undefined, "right"),
+              point: portPoint(rect, dishHeaderOffsets.get(dish.id), "right"),
+              visible: true,
+              arrowStatus: portArrowStatus.get(dish.id) ?? null,
             },
           ];
           for (const item of graph.items.filter(
@@ -603,11 +718,14 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
           )) {
             const offset = measurements.rowOffsets.get(item.id);
             if (offset === undefined) continue;
+            const arrowStatus = portArrowStatus.get(item.id) ?? null;
             entries.push({
               key: item.id,
               itemId: item.id,
               label: `Start arrow from step ${item.text}`,
               point: portPoint(rect, offset, "right"),
+              visible: dishActive || arrowStatus !== null,
+              arrowStatus,
             });
           }
           return entries.map((entry) => ({ ...entry, dishId: dish.id }));
@@ -623,6 +741,7 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
           onKeyDown={onSurfaceKeyDown}
           ref={viewportSurfaceRef}
           role="group"
+          style={canvasSurfaceStyle}
           tabIndex={0}
           onClick={(event) => {
             if (event.target === event.currentTarget) {
@@ -638,6 +757,7 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
           >
             <EventArrows
               arrows={visibleArrows}
+              dishHeaderOffsets={dishHeaderOffsets}
               dishRects={dishRects}
               graph={graph}
               itemRowOffsets={measurements.rowOffsets}
@@ -655,12 +775,34 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
                 <div
                   className={planStyles.nodeSlot}
                   data-canvas-interactive=""
+                  data-dish-slot={dish.id}
                   key={dish.id}
+                  onBlur={(event) => {
+                    const next = event.relatedTarget as Node | null;
+                    if (next && event.currentTarget.contains(next)) return;
+                    setFocusedDishId((current) =>
+                      current === dish.id ? null : current
+                    );
+                  }}
                   onFocus={() => {
+                    setFocusedDishId(dish.id);
                     // Pressing the Move handle focuses it; do not pan under the drag.
                     if (moveDrag.current) return;
                     const rect = dishRects.get(dish.id);
                     if (rect) reveal(rect);
+                  }}
+                  onPointerEnter={() => setHoveredDishId(dish.id)}
+                  onPointerLeave={(event) => {
+                    const next = event.relatedTarget;
+                    if (
+                      next instanceof Element &&
+                      next.closest(`[data-port-dish="${dish.id}"]`)
+                    ) {
+                      return;
+                    }
+                    setHoveredDishId((current) =>
+                      current === dish.id ? null : current
+                    );
                   }}
                   ref={registerSlot(dish.id)}
                   style={{
@@ -702,6 +844,15 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
                     }
                     dish={dish}
                     dragging={dish.id === draggingId}
+                    highlightedItemId={
+                      readOnly
+                        ? null
+                        : connectDrag?.dishId === dish.id
+                          ? connectDrag.itemId
+                          : hoveredPort?.dishId === dish.id
+                            ? hoveredPort.itemId
+                            : null
+                    }
                     items={itemsForDish(graph.items, dish.id)}
                     move={readOnly ? undefined : moveHandlers(dish.id)}
                     onSelect={(dishId) => {
@@ -726,54 +877,114 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
                 width={1}
               >
                 <path
+                  className={
+                    connectDrag?.reason
+                      ? planStyles.provisionalPathInvalid
+                      : planStyles.provisionalPath
+                  }
                   d={provisionalPath.d}
                   fill="none"
-                  stroke={
-                    connectDrag?.reason ? "var(--destructive)" : "var(--accent)"
-                  }
                   strokeDasharray="6 4"
                   strokeWidth={2}
                 />
                 <circle
+                  className={
+                    connectDrag?.reason
+                      ? planStyles.provisionalDotInvalid
+                      : planStyles.provisionalDot
+                  }
                   cx={provisionalPath.to.x}
                   cy={provisionalPath.to.y}
-                  fill={
-                    connectDrag?.reason ? "var(--destructive)" : "var(--accent)"
-                  }
                   r={4}
                 />
               </svg>
             ) : null}
-            {ports.map((port) => (
+            {ports.map((port) => {
+              const isStep = port.itemId !== null;
+              const isActive =
+                connectDrag?.dishId === port.dishId &&
+                connectDrag.itemId === port.itemId;
+              const portClasses = [
+                planStyles.port,
+                isStep ? planStyles.portStep : planStyles.portDish,
+                !port.visible ? planStyles.portStepHidden : "",
+                port.arrowStatus === "satisfied"
+                  ? planStyles.portConnectedSatisfied
+                  : port.arrowStatus === "pending"
+                    ? planStyles.portConnectedPending
+                    : "",
+                isActive ? planStyles.portActive : "",
+              ]
+                .filter(Boolean)
+                .join(" ");
+              return (
+                <div
+                  aria-label={port.label}
+                  className={portClasses}
+                  data-canvas-interactive=""
+                  data-port=""
+                  data-port-dish={port.dishId}
+                  data-port-kind={isStep ? "step" : "dish"}
+                  data-port-status={port.arrowStatus ?? "idle"}
+                  data-port-visible={port.visible ? "true" : "false"}
+                  key={port.key}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter") return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setConnectRequest({
+                      dishId: port.dishId,
+                      itemId: port.itemId,
+                    });
+                  }}
+                  onPointerDown={(event) =>
+                    startConnect(event, port.dishId, port.itemId)
+                  }
+                  onPointerEnter={() => {
+                    setHoveredDishId(port.dishId);
+                    if (port.itemId) {
+                      setHoveredPort({
+                        dishId: port.dishId,
+                        itemId: port.itemId,
+                      });
+                    }
+                  }}
+                  onPointerLeave={(event) => {
+                    if (port.itemId) {
+                      setHoveredPort((current) =>
+                        current?.itemId === port.itemId ? null : current
+                      );
+                    }
+                    const next = event.relatedTarget;
+                    if (
+                      next instanceof Element &&
+                      (next.closest(`[data-dish-slot="${port.dishId}"]`) ||
+                        next.closest(`[data-port-dish="${port.dishId}"]`))
+                    ) {
+                      return;
+                    }
+                    setHoveredDishId((current) =>
+                      current === port.dishId ? null : current
+                    );
+                  }}
+                  role="button"
+                  style={{ left: port.point.x, top: port.point.y }}
+                  tabIndex={-1}
+                  title="Drag to another dish to connect, or press Enter"
+                />
+              );
+            })}
+            {targetLandingPoint ? (
               <div
-                aria-label={port.label}
-                className={`${planStyles.port} ${
-                  connectDrag?.dishId === port.dishId &&
-                  connectDrag.itemId === port.itemId
-                    ? planStyles.portActive
-                    : ""
-                }`}
-                data-canvas-interactive=""
-                data-port=""
-                key={port.key}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter") return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                  setConnectRequest({
-                    dishId: port.dishId,
-                    itemId: port.itemId,
-                  });
+                aria-hidden="true"
+                className={planStyles.targetPort}
+                data-testid="connect-target-port"
+                style={{
+                  left: targetLandingPoint.x,
+                  top: targetLandingPoint.y,
                 }}
-                onPointerDown={(event) =>
-                  startConnect(event, port.dishId, port.itemId)
-                }
-                role="button"
-                style={{ left: port.point.x, top: port.point.y }}
-                tabIndex={-1}
-                title="Drag to another dish to connect, or press Enter"
               />
-            ))}
+            ) : null}
             {selectedArrowMidpoint && !readOnly ? (
               <Tooltip>
                 <TooltipTrigger asChild>

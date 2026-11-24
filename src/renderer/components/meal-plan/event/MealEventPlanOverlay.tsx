@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,10 +21,14 @@ import {
 import { ApiError } from "@/lib/api";
 import { formatMealEventDay, toDateInputValue } from "@/lib/calendar";
 import { SegmentedControl } from "@/components/settings/SegmentedControl";
-import { MEAL_EVENT_PLAN_ICON_REGISTRY } from "@/lib/icon-registry";
+import {
+  MEAL_EVENT_ICON_REGISTRY,
+  MEAL_EVENT_PLAN_ICON_REGISTRY,
+} from "@/lib/icon-registry";
 import {
   useAddMealEventDishes,
   useDeleteMealEvent,
+  useMarkDishDone,
   useMealEventGraph,
   useRemoveMealEventDish,
   useResetMealEventDishChecklist,
@@ -35,7 +39,12 @@ import {
 } from "@/lib/meal-events-api";
 import { useIsPhone, useMediaQuery } from "@/lib/use-media-query";
 import { MEAL_EVENT_NAME_MAX } from "@shared/schemas/meal-event-schemas";
-import { autoLayout, getEventProgress, itemsForDish } from "@shared/meal-event-graph";
+import {
+  autoLayout,
+  getEventProgress,
+  isLiveDish,
+  itemsForDish,
+} from "@shared/meal-event-graph";
 import type {
   MealEventDishView,
   MealEventGraph,
@@ -146,7 +155,6 @@ export function MealEventPlanOverlay({
   onClose,
 }: MealEventPlanOverlayProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const closeRef = useRef<HTMLButtonElement | null>(null);
   const canvasRef = useRef<EventCanvasHandle | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -160,6 +168,7 @@ export function MealEventPlanOverlay({
   const renameDone = useRef(false);
   const compact = useMediaQuery(COMPACT_TOOLBAR_QUERY);
   const phone = useIsPhone();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   // `?view=list` (reminder chip) and phones open on the list; everything else on the canvas.
   const openedFromReminder = useRef(searchParams.get("view") === "list");
@@ -177,9 +186,11 @@ export function MealEventPlanOverlay({
   const removeDish = useRemoveMealEventDish();
   const resetChecklist = useResetMealEventDishChecklist();
   const updateDish = useUpdateMealEventDish();
+  const markDishDone = useMarkDishDone();
   const graph = query.data;
 
-  // Focus, scroll lock and focus restore. Focus goes to Close; the opener gets it back.
+  // Focus, scroll lock and focus restore. Focus moves to the dialog container so
+  // the Close button does not show a focus ring or tooltip on open; the opener gets it back.
   useEffect(() => {
     const opener =
       document.activeElement instanceof HTMLElement
@@ -188,7 +199,7 @@ export function MealEventPlanOverlay({
     const body = document.body;
     const previousOverflow = body.style.overflow;
     body.style.overflow = "hidden";
-    closeRef.current?.focus();
+    rootRef.current?.focus();
     return () => {
       body.style.overflow = previousOverflow;
       if (opener?.isConnected) opener.focus();
@@ -254,15 +265,46 @@ export function MealEventPlanOverlay({
     if (status === "error") setEditFailed(true);
   }, []);
 
+  const graphRef = useRef(graph);
+  graphRef.current = graph;
+  const writesDisabledRef = useRef(writesDisabled);
+  writesDisabledRef.current = writesDisabled;
+  const markDishDoneMutateAsync = markDishDone.mutateAsync;
+
+  const handleMarkAllDone = useCallback(
+    (dish: MealEventDishView) => {
+      const currentGraph = graphRef.current;
+      if (!currentGraph || writesDisabledRef.current) return;
+      const itemIds = currentGraph.items
+        .filter((item) => item.dishId === dish.id && item.doneAt === null)
+        .map((item) => item.id);
+      if (itemIds.length === 0) return;
+      trackEdit(
+        handleEditStatus,
+        markDishDoneMutateAsync({ eventId, itemIds })
+      );
+    },
+    [eventId, handleEditStatus, markDishDoneMutateAsync]
+  );
+
+  const handleOpenRecipe = useCallback(
+    (recipeId: string) => {
+      navigate(`/recipes/${recipeId}`);
+    },
+    [navigate]
+  );
+
   const actions = useMemo(
     () => ({
       onEditStatus: handleEditStatus,
+      onMarkAllDone: handleMarkAllDone,
+      onOpenRecipe: handleOpenRecipe,
       onRequestReset: (dish: MealEventDishView) =>
         setConfirm({ kind: "reset", dish }),
       onRequestRemove: (dish: MealEventDishView) =>
         setConfirm({ kind: "remove", dish }),
     }),
-    [handleEditStatus]
+    [handleEditStatus, handleMarkAllDone, handleOpenRecipe]
   );
 
   const runConfirmed = () => {
@@ -302,16 +344,16 @@ export function MealEventPlanOverlay({
     }
   };
 
+  const liveDishes = graph ? graph.dishes.filter(isLiveDish) : [];
   const allDetailsVisible =
-    Boolean(graph?.dishes.length) &&
-    Boolean(graph?.dishes.every((dish) => dish.detailsVisible));
+    liveDishes.length > 0 && liveDishes.every((dish) => dish.detailsVisible);
   const allDetailsLabel = allDetailsVisible
     ? "Hide all details"
     : "Show all details";
   const setAllDetails = () => {
-    if (!graph || writesDisabled) return;
+    if (!graph || writesDisabled || liveDishes.length === 0) return;
     const detailsVisible = !allDetailsVisible;
-    for (const dish of graph.dishes) {
+    for (const dish of liveDishes) {
       if (dish.detailsVisible === detailsVisible) continue;
       trackEdit(
         handleEditStatus,
@@ -334,7 +376,12 @@ export function MealEventPlanOverlay({
 
   const handleTidy = () => {
     if (writesDisabled || !graph) return;
-    layout.mutate({ eventId, input: { positions: autoLayout(graph) } });
+    const heights = canvasRef.current?.getNodeHeights();
+    const positions = autoLayout(graph, { heights });
+    layout.mutate(
+      { eventId, input: { positions } },
+      { onSuccess: () => canvasRef.current?.fit(positions) }
+    );
   };
 
   const showCanvasTools = view === "canvas";
@@ -428,6 +475,14 @@ export function MealEventPlanOverlay({
         tabIndex={-1}
       >
         <header className={planStyles.header}>
+          <span aria-hidden="true" className={planStyles.headerBadge}>
+            <VisualIcon
+              aria-hidden="true"
+              className={planStyles.headerBadgeIcon}
+              icon={MEAL_EVENT_ICON_REGISTRY.event}
+              size={18}
+            />
+          </span>
           <div className={planStyles.headerText}>
             <p className={planStyles.eyebrow}>
               {graph
@@ -462,20 +517,34 @@ export function MealEventPlanOverlay({
               {graph?.event.name ?? (notFound ? "Event" : "Loading...")}
             </h2>
           </div>
-          <div aria-live="polite" className={planStyles.progress}>
+          <div
+            aria-live="polite"
+            className={`${planStyles.progress} ${
+              progress &&
+              progress.totalCount > 0 &&
+              progress.doneCount === progress.totalCount
+                ? planStyles.progressComplete
+                : ""
+            }`}
+          >
             {progress ? (
               <>
-                <span>
+                <span className={planStyles.progressLabel}>
                   {progress.doneCount} of {progress.totalCount} steps done
                 </span>
-                <span aria-hidden="true" className={planStyles.progressBar}>
-                  <span
-                    className={planStyles.progressFill}
-                    style={{
-                      width: `${Math.round(progress.fraction * 100)}%`,
-                    }}
-                  />
-                </span>
+                {progress.totalCount > 0 ? (
+                  <span aria-hidden="true" className={planStyles.progressBar}>
+                    <span
+                      className={planStyles.progressFill}
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.max(0, Math.round(progress.fraction * 100))
+                        )}%`,
+                      }}
+                    />
+                  </span>
+                ) : null}
               </>
             ) : null}
           </div>
@@ -485,7 +554,6 @@ export function MealEventPlanOverlay({
                 aria-label="Close event plan"
                 className={`${planStyles.toolbarButton} ${planStyles.closeButton}`}
                 onClick={onClose}
-                ref={closeRef}
                 size="icon"
                 type="button"
                 variant="ghost"
@@ -530,6 +598,7 @@ export function MealEventPlanOverlay({
           ) : null}
           {compact || phone || !showCanvasTools ? null : (
             <>
+              <span aria-hidden="true" className={planStyles.toolbarDivider} />
               <Button
                 className={planStyles.tidyButton}
                 disabled={toolbarDisabled || writesDisabled}
@@ -547,7 +616,7 @@ export function MealEventPlanOverlay({
               <Button
                 className={planStyles.tidyButton}
                 disabled={
-                  toolbarDisabled || writesDisabled || !graph?.dishes.length
+                  toolbarDisabled || writesDisabled || !liveDishes.length
                 }
                 onClick={setAllDetails}
                 type="button"
@@ -559,51 +628,59 @@ export function MealEventPlanOverlay({
             </>
           )}
           {phone ? null : (
-            <PopoverMenu
-              align="start"
-              disabled={toolbarDisabled || writesDisabled}
-              icon={MEAL_EVENT_PLAN_ICON_REGISTRY.add}
-              label="Add dish"
-              panelRole="group"
-              text="Add dish"
-              triggerClassName={planStyles.tidyButton}
-            >
-              {(close) =>
-                graph && graph.availableSlotMeals.length > 0 ? (
-                  <ul className={planStyles.menuList}>
-                    {graph.availableSlotMeals.map((meal) => (
-                      <li className={planStyles.menuListRow} key={meal.id}>
-                        <span className={planStyles.menuListText}>
-                          {meal.name}
-                        </span>
-                        <Button
-                          aria-label={`Add ${meal.name}`}
-                          className={planStyles.tidyButton}
-                          onClick={() => {
-                            close();
-                            trackEdit(
-                              handleEditStatus,
-                              addDishes.mutateAsync({
-                                eventId,
-                                mealIds: [meal.id],
-                              })
-                            );
-                          }}
-                          type="button"
-                          variant="outline"
-                        >
-                          Add
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className={planStyles.menuEmpty}>
-                    Add meals to this slot on the calendar first.
-                  </p>
-                )
-              }
-            </PopoverMenu>
+            <>
+              {showCanvasTools ? (
+                <span
+                  aria-hidden="true"
+                  className={planStyles.toolbarDivider}
+                />
+              ) : null}
+              <PopoverMenu
+                align="start"
+                disabled={toolbarDisabled || writesDisabled}
+                icon={MEAL_EVENT_PLAN_ICON_REGISTRY.add}
+                label="Add dish"
+                panelRole="group"
+                text="Add dish"
+                triggerClassName={planStyles.tidyButton}
+              >
+                {(close) =>
+                  graph && graph.availableSlotMeals.length > 0 ? (
+                    <ul className={planStyles.menuList}>
+                      {graph.availableSlotMeals.map((meal) => (
+                        <li className={planStyles.menuListRow} key={meal.id}>
+                          <span className={planStyles.menuListText}>
+                            {meal.name}
+                          </span>
+                          <Button
+                            aria-label={`Add ${meal.name}`}
+                            className={planStyles.tidyButton}
+                            onClick={() => {
+                              close();
+                              trackEdit(
+                                handleEditStatus,
+                                addDishes.mutateAsync({
+                                  eventId,
+                                  mealIds: [meal.id],
+                                })
+                              );
+                            }}
+                            type="button"
+                            variant="outline"
+                          >
+                            Add
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className={planStyles.menuEmpty}>
+                      Add meals to this slot on the calendar first.
+                    </p>
+                  )
+                }
+              </PopoverMenu>
+            </>
           )}
           {phone ? null : (
             <PopoverMenu
@@ -615,7 +692,7 @@ export function MealEventPlanOverlay({
             >
               {(close) => (
                 <>
-                  {compact ? (
+                  {compact && showCanvasTools ? (
                     <>
                       <MenuItem
                         icon={MEAL_EVENT_PLAN_ICON_REGISTRY.tidy}
@@ -627,7 +704,7 @@ export function MealEventPlanOverlay({
                         Tidy layout
                       </MenuItem>
                       <MenuItem
-                        disabled={!graph?.dishes.length}
+                        disabled={!liveDishes.length}
                         icon={detailsIcon}
                         onSelect={() => {
                           close();
@@ -704,6 +781,7 @@ export function MealEventPlanOverlay({
             dish={sheetDish}
             items={itemsForDish(graph.items, sheetDish.id)}
             onClose={() => setSelectedDishId(null)}
+            onOpenRecipe={handleOpenRecipe}
             onTick={handleTick}
             pendingItemId={pendingItemId}
             writesDisabled={writesDisabled}

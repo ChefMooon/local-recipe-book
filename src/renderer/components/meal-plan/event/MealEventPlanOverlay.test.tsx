@@ -43,6 +43,7 @@ function makeGraph(): MealEventGraph {
     sortOrder,
     createdAt: "",
     name,
+    recipeId: null,
     notes: null,
     description: null,
     servings: null,
@@ -151,10 +152,13 @@ afterEach(() => {
 });
 
 describe("MealEventPlanOverlay", () => {
-  it("opens with focus on Close and shows header progress", async () => {
+  it("opens with focus on the dialog (not Close) and shows header progress", async () => {
     renderOverlay();
+    const dialog = screen.getByRole("dialog");
     const close = screen.getByRole("button", { name: "Close event plan" });
-    expect(document.activeElement).toBe(close);
+    expect(document.activeElement).toBe(dialog);
+    expect(document.activeElement).not.toBe(close);
+    expect(screen.queryByRole("tooltip")).toBeNull();
     expect(document.body.style.overflow).toBe("hidden");
     expect(await screen.findByText("Christmas Dinner")).toBeTruthy();
     expect(screen.getByText("0 of 3 steps done")).toBeTruthy();
@@ -247,6 +251,101 @@ describe("MealEventPlanOverlay", () => {
         ],
       });
     });
+  });
+
+  it("does not fit the viewport or move nodes when Tidy layout PATCH fails", async () => {
+    const graphWithPositions = makeGraph();
+    graphWithPositions.dishes[0]!.posX = 50;
+    graphWithPositions.dishes[0]!.posY = 50;
+    graphWithPositions.dishes[1]!.posX = 1200;
+    graphWithPositions.dishes[1]!.posY = 900;
+
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.querySelector('[data-testid="event-canvas-surface"]')) {
+          return new DOMRect(0, 0, 800, 600);
+        }
+        return new DOMRect(0, 0, 0, 0);
+      });
+    const offsetHeightSpy = vi
+      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute("data-dish-slot") ? 180 : 0;
+      });
+
+    try {
+      mocks.fetchJson.mockImplementation(
+        async (path: string, init?: { method?: string }) => {
+          if (init?.method === "PATCH" && path.endsWith("/layout")) {
+            throw new Error("layout failed");
+          }
+          return { data: graphWithPositions };
+        }
+      );
+
+      renderOverlay();
+      await screen.findByText("Christmas Dinner");
+
+      const world = screen
+        .getByTestId("event-canvas-surface")
+        .querySelector<HTMLElement>("[data-scale]")!;
+      const beforeTransform = world.style.transform;
+      const beforeLeft = (
+        screen.getByRole("group", { name: /^Gravy,/ })
+          .parentElement as HTMLElement
+      ).style.left;
+
+      fireEvent.click(screen.getByRole("button", { name: "Tidy layout" }));
+      expect(await screen.findByText("Couldn't save. Try again.")).toBeTruthy();
+      expect(world.style.transform).toBe(beforeTransform);
+      expect(
+        (
+          screen.getByRole("group", { name: /^Gravy,/ })
+            .parentElement as HTMLElement
+        ).style.left
+      ).toBe(beforeLeft);
+    } finally {
+      rectSpy.mockRestore();
+      offsetHeightSpy.mockRestore();
+    }
+  });
+
+  it("hides canvas-only actions from the compact More menu in List view", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("1023px"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    try {
+      renderOverlay();
+      await screen.findByText("Christmas Dinner");
+      const toolbar = screen.getByRole("toolbar", { name: "Canvas controls" });
+
+      // In Canvas view, compact More menu contains Tidy layout and Show all details
+      fireEvent.click(toolbar.querySelector('button[aria-label="More"]')!);
+      expect(
+        await screen.findByRole("menuitem", { name: "Tidy layout" })
+      ).toBeTruthy();
+      expect(
+        screen.getByRole("menuitem", { name: "Show all details" })
+      ).toBeTruthy();
+      fireEvent.keyDown(window, { key: "Escape" });
+
+      // Switch to List view -> compact More menu hides canvas-only tools
+      fireEvent.click(screen.getByRole("button", { name: "List" }));
+      fireEvent.click(toolbar.querySelector('button[aria-label="More"]')!);
+      expect(
+        await screen.findByRole("menuitem", { name: "Rename event" })
+      ).toBeTruthy();
+      expect(screen.queryByRole("menuitem", { name: "Tidy layout" })).toBeNull();
+      expect(
+        screen.queryByRole("menuitem", { name: "Show all details" })
+      ).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("shows a message with a Close button when the event no longer exists", async () => {

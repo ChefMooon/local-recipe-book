@@ -36,13 +36,54 @@ const day = (key: string) => new Date(`${key}T12:00:00.000Z`);
 const slot = (key: string, mealType = "DINNER"): { date: Date; mealType: string } => ({ date: day(key), mealType });
 const db = () => holder.client;
 
-async function addMeal(name: string, options: { key?: string; mealType?: string; steps?: string[] } = {}) {
+async function addRecipe(
+  title: string,
+  options: {
+    steps?: string[];
+    description?: string | null;
+    servings?: number;
+    prepTime?: number | null;
+    cookTime?: number | null;
+  } = {}
+) {
+  return db().recipe.create({
+    data: {
+      title,
+      instructions: JSON.stringify(options.steps ?? []),
+      description: options.description ?? null,
+      servings: options.servings ?? 2,
+      prepTime: options.prepTime ?? null,
+      cookTime: options.cookTime ?? null,
+    },
+  });
+}
+
+async function addMeal(
+  name: string,
+  options: {
+    key?: string;
+    mealType?: string;
+    steps?: string[];
+    recipeId?: string | null;
+    description?: string | null;
+    servings?: number;
+    servingsOverride?: number | null;
+    prepTime?: number | null;
+    cookTime?: number | null;
+  } = {}
+) {
   return db().meal.create({
     data: {
       name,
       date: day(options.key ?? "2026-05-10"),
       mealType: options.mealType ?? "DINNER",
       instructionsJson: JSON.stringify(options.steps ?? []),
+      recipeId: options.recipeId ?? null,
+      description: options.description ?? null,
+      ...(options.servings !== undefined ? { servings: options.servings } : {}),
+      servingsOverride: options.servingsOverride ?? null,
+      prepTime: options.prepTime ?? null,
+      cookTime: options.cookTime ?? null,
     },
   });
 }
@@ -54,6 +95,18 @@ async function createEvent(mealIds?: string[], key = "2026-05-10") {
 beforeAll(async () => {
   await mkdir(dirname(path), { recursive: true });
   holder.client = new PrismaClient({ datasourceUrl: `file:${path.replace(/\\/g, "/")}` });
+  await db().$executeRawUnsafe(`
+    CREATE TABLE "Recipe" (
+      "id" TEXT NOT NULL PRIMARY KEY, "title" TEXT NOT NULL, "normalizedTitle" TEXT,
+      "description" TEXT, "servings" INTEGER NOT NULL DEFAULT 2, "prepTime" INTEGER,
+      "cookTime" INTEGER, "difficulty" TEXT, "cuisine" TEXT, "instructions" TEXT NOT NULL,
+      "sourceUrl" TEXT, "normalizedSourceUrl" TEXT, "sourceLabel" TEXT,
+      "origin" TEXT NOT NULL DEFAULT 'manual', "favourite" BOOLEAN NOT NULL DEFAULT false,
+      "rating" INTEGER, "cookNotes" TEXT, "lastMadeAt" DATETIME, "sourceRecipeId" TEXT,
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
   await db().$executeRawUnsafe(`
     CREATE TABLE "Meal" (
       "id" TEXT NOT NULL PRIMARY KEY, "name" TEXT NOT NULL, "date" DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -72,7 +125,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   nowMs = T0;
   emitCommittedChange.mockClear();
-  for (const model of [db().mealEventArrow, db().mealEventItem, db().mealEventDish, db().mealEvent, db().meal]) {
+  for (const model of [db().mealEventArrow, db().mealEventItem, db().mealEventDish, db().mealEvent, db().meal, db().recipe]) {
     await (model as { deleteMany: () => Promise<unknown> }).deleteMany();
   }
 });
@@ -546,5 +599,127 @@ describe("slot batch helpers", () => {
     expect(await db().mealEventItem.count()).toBe(0);
     expect(await db().mealEventArrow.count()).toBe(0);
     expect(await db().meal.count()).toBe(2);
+  });
+});
+
+describe("recipe-linked meals", () => {
+  it("falls back to recipe.instructions when creating an event, adding a dish, and resetting a checklist", async () => {
+    const soupRecipe = await addRecipe("Soup", { steps: ["Dice onions", "Simmer broth"] });
+    const pieRecipe = await addRecipe("Pie", { steps: ["Roll dough", "Bake crust"] });
+    const soup = await addMeal("Soup", { recipeId: soupRecipe.id, steps: [] });
+    const pie = await addMeal("Pie", { recipeId: pieRecipe.id, steps: [] });
+
+    // Create event with only soup first
+    const created = await createEvent([soup.id]);
+    const soupDish = created.dishes.find((dish) => dish.mealId === soup.id)!;
+    expect(created.items.filter((item) => item.dishId === soupDish.id).map((item) => item.text)).toEqual([
+      "Dice onions",
+      "Simmer broth",
+    ]);
+
+    // Add pie dish to event
+    const [pieDish] = await service.addDishes(created.event.id, [pie.id]);
+    const afterAdd = await service.getEventGraph(created.event.id);
+    expect(afterAdd.items.filter((item) => item.dishId === pieDish.id).map((item) => item.text)).toEqual([
+      "Roll dough",
+      "Bake crust",
+    ]);
+
+    // Update recipe instructions and reset checklist on soup
+    await db().recipe.update({
+      where: { id: soupRecipe.id },
+      data: { instructions: JSON.stringify(["Roast veggies", "Blend smooth"]) },
+    });
+    const resetItems = await service.resetDishChecklist(created.event.id, soupDish.id);
+    expect(resetItems.map((item) => item.text)).toEqual(["Roast veggies", "Blend smooth"]);
+  });
+
+  it("prefers explicit meal.instructionsJson over recipe.instructions when non-empty", async () => {
+    const recipe = await addRecipe("Soup", { steps: ["Recipe step 1", "Recipe step 2"] });
+    const meal = await addMeal("Soup", { recipeId: recipe.id, steps: ["Meal override step"] });
+
+    const created = await createEvent([meal.id]);
+    const dishId = created.dishes[0].id;
+    expect(created.items.map((item) => item.text)).toEqual(["Meal override step"]);
+
+    await service.updateItem(created.event.id, created.items[0].id, { text: "Edited locally" });
+    const resetItems = await service.resetDishChecklist(created.event.id, dishId);
+    expect(resetItems.map((item) => item.text)).toEqual(["Meal override step"]);
+  });
+
+  it("populates recipeId, description, prepTime, cookTime, and servings fallback from the linked recipe", async () => {
+    const recipe = await addRecipe("Roast Chicken", {
+      description: "Herb-roasted chicken",
+      servings: 6,
+      prepTime: 20,
+      cookTime: 75,
+    });
+    const fallbackMeal = await addMeal("Fallback Chicken", {
+      recipeId: recipe.id,
+      servings: 2,
+    });
+    const overrideMeal = await addMeal("Override Chicken", {
+      recipeId: recipe.id,
+      description: "Custom description",
+      servings: 2,
+      servingsOverride: 8,
+      prepTime: 10,
+      cookTime: 60,
+    });
+
+    const created = await createEvent([fallbackMeal.id, overrideMeal.id]);
+    const graph = await service.getEventGraph(created.event.id);
+
+    const fallbackDish = graph.dishes.find((dish) => dish.mealId === fallbackMeal.id)!;
+    expect(fallbackDish).toMatchObject({
+      recipeId: recipe.id,
+      description: "Herb-roasted chicken",
+      servings: 6,
+      prepTime: 20,
+      cookTime: 75,
+    });
+
+    const overrideDish = graph.dishes.find((dish) => dish.mealId === overrideMeal.id)!;
+    expect(overrideDish).toMatchObject({
+      recipeId: recipe.id,
+      description: "Custom description",
+      servings: 8,
+      prepTime: 10,
+      cookTime: 60,
+    });
+  });
+
+  it("falls back to recipe.description when meal.description is empty or whitespace and clears dangling recipeId", async () => {
+    const recipe = await addRecipe("Braised Short Ribs", {
+      description: "Rich wine-braised ribs",
+    });
+    const emptyDescMeal = await addMeal("Short Ribs", {
+      recipeId: recipe.id,
+      description: "",
+    });
+    const blankDescMeal = await addMeal("Blank Ribs", {
+      recipeId: recipe.id,
+      description: "   ",
+    });
+    const danglingMeal = await addMeal("Orphan Recipe Meal", {
+      recipeId: "missing-recipe-id",
+      description: "Kept meal description",
+    });
+
+    const created = await createEvent([emptyDescMeal.id, blankDescMeal.id, danglingMeal.id]);
+    const graph = await service.getEventGraph(created.event.id);
+
+    expect(graph.dishes.find((dish) => dish.mealId === emptyDescMeal.id)).toMatchObject({
+      recipeId: recipe.id,
+      description: "Rich wine-braised ribs",
+    });
+    expect(graph.dishes.find((dish) => dish.mealId === blankDescMeal.id)).toMatchObject({
+      recipeId: recipe.id,
+      description: "Rich wine-braised ribs",
+    });
+    expect(graph.dishes.find((dish) => dish.mealId === danglingMeal.id)).toMatchObject({
+      recipeId: null,
+      description: "Kept meal description",
+    });
   });
 });

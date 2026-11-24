@@ -30,6 +30,7 @@ function dish(id: string, sortOrder = 0, mealId: string | null = `meal-${id}`): 
     detailsVisible: false,
     sortOrder,
     createdAt: "",
+    recipeId: null,
     name: mealId === null ? null : `Dish ${id}`,
     notes: null,
     description: null,
@@ -322,6 +323,89 @@ describe("autoLayout", () => {
       b: [340, 0],
       c: [340, 280],
       d: [680, 0],
+    });
+  });
+
+  it("stacks tall cards in the same column without overlap when positive heights are given", () => {
+    const g = graph(
+      [dish("a"), dish("b", 1), dish("c", 2), dish("d", 3), dish("e", 4)],
+      [],
+      [
+        arrow("1", "a", "b"),
+        arrow("2", "a", "c"),
+        arrow("3", "a", "d"),
+        arrow("4", "b", "e"),
+      ],
+    );
+    const heights = new Map<string, number>([
+      ["a", 310],
+      ["b", 420.4],
+      ["c", 0],
+      ["d", 180],
+    ]);
+    const pos = Object.fromEntries(autoLayout(g, { heights }).map((p) => [p.dishId, [p.posX, p.posY]]));
+    // Column 1: b at 0 (420 + 40 = 460), c falls back to 240 (460 + 240 + 40 = 740), d at 740
+    expect(pos).toEqual({
+      a: [0, 0],
+      b: [340, 0],
+      c: [340, 460],
+      d: [340, 740],
+      e: [680, 0],
+    });
+
+    // Supports custom gapY
+    const customGap = Object.fromEntries(
+      autoLayout(g, { heights, gapY: 20 }).map((p) => [p.dishId, [p.posX, p.posY]]),
+    );
+    expect(customGap.b).toEqual([340, 0]);
+    expect(customGap.c).toEqual([340, 440]);
+    expect(customGap.d).toEqual([340, 700]);
+  });
+
+  it("keeps fixed 280 spacing when heights are omitted, empty, or non-positive", () => {
+    const g = graph([dish("a", 0), dish("b", 1), dish("c", 2)], []);
+    const expected = { a: [0, 0], b: [0, 280], c: [0, 560] };
+    const toMap = (positions: ReturnType<typeof autoLayout>) =>
+      Object.fromEntries(positions.map((p) => [p.dishId, [p.posX, p.posY]]));
+
+    expect(toMap(autoLayout(g))).toEqual(expected);
+    expect(toMap(autoLayout(g, { heights: new Map() }))).toEqual(expected);
+    expect(toMap(autoLayout(g, { heights: new Map([["a", 0], ["b", -50]]) }))).toEqual(expected);
+  });
+
+  it("ignores stale non-live height keys and non-finite or negative gapY values", () => {
+    const g = graph([dish("a", 0), dish("b", 1), dish("o", 2, null)], []);
+    const toMap = (positions: ReturnType<typeof autoLayout>) =>
+      Object.fromEntries(positions.map((p) => [p.dishId, [p.posX, p.posY]]));
+
+    // Only orphaned/unknown keys have positive heights -> falls back to fixed 280 spacing
+    expect(
+      toMap(autoLayout(g, { heights: new Map([["o", 500], ["deleted-dish", 420]]) })),
+    ).toEqual({
+      a: [0, 0],
+      b: [0, 280],
+    });
+
+    // Non-finite or negative gapY falls back to default 40px gap; 0 is honored
+    const liveHeights = new Map([
+      ["a", 300],
+      ["b", 200],
+    ]);
+    expect(toMap(autoLayout(g, { heights: liveHeights, gapY: Number.NaN }))).toEqual({
+      a: [0, 0],
+      b: [0, 340],
+    });
+    expect(toMap(autoLayout(g, { heights: liveHeights, gapY: Number.POSITIVE_INFINITY }))).toEqual({
+      a: [0, 0],
+      b: [0, 340],
+    });
+    expect(toMap(autoLayout(g, { heights: liveHeights, gapY: -20 }))).toEqual({
+      a: [0, 0],
+      b: [0, 340],
+    });
+    expect(toMap(autoLayout(g, { heights: liveHeights, gapY: 0 }))).toEqual({
+      a: [0, 0],
+      b: [0, 300],
     });
   });
 });

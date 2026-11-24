@@ -6,7 +6,9 @@ import {
   type TaskEntry,
 } from "@shared/meal-event-graph";
 import type { MealEventGraph, TaskStatus } from "@shared/meal-event-types";
+import { VisualIcon } from "@/components/ui/icon";
 import { formatMealEventDay, toDateInputValue } from "@/lib/calendar";
+import { MEAL_EVENT_PLAN_ICON_REGISTRY } from "@/lib/icon-registry";
 
 import planStyles from "./event-plan.module.css";
 
@@ -27,12 +29,33 @@ const SECTIONS: { status: TaskStatus; label: string }[] = [
   { status: "later", label: "Later" },
 ];
 
-function dayHeading(day: TaskDay): string {
-  const date = formatMealEventDay(day.date);
-  if (day.isOverdue) return `Overdue · ${date}`;
-  if (day.isToday) return `Today · ${date}`;
-  if (day.isEventDay) return `Event day · ${date}`;
-  return date;
+function dayBadge(day: TaskDay): {
+  label: string;
+  badgeClass: string;
+  cardClass: string;
+} | null {
+  if (day.isOverdue) {
+    return {
+      label: "Overdue",
+      badgeClass: planStyles.nowDayBadgeOverdue,
+      cardClass: planStyles.nowDayOverdueCard,
+    };
+  }
+  if (day.isToday) {
+    return {
+      label: "Today",
+      badgeClass: planStyles.nowDayBadgeToday,
+      cardClass: planStyles.nowDayTodayCard,
+    };
+  }
+  if (day.isEventDay) {
+    return {
+      label: "Event day",
+      badgeClass: planStyles.nowDayBadgeEvent,
+      cardClass: planStyles.nowDayEventCard,
+    };
+  }
+  return null;
 }
 
 /**
@@ -179,10 +202,12 @@ export function EventNowList({
         const headingId = `now-day-${day.date}`;
         const doneId = `now-done-${day.date}`;
         const open = doneOpen.has(day.date);
+        const badge = dayBadge(day);
+        const dateLabel = formatMealEventDay(day.date);
         return (
           <section
             aria-labelledby={headingId}
-            className={planStyles.nowDay}
+            className={`${planStyles.nowDay} ${badge?.cardClass ?? ""}`}
             data-day-key={day.date}
             key={day.date}
             ref={(element) => {
@@ -196,7 +221,21 @@ export function EventNowList({
               }`}
               id={headingId}
             >
-              {dayHeading(day)}
+              {badge ? (
+                <>
+                  <span
+                    className={`${planStyles.nowDayBadge} ${badge.badgeClass}`}
+                  >
+                    {badge.label}
+                  </span>
+                  {" "}
+                  <span aria-hidden="true" className={planStyles.nowDaySep}>
+                    ·
+                  </span>
+                  {" "}
+                </>
+              ) : null}
+              <span className={planStyles.nowDayDate}>{dateLabel}</span>
             </h3>
             {SECTIONS.map(({ status, label }) => {
               const entries = day.items.filter(
@@ -205,7 +244,13 @@ export function EventNowList({
               if (entries.length === 0) return null;
               return (
                 <div className={planStyles.nowGroup} key={status}>
-                  <h4 className={planStyles.nowGroupHeading}>{label}</h4>
+                  <h4
+                    className={`${planStyles.nowGroupHeading} ${
+                      status === "now" ? planStyles.nowGroupHeadingNow : ""
+                    }`}
+                  >
+                    {label}
+                  </h4>
                   <ul className={planStyles.rows}>
                     {entries.map((entry) => (
                       <TaskRow
@@ -234,6 +279,16 @@ export function EventNowList({
                   onClick={() => toggleDone(day.date)}
                   type="button"
                 >
+                  <VisualIcon
+                    aria-hidden="true"
+                    className={planStyles.nowDoneToggleIcon}
+                    icon={
+                      open
+                        ? MEAL_EVENT_PLAN_ICON_REGISTRY.up
+                        : MEAL_EVENT_PLAN_ICON_REGISTRY.down
+                    }
+                    size={14}
+                  />
                   Done ({day.doneItems.length})
                 </button>
                 {open ? (

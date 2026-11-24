@@ -179,10 +179,45 @@ export const useUpdateMealEventDish = () =>
     updateMealEventDish(v.eventId, v.dishId, v.input)
   );
 
-export const useUpdateMealEventLayout = () =>
-  useEventMutation((v: { eventId: string; input: UpdateMealEventLayoutInput }) =>
-    updateMealEventLayout(v.eventId, v.input)
-  );
+export function useUpdateMealEventLayout() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { eventId: string; input: UpdateMealEventLayoutInput }) =>
+      updateMealEventLayout(v.eventId, v.input),
+    onSuccess: (_data, v) => {
+      const byId = new Map(v.input.positions.map((p) => [p.dishId, p]));
+      queryClient.setQueryData<MealEventGraph>(mealEventGraphKey(v.eventId), (previous) =>
+        previous
+          ? {
+              ...previous,
+              dishes: previous.dishes.map((dish) => {
+                const next = byId.get(dish.id);
+                return next ? { ...dish, posX: next.posX, posY: next.posY } : dish;
+              }),
+            }
+          : previous
+      );
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: MEAL_EVENTS_KEY }),
+  });
+}
+
+export function useMarkDishDone() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { eventId: string; itemIds: string[] }) => {
+      const results = await Promise.allSettled(
+        v.itemIds.map((itemId) => updateMealEventItem(v.eventId, itemId, { done: true }))
+      );
+      const failed = results.find(
+        (result): result is PromiseRejectedResult => result.status === "rejected"
+      );
+      if (failed) throw failed.reason;
+      return results.map((result) => (result as PromiseFulfilledResult<MealEventItem>).value);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: MEAL_EVENTS_KEY }),
+  });
+}
 
 export const useResetMealEventDishChecklist = () =>
   useEventMutation((v: { eventId: string; dishId: string }) =>

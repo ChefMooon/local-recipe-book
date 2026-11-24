@@ -2,7 +2,10 @@ import { useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { VisualIcon } from "@/components/ui/icon";
-import { MEAL_EVENT_PLAN_ICON_REGISTRY } from "@/lib/icon-registry";
+import {
+  MEAL_EVENT_ICON_REGISTRY,
+  MEAL_EVENT_PLAN_ICON_REGISTRY,
+} from "@/lib/icon-registry";
 import { getDishFacts } from "@shared/meal-event-graph";
 import type {
   MealEventDishView,
@@ -20,6 +23,7 @@ export interface DishSheetProps {
   writesDisabled: boolean;
   pendingItemId?: string | null;
   onTick: (itemId: string, done: boolean) => void;
+  onOpenRecipe?: (recipeId: string) => void;
   onClose: () => void;
 }
 
@@ -30,6 +34,7 @@ export function DishSheet({
   writesDisabled,
   pendingItemId = null,
   onTick,
+  onOpenRecipe,
   onClose,
 }: DishSheetProps) {
   const sheetRef = useRef<HTMLDivElement | null>(null);
@@ -147,6 +152,20 @@ export function DishSheet({
               <h4 className={planStyles.sheetSubheading}>Notes</h4>
               <p className={planStyles.sheetText}>{dish.notes}</p>
             </section>
+          ) : null}
+          {dish.recipeId && onOpenRecipe ? (
+            <button
+              className={planStyles.openRecipeButton}
+              onClick={() => onOpenRecipe(dish.recipeId as string)}
+              type="button"
+            >
+              Open recipe
+              <VisualIcon
+                aria-hidden="true"
+                icon={MEAL_EVENT_ICON_REGISTRY.open}
+                size={15}
+              />
+            </button>
           ) : null}
         </div>
       </div>

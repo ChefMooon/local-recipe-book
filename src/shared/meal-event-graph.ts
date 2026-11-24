@@ -64,8 +64,10 @@ export interface DishPosition {
   posY: number;
 }
 
-const AUTO_LAYOUT_COLUMN_WIDTH = 340;
-const AUTO_LAYOUT_ROW_HEIGHT = 280;
+export const AUTO_LAYOUT_COLUMN_WIDTH = 340;
+export const AUTO_LAYOUT_ROW_HEIGHT = 280;
+const AUTO_LAYOUT_FALLBACK_HEIGHT = 240;
+const AUTO_LAYOUT_DEFAULT_GAP_Y = 40;
 
 export function isLiveDish(dish: Pick<MealEventDishView, "mealId" | "orphanedAt">): boolean {
   return dish.mealId !== null && dish.orphanedAt === null;
@@ -303,7 +305,10 @@ export function getReminderOffsets(graph: GraphData): Record<number, number> {
  * Column = longest-path depth, row = order within the column (by sortOrder).
  * Orphaned dishes and cyclic arrows are ignored.
  */
-export function autoLayout(graph: GraphData): DishPosition[] {
+export function autoLayout(
+  graph: GraphData,
+  options?: { heights?: ReadonlyMap<string, number>; gapY?: number },
+): DishPosition[] {
   const dishes = graph.dishes
     .filter((dish) => dish.mealId !== null)
     .sort((a, b) => a.sortOrder - b.sortOrder);
@@ -317,15 +322,49 @@ export function autoLayout(graph: GraphData): DishPosition[] {
     depth.set(id, value);
     return value;
   };
-  const rows = new Map<number, number>();
+
+  const heights = options?.heights;
+  const hasPositiveHeight = Boolean(
+    heights &&
+      dishes.some((dish) => {
+        const h = heights.get(dish.id);
+        return h !== undefined && Number.isFinite(h) && h > 0;
+      }),
+  );
+
+  if (!hasPositiveHeight) {
+    const rows = new Map<number, number>();
+    return dishes.map((dish) => {
+      const col = depthOf(dish.id);
+      const row = rows.get(col) ?? 0;
+      rows.set(col, row + 1);
+      return {
+        dishId: dish.id,
+        posX: col * AUTO_LAYOUT_COLUMN_WIDTH,
+        posY: row * AUTO_LAYOUT_ROW_HEIGHT,
+      };
+    });
+  }
+
+  const rawGapY = options?.gapY;
+  const gapY =
+    typeof rawGapY === "number" && Number.isFinite(rawGapY) && rawGapY >= 0
+      ? rawGapY
+      : AUTO_LAYOUT_DEFAULT_GAP_Y;
+  const columnY = new Map<number, number>();
   return dishes.map((dish) => {
     const col = depthOf(dish.id);
-    const row = rows.get(col) ?? 0;
-    rows.set(col, row + 1);
+    const y = columnY.get(col) ?? 0;
+    const measured = heights?.get(dish.id);
+    const height =
+      measured !== undefined && Number.isFinite(measured) && measured > 0
+        ? measured
+        : AUTO_LAYOUT_FALLBACK_HEIGHT;
+    columnY.set(col, y + Math.round(height) + gapY);
     return {
       dishId: dish.id,
       posX: col * AUTO_LAYOUT_COLUMN_WIDTH,
-      posY: row * AUTO_LAYOUT_ROW_HEIGHT,
+      posY: y,
     };
   });
 }

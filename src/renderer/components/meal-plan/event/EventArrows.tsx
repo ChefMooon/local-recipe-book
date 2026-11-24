@@ -10,6 +10,7 @@ import {
   type Point,
   type Rect,
 } from "./canvas-geometry";
+import planStyles from "./event-plan.module.css";
 
 const MARKER_ID = "event-arrowhead";
 const MARKER_ID_SELECTED = "event-arrowhead-selected";
@@ -26,6 +27,8 @@ interface ArrowGeometryInput {
   /** World-space rect of every dish node, keyed by dish id. */
   dishRects: ReadonlyMap<string, Rect>;
   itemRowOffsets?: ItemRowOffsets;
+  /** Y offset (from node top, world units) of each dish's header anchor, keyed by dish id. */
+  dishHeaderOffsets?: ReadonlyMap<string, number>;
 }
 
 export interface EventArrowsProps extends ArrowGeometryInput {
@@ -38,17 +41,18 @@ export interface EventArrowsProps extends ArrowGeometryInput {
 /** Start (source right port) and end (target left port) of an arrow, or null if a node is missing. */
 function getArrowEndpoints(
   arrow: MealEventArrow,
-  { dishRects, itemRowOffsets }: ArrowGeometryInput
+  { dishRects, itemRowOffsets, dishHeaderOffsets }: ArrowGeometryInput
 ): { from: Point; to: Point } | null {
   const source = dishRects.get(arrow.sourceDishId);
   const target = dishRects.get(arrow.targetDishId);
   if (!source || !target) return null;
-  const rowOffset = arrow.sourceItemId
+  const sourceOffset = arrow.sourceItemId
     ? itemRowOffsets?.get(arrow.sourceItemId)
-    : undefined;
+    : dishHeaderOffsets?.get(arrow.sourceDishId);
+  const targetOffset = dishHeaderOffsets?.get(arrow.targetDishId);
   return {
-    from: portPoint(source, rowOffset, "right"),
-    to: portPoint(target, undefined, "left"),
+    from: portPoint(source, sourceOffset, "right"),
+    to: portPoint(target, targetOffset, "left"),
   };
 }
 
@@ -61,7 +65,7 @@ export function getArrowMidpoint(
   return ends ? arrowMidpoint(ends.from, ends.to) : null;
 }
 
-function Marker({ id, color }: { id: string; color: string }) {
+function Marker({ id, className }: { id: string; className: string }) {
   return (
     <marker
       id={id}
@@ -73,7 +77,7 @@ function Marker({ id, color }: { id: string; color: string }) {
       orient="auto-start-reverse"
       markerUnits="userSpaceOnUse"
     >
-      <path d="M 0 0 L 10 5 L 0 10 z" fill={color} />
+      <path className={className} d="M 0 0 L 10 5 L 0 10 z" />
     </marker>
   );
 }
@@ -84,6 +88,7 @@ export function EventArrows({
   graph,
   dishRects,
   itemRowOffsets,
+  dishHeaderOffsets,
   selectedArrowId,
   onSelectArrow,
 }: EventArrowsProps) {
@@ -95,21 +100,34 @@ export function EventArrows({
       height={1}
     >
       <defs>
-        <Marker id={MARKER_ID} color="var(--primary)" />
-        <Marker id={MARKER_ID_PENDING} color="var(--text-muted)" />
-        <Marker id={MARKER_ID_SELECTED} color="var(--accent)" />
+        <Marker
+          className={planStyles.arrowMarkerSatisfied}
+          id={MARKER_ID}
+        />
+        <Marker
+          className={planStyles.arrowMarkerPending}
+          id={MARKER_ID_PENDING}
+        />
+        <Marker
+          className={planStyles.arrowMarkerSelected}
+          id={MARKER_ID_SELECTED}
+        />
       </defs>
       {arrows.map((arrow) => {
-        const ends = getArrowEndpoints(arrow, { dishRects, itemRowOffsets });
+        const ends = getArrowEndpoints(arrow, {
+          dishRects,
+          itemRowOffsets,
+          dishHeaderOffsets,
+        });
         if (!ends) return null;
         const d = arrowPath(ends.from, ends.to);
         const selected = arrow.id === selectedArrowId;
         const satisfied = isArrowSatisfied(arrow, graph);
-        const stroke = selected
-          ? "var(--accent)"
+        const pathClass = selected
+          ? planStyles.arrowSelected
           : satisfied
-            ? "var(--primary)"
-            : "var(--text-muted)";
+            ? planStyles.arrowSatisfied
+            : planStyles.arrowPending;
         const marker = selected
           ? MARKER_ID_SELECTED
           : satisfied
@@ -118,11 +136,12 @@ export function EventArrows({
         return (
           <g key={arrow.id}>
             <path
+              className={`${planStyles.arrowPath} ${pathClass}`}
               d={d}
               fill="none"
-              stroke={stroke}
               strokeWidth={selected ? 3 : 2}
               strokeDasharray={satisfied || selected ? undefined : "6 4"}
+              strokeLinecap="round"
               markerEnd={`url(#${marker})`}
             />
             <path

@@ -111,12 +111,37 @@ export function PopoverMenu({
     setHost(
       trigger.closest<HTMLElement>("[data-event-plan-root]") ?? document.body
     );
-    setPosition({ top: rect.bottom + 4, left });
+    setPosition({ top: Math.max(8, rect.bottom + 4), left });
   };
 
   useLayoutEffect(() => {
-    if (open)
-      panelRef.current?.querySelector<HTMLElement>(PANEL_FOCUSABLE)?.focus();
+    if (!open) return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    const trigger = triggerRef.current;
+    if (trigger) {
+      const { height } = panel.getBoundingClientRect();
+      if (height > 0) {
+        const rect = trigger.getBoundingClientRect();
+        const maxBottom = window.innerHeight - 8;
+        setPosition((current) => {
+          if (!current) return current;
+          let nextTop = current.top;
+          if (nextTop + height > maxBottom) {
+            const aboveTop = rect.top - height - 4;
+            const clamped = Math.max(8, maxBottom - height);
+            nextTop = aboveTop >= 8 ? Math.min(aboveTop, clamped) : clamped;
+          }
+          if (nextTop < 8) nextTop = 8;
+          return nextTop === current.top
+            ? current
+            : { ...current, top: nextTop };
+        });
+      }
+    }
+    panel
+      .querySelector<HTMLElement>(PANEL_FOCUSABLE)
+      ?.focus({ preventScroll: true });
   }, [open]);
 
   useEffect(() => {
@@ -242,6 +267,8 @@ export interface DishChecklistProps {
   /** Offline / locked: ticking and every edit control are disabled. */
   writesDisabled?: boolean;
   pendingItemId?: string | null;
+  /** Step whose connector port is hovered or being dragged from. */
+  highlightedItemId?: string | null;
   onTick: (itemId: string, done: boolean) => void;
   onEditStatus?: (status: EditStatus) => void;
 }
@@ -253,6 +280,7 @@ export function DishChecklist({
   readOnly = false,
   writesDisabled = false,
   pendingItemId = null,
+  highlightedItemId = null,
   onTick,
   onEditStatus,
 }: DishChecklistProps) {
@@ -335,6 +363,7 @@ export function DishChecklist({
               checked ? planStyles.rowDone : "",
               pending ? planStyles.rowPending : "",
               disabled ? planStyles.rowDisabled : "",
+              highlightedItemId === item.id ? planStyles.rowPortHighlight : "",
             ]
               .filter(Boolean)
               .join(" ");
@@ -366,6 +395,9 @@ export function DishChecklist({
                 aria-busy={pending || undefined}
                 className={rowClasses}
                 data-item-id={item.id}
+                data-port-highlighted={
+                  highlightedItemId === item.id ? "true" : undefined
+                }
                 key={item.id}
               >
                 <label className={planStyles.rowLabel}>
@@ -381,9 +413,11 @@ export function DishChecklist({
                     {item.text}
                   </span>
                 </label>
-                <span className={planStyles.chip}>
-                  {formatDayOffset(item.dayOffset)}
-                </span>
+                {item.dayOffset > 0 ? (
+                  <span className={planStyles.chip}>
+                    {formatDayOffset(item.dayOffset)}
+                  </span>
+                ) : null}
                 {readOnly ? null : (
                   <PopoverMenu
                     disabled={writesDisabled}

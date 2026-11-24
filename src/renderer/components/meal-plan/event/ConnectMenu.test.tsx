@@ -37,6 +37,7 @@ function makeGraph(): MealEventGraph {
     sortOrder,
     createdAt: "",
     name,
+    recipeId: null,
     notes: null,
     description: null,
     servings: null,

@@ -34,7 +34,7 @@ type EventRow = Prisma.MealEventGetPayload<object>;
 type DishRow = Prisma.MealEventDishGetPayload<object>;
 type ItemRow = Prisma.MealEventItemGetPayload<object>;
 type ArrowRow = Prisma.MealEventArrowGetPayload<object>;
-type MealRow = Prisma.MealGetPayload<object>;
+type MealWithRecipe = Prisma.MealGetPayload<{ include: { recipe: true } }>;
 
 async function orphanDish(tx: Tx, dish: DishRow, now: Date): Promise<void> {
   await tx.mealEventDish.update({
@@ -111,15 +111,16 @@ function toDish(row: DishRow): MealEventDish {
   };
 }
 
-function toDishView(row: DishRow, meal: MealRow | undefined): MealEventDishView {
+function toDishView(row: DishRow, meal: MealWithRecipe | undefined): MealEventDishView {
   return {
     ...toDish(row),
+    recipeId: meal?.recipe?.id ?? null,
     name: meal?.name ?? null,
     notes: meal?.notes ?? null,
-    description: meal?.description ?? null,
-    servings: meal ? (meal.servingsOverride ?? meal.servings) : null,
-    prepTime: meal?.prepTime ?? null,
-    cookTime: meal?.cookTime ?? null,
+    description: (meal?.description?.trim() ? meal.description : null) ?? meal?.recipe?.description ?? null,
+    servings: meal ? (meal.servingsOverride ?? meal.recipe?.servings ?? meal.servings) : null,
+    prepTime: meal?.prepTime ?? meal?.recipe?.prepTime ?? null,
+    cookTime: meal?.cookTime ?? meal?.recipe?.cookTime ?? null,
   };
 }
 
@@ -177,6 +178,7 @@ function loadSlotMeals(db: Tx, event: Pick<EventRow, "date" | "mealType">) {
   return db.meal.findMany({
     where: { date: event.date, mealType: event.mealType },
     orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+    include: { recipe: true },
   });
 }
 
@@ -193,7 +195,7 @@ async function loadGraph(db: Tx, eventId: string): Promise<MealEventGraph> {
   const slotMealById = new Map(slotMeals.map((meal) => [meal.id, meal]));
   const missingIds = linkedIds.filter((id) => !slotMealById.has(id));
   const otherMeals = missingIds.length
-    ? await db.meal.findMany({ where: { id: { in: missingIds } } })
+    ? await db.meal.findMany({ where: { id: { in: missingIds } }, include: { recipe: true } })
     : [];
   const mealById = new Map([...slotMeals, ...otherMeals].map((meal) => [meal.id, meal]));
   const linked = new Set(linkedIds);
@@ -222,9 +224,12 @@ async function deleteDishesInTx(db: Tx, dishIds: string[]) {
 async function createItemsFromMeal(
   db: Tx,
   dish: Pick<DishRow, "id" | "eventId">,
-  meal: Pick<MealRow, "instructionsJson">
+  meal: Pick<MealWithRecipe, "instructionsJson" | "recipe">
 ): Promise<void> {
-  const steps = parseSteps(meal.instructionsJson);
+  let steps = parseSteps(meal.instructionsJson);
+  if (steps.length === 0 && meal.recipe?.instructions) {
+    steps = parseSteps(meal.recipe.instructions);
+  }
   if (steps.length === 0) return;
   await db.mealEventItem.createMany({
     data: steps.map((text, index) => ({
@@ -237,7 +242,7 @@ async function createItemsFromMeal(
   });
 }
 
-async function assertMealsAvailable(db: Tx, event: EventRow, mealIds: string[]): Promise<MealRow[]> {
+async function assertMealsAvailable(db: Tx, event: EventRow, mealIds: string[]): Promise<MealWithRecipe[]> {
   const slotMeals = await loadSlotMeals(db, event);
   const byId = new Map(slotMeals.map((meal) => [meal.id, meal]));
   const meals = mealIds.map((id) => {
@@ -252,7 +257,7 @@ async function assertMealsAvailable(db: Tx, event: EventRow, mealIds: string[]):
   return meals;
 }
 
-async function appendDishes(db: Tx, event: EventRow, meals: MealRow[]): Promise<MealEventDish[]> {
+async function appendDishes(db: Tx, event: EventRow, meals: MealWithRecipe[]): Promise<MealEventDish[]> {
   const last = await db.mealEventDish.aggregate({
     where: { eventId: event.id },
     _max: { sortOrder: true },
@@ -451,7 +456,7 @@ export class MealEventService {
     return this.mutate("update", async (tx) => {
       const dish = await loadDish(tx, dishId, eventId);
       if (!dish.mealId) throw new MealEventConflictError("An orphaned dish has no steps to copy.");
-      const meal = await tx.meal.findUnique({ where: { id: dish.mealId } });
+      const meal = await tx.meal.findUnique({ where: { id: dish.mealId }, include: { recipe: true } });
       if (!meal) throw new MealEventNotFoundError("Meal not found.");
 
       await tx.mealEventArrow.updateMany({

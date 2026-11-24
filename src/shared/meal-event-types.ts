@@ -27,6 +27,7 @@ export interface MealEventDish {
 
 /** A dish plus the live fields of its linked meal (null when orphaned). */
 export interface MealEventDishView extends MealEventDish {
+  recipeId: string | null;
   name: string | null;
   notes: string | null;
   description: string | null;

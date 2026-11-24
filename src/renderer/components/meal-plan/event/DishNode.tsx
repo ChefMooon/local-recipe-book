@@ -13,7 +13,10 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { MEAL_EVENT_PLAN_ICON_REGISTRY } from "@/lib/icon-registry";
+import {
+  MEAL_EVENT_ICON_REGISTRY,
+  MEAL_EVENT_PLAN_ICON_REGISTRY,
+} from "@/lib/icon-registry";
 import { useUpdateMealEventDish } from "@/lib/meal-events-api";
 import { getDishFacts, type DishState } from "@shared/meal-event-graph";
 import type {
@@ -34,6 +37,8 @@ import planStyles from "./event-plan.module.css";
 /** Overlay-owned hooks for node actions, so the canvas does not need to thread them through. */
 export interface DishNodeActions {
   onEditStatus?: (status: EditStatus) => void;
+  onMarkAllDone?: (dish: MealEventDishView) => void;
+  onOpenRecipe?: (recipeId: string) => void;
   onRequestReset?: (dish: MealEventDishView) => void;
   onRequestRemove?: (dish: MealEventDishView) => void;
 }
@@ -62,6 +67,8 @@ export interface DishNodeProps {
   readOnly: boolean;
   /** Item whose tick is being saved; its checkbox is disabled until it settles. */
   pendingItemId?: string | null;
+  /** Item whose connector port is currently hovered or active. */
+  highlightedItemId?: string | null;
   onSelect: (dishId: string) => void;
   onTick: (itemId: string, done: boolean) => void;
   /** Omit to hide the Move handle (read-only). */
@@ -85,6 +92,7 @@ export function DishNode({
   selected,
   readOnly,
   pendingItemId = null,
+  highlightedItemId = null,
   onSelect,
   onTick,
   move,
@@ -92,19 +100,34 @@ export function DishNode({
   connectState = null,
   connectMenu,
 }: DishNodeProps) {
-  const { onEditStatus, onRequestReset, onRequestRemove } = useContext(
-    DishNodeActionsContext
-  );
+  const {
+    onEditStatus,
+    onMarkAllDone,
+    onOpenRecipe,
+    onRequestReset,
+    onRequestRemove,
+  } = useContext(DishNodeActionsContext);
   const updateDish = useUpdateMealEventDish();
   const name = dish.name ?? "Untitled dish";
   const detailRows = getDishFacts(dish);
+  const canOpenRecipe = Boolean(dish.recipeId && onOpenRecipe);
   const hasDetails =
-    detailRows.length > 0 || Boolean(dish.description) || Boolean(dish.notes);
+    detailRows.length > 0 ||
+    Boolean(dish.description) ||
+    Boolean(dish.notes) ||
+    canOpenRecipe;
   const detailsLabel = dish.detailsVisible ? "Hide details" : "Show details";
   const isDone =
     !state.locked &&
     state.totalCount > 0 &&
     state.doneCount === state.totalCount;
+  const hasSteps = state.totalCount > 0;
+  const progressPercent = hasSteps
+    ? Math.min(
+        100,
+        Math.max(0, Math.round((state.doneCount / state.totalCount) * 100))
+      )
+    : 0;
   const waitingOn = state.blockedBy.map(
     (blocker) => blocker.sourceDishName ?? "another dish"
   );
@@ -143,7 +166,10 @@ export function DishNode({
       tabIndex={0}
     >
       <div className={planStyles.nodeHeader}>
-        <div className={planStyles.nodeHeaderTitle}>
+        <div
+          className={planStyles.nodeHeaderTitle}
+          data-dish-header-anchor=""
+        >
           {move ? (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -174,9 +200,26 @@ export function DishNode({
           </h3>
         </div>
         <div className={planStyles.nodeHeaderActions}>
-          <span aria-hidden="true" className={planStyles.chip}>
-            {state.doneCount}/{state.totalCount}
-          </span>
+          <div className={planStyles.nodeProgress}>
+            <span
+              aria-hidden="true"
+              className={`${planStyles.chip} ${isDone ? planStyles.chipDone : ""}`}
+            >
+              {state.doneCount}/{state.totalCount}
+            </span>
+            {hasSteps ? (
+              <span
+                aria-hidden="true"
+                className={planStyles.nodeProgressTrack}
+                data-testid={`dish-progress-track-${dish.id}`}
+              >
+                <span
+                  className={planStyles.nodeProgressFill}
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </span>
+            ) : null}
+          </div>
           <div className={planStyles.nodeHeaderControls}>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -215,13 +258,39 @@ export function DishNode({
             </Tooltip>
             {connectMenu}
             <PopoverMenu
-              disabled={readOnly}
+              disabled={readOnly && !canOpenRecipe}
               icon={MEAL_EVENT_PLAN_ICON_REGISTRY.more}
               label="More"
             >
               {(close) => (
                 <>
+                  {dish.recipeId && onOpenRecipe ? (
+                    <MenuItem
+                      icon={MEAL_EVENT_ICON_REGISTRY.open}
+                      onSelect={() => {
+                        close(false);
+                        onOpenRecipe(dish.recipeId as string);
+                      }}
+                    >
+                      Open recipe
+                    </MenuItem>
+                  ) : null}
                   <MenuItem
+                    disabled={
+                      readOnly ||
+                      state.totalCount === 0 ||
+                      state.doneCount === state.totalCount
+                    }
+                    icon={MEAL_EVENT_PLAN_ICON_REGISTRY.done}
+                    onSelect={() => {
+                      close();
+                      onMarkAllDone?.(dish);
+                    }}
+                  >
+                    Mark all done
+                  </MenuItem>
+                  <MenuItem
+                    disabled={readOnly}
                     onSelect={() => {
                       close(false);
                       onRequestReset?.(dish);
@@ -231,6 +300,7 @@ export function DishNode({
                   </MenuItem>
                   <MenuItem
                     danger
+                    disabled={readOnly}
                     icon={MEAL_EVENT_PLAN_ICON_REGISTRY.delete}
                     onSelect={() => {
                       close(false);
@@ -272,6 +342,23 @@ export function DishNode({
                   {dish.notes}
                 </p>
               ) : null}
+              {dish.recipeId && onOpenRecipe ? (
+                <button
+                  className={planStyles.openRecipeButton}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onOpenRecipe(dish.recipeId as string);
+                  }}
+                  type="button"
+                >
+                  Open recipe
+                  <VisualIcon
+                    aria-hidden="true"
+                    icon={MEAL_EVENT_ICON_REGISTRY.open}
+                    size={15}
+                  />
+                </button>
+              ) : null}
             </>
           ) : (
             <p className={planStyles.emptyRows}>No details for this meal.</p>
@@ -280,9 +367,10 @@ export function DishNode({
       ) : null}
 
       {state.locked ? (
-        <div className={planStyles.nodeStatus}>
+        <div className={`${planStyles.nodeStatus} ${planStyles.statusLocked}`}>
           <VisualIcon
             aria-hidden="true"
+            className={planStyles.statusLockedIcon}
             icon={MEAL_EVENT_PLAN_ICON_REGISTRY.lock}
             size={16}
           />
@@ -312,6 +400,7 @@ export function DishNode({
       <DishChecklist
         dishId={dish.id}
         eventId={dish.eventId}
+        highlightedItemId={highlightedItemId}
         items={items}
         onEditStatus={onEditStatus}
         onTick={onTick}

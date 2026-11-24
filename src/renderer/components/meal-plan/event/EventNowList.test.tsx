@@ -7,7 +7,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MealEventGraph } from "@shared/meal-event-types";
 
@@ -46,6 +46,7 @@ function makeGraph(doneIds: string[] = []): MealEventGraph {
     sortOrder,
     createdAt: "",
     name,
+    recipeId: null,
     notes: null,
     description: null,
     servings: null,
@@ -120,6 +121,20 @@ describe("EventNowList", () => {
     expect(headings[0]).toMatch(/^Overdue · /);
     expect(headings[1]).toMatch(/^Today · /);
     expect(headings[2]).toMatch(/^Event day · /);
+
+    // Accessible names skip the aria-hidden dot while preserving whitespace between badge and date.
+    expect(
+      screen.getByRole("heading", { level: 3, name: /^Overdue \S/ })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { level: 3, name: /^Today \S/ })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { level: 3, name: /^Event day \S/ })
+    ).toBeTruthy();
+    expect(screen.getByRole("region", { name: /^Overdue \S/ })).toBeTruthy();
+    expect(screen.getByRole("region", { name: /^Today \S/ })).toBeTruthy();
+    expect(screen.getByRole("region", { name: /^Event day \S/ })).toBeTruthy();
   });
 
   it("orders Now before Next before Later and explains blocked steps", () => {
@@ -197,22 +212,35 @@ function stubMatchMedia(phone: boolean) {
   }));
 }
 
-function renderOverlay(entry = "/") {
-  mocks.fetchJson.mockImplementation(async () => ({ data: makeGraph() }));
+function LocationSpy() {
+  const location = useLocation();
+  return <output data-testid="router-location">{location.pathname}</output>;
+}
+
+function renderOverlay(
+  entry = "/",
+  options: { graph?: MealEventGraph; onClose?: () => void } = {}
+) {
+  const onClose = options.onClose ?? vi.fn();
+  mocks.fetchJson.mockImplementation(async () => ({
+    data: options.graph ?? makeGraph(),
+  }));
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
+  const result = render(
     <MemoryRouter initialEntries={[entry]}>
+      <LocationSpy />
       <QueryClientProvider client={client}>
         <MealEventPlanOverlay
           eventId="e1"
-          onClose={vi.fn()}
+          onClose={onClose}
           writesDisabled={false}
         />
       </QueryClientProvider>
     </MemoryRouter>
   );
+  return { ...result, onClose };
 }
 
 describe("MealEventPlanOverlay views", () => {
@@ -259,6 +287,22 @@ describe("MealEventPlanOverlay views", () => {
     expect(
       screen.getByRole("dialog", { name: "Christmas Dinner" })
     ).toBeTruthy();
+  });
+
+  it("navigates to the recipe from the phone dish sheet when recipe-linked", async () => {
+    stubMatchMedia(true);
+    const graph = makeGraph();
+    graph.dishes[0]!.recipeId = "rec-turkey";
+    const { onClose } = renderOverlay("/", { graph });
+    await screen.findByTestId("event-now-list");
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    fireEvent.click(await screen.findByRole("group", { name: /^Turkey, / }));
+    const sheet = await screen.findByRole("dialog", { name: "Turkey" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Open recipe" }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId("router-location").textContent).toBe(
+      "/recipes/rec-turkey"
+    );
   });
 });
 

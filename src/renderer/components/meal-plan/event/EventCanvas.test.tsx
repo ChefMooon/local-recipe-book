@@ -39,6 +39,7 @@ function makeGraph(): MealEventGraph {
     sortOrder,
     createdAt: "",
     name,
+    recipeId: null,
     notes: null,
     description: null,
     servings: null,
@@ -188,6 +189,49 @@ describe("EventCanvas moving nodes", () => {
     ]);
   });
 
+  it("renders a slim progress track when a dish has steps and omits it when empty", () => {
+    const graph = makeGraph();
+    graph.items.push({
+      id: "i1b",
+      eventId: "e1",
+      dishId: "d1",
+      text: "Carve",
+      sortOrder: 1,
+      dayOffset: 0,
+      doneAt: "2026-12-25T12:00:00.000Z",
+      createdAt: "",
+      updatedAt: "",
+    });
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <DishNodeActionsContext.Provider value={{ onEditStatus }}>
+            <EventCanvas
+              graph={graph}
+              onSelect={vi.fn()}
+              onTickItem={vi.fn()}
+              readOnly={false}
+              selectedDishId={null}
+            />
+          </DishNodeActionsContext.Provider>
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+
+    const turkeyTrack = screen.getByTestId("dish-progress-track-d1");
+    expect(turkeyTrack).toHaveAttribute("aria-hidden", "true");
+    expect((turkeyTrack.firstElementChild as HTMLElement).style.width).toBe(
+      "50%"
+    );
+    expect(screen.queryByTestId("dish-progress-track-d3")).toBeNull();
+  });
+
   it("saves a keyboard move once, 16px per arrow key and 64px with Shift", async () => {
     renderCanvas();
     const handle = screen.getByRole("button", { name: "Move Turkey" });
@@ -263,6 +307,83 @@ describe("EventCanvas arrows", () => {
       element) as typeof document.elementFromPoint;
   }
 
+  it("shows dish ports and connected step ports at rest, revealing unconnected step ports on hover and highlighting the hovered step row", () => {
+    renderCanvas();
+    const turkeyPort = screen.getByRole("button", {
+      name: "Start arrow from Turkey",
+    });
+    const connectedStepPort = screen.getByRole("button", {
+      name: "Start arrow from step Roast",
+    });
+    const unconnectedStepPort = screen.getByRole("button", {
+      name: "Start arrow from step Whisk",
+    });
+
+    expect(turkeyPort).toHaveAttribute("data-port-kind", "dish");
+    expect(turkeyPort).toHaveAttribute("data-port-visible", "true");
+    expect(turkeyPort).toHaveAttribute("data-port-status", "idle");
+    expect(connectedStepPort).toHaveAttribute("data-port-kind", "step");
+    expect(connectedStepPort).toHaveAttribute("data-port-visible", "true");
+    expect(connectedStepPort).toHaveAttribute("data-port-status", "pending");
+    expect(unconnectedStepPort).toHaveAttribute("data-port-kind", "step");
+    expect(unconnectedStepPort).toHaveAttribute("data-port-visible", "false");
+    expect(unconnectedStepPort).toHaveAttribute("data-port-status", "idle");
+
+    const gravySlot = nodeElement("Gravy").parentElement as HTMLElement;
+    fireEvent.pointerEnter(gravySlot);
+    expect(unconnectedStepPort).toHaveAttribute("data-port-visible", "true");
+
+    fireEvent.pointerEnter(unconnectedStepPort);
+    const whiskRow = screen.getByText("Whisk").closest("li");
+    expect(whiskRow).toHaveAttribute("data-port-highlighted", "true");
+
+    fireEvent.pointerLeave(unconnectedStepPort);
+    expect(whiskRow).not.toHaveAttribute("data-port-highlighted");
+
+    fireEvent.pointerLeave(gravySlot);
+    expect(unconnectedStepPort).toHaveAttribute("data-port-visible", "false");
+  });
+
+  it("clears hoveredPort row highlight when readOnly becomes true", () => {
+    const graph = makeGraph();
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
+    const ui = (readOnly: boolean) => (
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <DishNodeActionsContext.Provider value={{ onEditStatus }}>
+            <EventCanvas
+              graph={graph}
+              onSelect={vi.fn()}
+              onTickItem={vi.fn()}
+              readOnly={readOnly}
+              selectedDishId={null}
+            />
+          </DishNodeActionsContext.Provider>
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+
+    const { rerender } = render(ui(false));
+    const stepPort = screen.getByRole("button", {
+      name: "Start arrow from step Whisk",
+    });
+    fireEvent.pointerEnter(stepPort);
+    const whiskRow = screen.getByText("Whisk").closest("li");
+    expect(whiskRow).toHaveAttribute("data-port-highlighted", "true");
+
+    rerender(ui(true));
+    expect(whiskRow).not.toHaveAttribute("data-port-highlighted");
+
+    // Switching back to editable must not resurrect the stale hover highlight.
+    rerender(ui(false));
+    expect(whiskRow).not.toHaveAttribute("data-port-highlighted");
+  });
+
   it("drops a dragged arrow onto another node to connect it", async () => {
     renderCanvas();
     const port = screen.getByRole("button", {
@@ -284,6 +405,7 @@ describe("EventCanvas arrows", () => {
         clientY: 10,
       });
     });
+    expect(screen.getByTestId("connect-target-port")).toBeTruthy();
     fireEvent.pointerUp(window, { pointerId: 1, clientX: 400, clientY: 10 });
 
     await waitFor(() => expect(writes()).toHaveLength(1));

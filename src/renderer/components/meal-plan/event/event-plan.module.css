@@ -1,4 +1,5 @@
 .overlay {
+  --event-arrow-pending: var(--text-muted);
   display: flex;
   flex-direction: column;
   padding-top: var(--app-safe-area-top, 0px);
@@ -6,6 +7,24 @@
   color: var(--text);
   font-family: system-ui, sans-serif;
   font-size: 0.9rem;
+}
+
+.overlay:focus {
+  outline: none;
+}
+
+:global(:root[data-theme="dark"]) .overlay {
+  --event-arrow-pending: var(--border);
+}
+
+@supports (color: color-mix(in srgb, white, black)) {
+  :global(:root[data-theme="dark"]) .overlay {
+    --event-arrow-pending: color-mix(
+      in srgb,
+      var(--border) 72%,
+      var(--text-muted)
+    );
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -23,29 +42,55 @@
   }
 }
 
+/* Header */
 .header {
   display: flex;
   flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 1rem;
-  min-height: 56px;
-  padding: 0.35rem 1rem;
+  gap: 0.35rem 0.85rem;
+  min-height: 60px;
+  padding: 0.5rem 1rem;
   border-bottom: 1px solid var(--border);
   background: var(--card);
+}
+
+.headerBadge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.15rem;
+  height: 2.15rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--accent);
+}
+
+@supports (background: color-mix(in srgb, white, black)) {
+  .headerBadge {
+    background: color-mix(in srgb, var(--accent) 11%, var(--card));
+    border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  }
+}
+
+.headerBadgeIcon {
+  flex: none;
 }
 
 .headerText {
   display: flex;
   flex: 1 1 12rem;
   flex-direction: column;
+  gap: 0.08rem;
   min-width: 0;
 }
 
 .eyebrow {
   margin: 0;
   color: var(--accent);
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -57,7 +102,7 @@
 .title {
   margin: 0;
   overflow: hidden;
-  font-family: Georgia, serif;
+  font-family: var(--font-lora), Georgia, serif;
   font-size: 1.4rem;
   font-weight: 700;
   line-height: 1.2;
@@ -70,28 +115,62 @@
   flex: none;
   order: 2;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.15rem 0.75rem;
-  border-radius: 20px;
-  background: var(--muted);
+  gap: 0.55rem;
+  padding: 0.28rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
   color: var(--text);
   font-size: 0.8125rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out;
+}
+
+.progress:empty {
+  display: none;
+}
+
+@supports (background: color-mix(in srgb, white, black)) {
+  .progress {
+    background: color-mix(in srgb, var(--accent) 9%, var(--card));
+    border-color: color-mix(in srgb, var(--accent) 36%, var(--border));
+  }
+
+  .progressComplete {
+    background: color-mix(in srgb, var(--primary) 10%, var(--card));
+    border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
+  }
+}
+
+.progressLabel {
+  line-height: 1.2;
 }
 
 .progressBar {
-  width: 4rem;
-  height: 6px;
+  display: block;
+  width: 4.5rem;
+  height: 5px;
   overflow: hidden;
-  border-radius: 20px;
-  background: var(--border);
+  border-radius: 999px;
+  background: var(--muted);
+}
+
+@supports (background: color-mix(in srgb, white, black)) {
+  .progressBar {
+    background: color-mix(in srgb, var(--text) 16%, transparent);
+  }
 }
 
 .progressFill {
   display: block;
   height: 100%;
+  border-radius: inherit;
   background: var(--primary);
+  transition: width 180ms ease-out;
 }
 
 .closeButton {
@@ -99,58 +178,123 @@
   order: 3;
 }
 
+/* Toolbar */
 .toolbar {
   display: flex;
   flex: none;
   align-items: center;
   gap: 0.25rem;
   min-height: 48px;
-  padding: 0 1rem;
+  padding: 0.25rem 1rem;
   border-bottom: 1px solid var(--border);
   background: var(--card);
   box-shadow: var(--shadow);
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
   white-space: nowrap;
 }
 
+.toolbar::-webkit-scrollbar {
+  display: none;
+}
+
+.toolbarDivider {
+  flex: none;
+  width: 1px;
+  height: 1.25rem;
+  margin: 0 0.25rem;
+  background: var(--border);
+}
+
 .toolbarButton {
-  min-width: 32px;
-  min-height: 32px;
+  flex: none;
+  min-width: 34px;
+  min-height: 34px;
   border-radius: 10px;
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    color 140ms ease-out;
 }
 
 .tidyButton {
-  height: 2rem;
-  padding: 0 0.75rem;
+  flex: none;
+  height: 2.125rem;
+  padding: 0 0.7rem;
   border-radius: 10px;
   font-size: 0.8125rem;
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    color 140ms ease-out;
 }
 
 .toolbarSpacer {
   flex: 1 1 auto;
+  min-width: 0.5rem;
 }
 
 .status {
-  color: var(--text);
+  flex: none;
+  color: var(--text-muted);
   font-size: 0.8125rem;
   font-weight: 700;
 }
 
+.status:empty {
+  display: none;
+}
+
+/* Banners */
 .banner {
   display: flex;
   flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 0.75rem;
-  padding: 0.5rem 1rem;
+  padding: 0.55rem 1rem;
   border-bottom: 1px solid var(--border);
   background: var(--muted);
   color: var(--text);
   font-size: 0.875rem;
+  font-weight: 600;
+}
+
+@supports (background: color-mix(in srgb, white, black)) {
+  .banner {
+    background: color-mix(in srgb, var(--accent) 9%, var(--card));
+    border-bottom-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+  }
 }
 
 .bannerError {
-  border-left: 4px solid var(--destructive);
+  border-bottom-color: var(--destructive);
+}
+
+@supports (background: color-mix(in srgb, white, black)) {
+  .bannerError {
+    background: color-mix(in srgb, var(--destructive) 10%, var(--card));
+    border-bottom-color: color-mix(
+      in srgb,
+      var(--destructive) 48%,
+      var(--border)
+    );
+  }
+}
+
+.centered .banner {
+  max-width: min(100% - 2rem, 26rem);
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
+@supports (background: color-mix(in srgb, white, black)) {
+  .centered .bannerError {
+    border-color: color-mix(in srgb, var(--destructive) 48%, var(--border));
+  }
 }
 
 .bannerButton {
@@ -163,15 +307,24 @@
   font-size: 0.8125rem;
   font-weight: 700;
   cursor: pointer;
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out;
 }
 
 .bannerButton:focus-visible,
+.toolbarButton:focus-visible,
+.tidyButton:focus-visible,
+.controlButton:focus-visible,
+.openRecipeButton:focus-visible,
+.viewSwitch button:focus-visible,
 .node:focus-visible,
 .checkbox:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
+/* Canvas surface & dot grid */
 .view {
   position: relative;
   flex: 1 1 auto;
@@ -183,7 +336,29 @@
 .surface {
   position: absolute;
   inset: 0;
+  background-color: var(--background);
+  background-image: radial-gradient(
+    circle,
+    rgb(var(--text-rgb) / 0.12) 1.25px,
+    transparent 1.25px
+  );
+  background-position: var(--canvas-x, 0px) var(--canvas-y, 0px);
+  background-size: var(--canvas-grid, 24px) var(--canvas-grid, 24px);
   cursor: grab;
+}
+
+@supports (color: color-mix(in srgb, white, black)) {
+  .surface {
+    background-image: radial-gradient(
+      circle,
+      color-mix(in srgb, var(--text) 13%, transparent) 1.25px,
+      transparent 1.25px
+    );
+  }
+}
+
+.surface:active {
+  cursor: grabbing;
 }
 
 .world {
@@ -194,6 +369,7 @@
   height: 0;
 }
 
+/* Dish nodes */
 .nodeSlot {
   position: absolute;
   width: 280px;
@@ -202,103 +378,203 @@
 .node {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.75rem 0.85rem;
+  gap: 0.55rem;
+  padding: 0.8rem 0.9rem;
   border: 1px solid var(--border);
   border-radius: 16px;
   background: var(--card);
   box-shadow: var(--shadow);
   color: var(--text);
   cursor: default;
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    box-shadow 140ms ease-out;
 }
 
-.node:hover {
+@supports (border-color: color-mix(in srgb, white, black)) {
+  .node {
+    border-color: color-mix(in srgb, var(--text) 10%, var(--border));
+  }
+}
+
+.nodeLocked {
+  border-style: dashed;
   border-color: var(--text-muted);
 }
 
-.nodeSelected,
-.nodeSelected:hover {
+@supports (background: color-mix(in srgb, white, black)) {
+  .nodeLocked {
+    background: color-mix(in srgb, var(--accent) 4%, var(--card));
+    border-color: color-mix(in srgb, var(--accent) 56%, var(--border));
+  }
+}
+
+.nodeDone {
+  border-color: var(--primary);
+}
+
+@supports (background: color-mix(in srgb, white, black)) {
+  .nodeDone {
+    background: color-mix(in srgb, var(--primary) 7%, var(--card));
+    border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
+  }
+}
+
+/* Selected sits after locked/done so selection ring stays uniform on all sides. */
+.nodeSelected {
   border: 2px solid var(--ring);
-  padding: calc(0.75rem - 1px) calc(0.85rem - 1px);
+  padding: calc(0.8rem - 1px) calc(0.9rem - 1px);
+  box-shadow: var(--shadow-lg);
+}
+
+@supports (box-shadow: 0 0 0 3px color-mix(in srgb, white, black)) {
+  .nodeSelected {
+    box-shadow:
+      0 0 0 3px color-mix(in srgb, var(--ring) 22%, transparent),
+      var(--shadow-lg);
+  }
 }
 
 :global(:root[data-theme="dark"]) .nodeSelected {
   background: var(--card-elevated);
 }
 
+@supports (background: color-mix(in srgb, white, black)) {
+  :global(:root[data-theme="dark"]) .nodeSelected.nodeDone {
+    background: color-mix(in srgb, var(--primary) 10%, var(--card-elevated));
+  }
+}
+
 .nodeDragging {
   box-shadow: var(--shadow-lg);
-}
-
-.nodeLocked {
-  border-style: dashed;
-}
-
-.nodeDone {
-  border-left: 4px solid var(--primary);
 }
 
 .nodeHeader {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.45rem;
 }
 
 .nodeHeaderTitle {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4rem;
   min-width: 0;
 }
 
 .nodeHeaderActions {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.45rem;
   width: 100%;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--border);
+}
+
+@supports (border-color: color-mix(in srgb, white, black)) {
+  .nodeHeaderActions {
+    border-bottom-color: color-mix(in srgb, var(--border) 72%, transparent);
+  }
 }
 
 .nodeName {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  font-family: Georgia, serif;
+  font-family: var(--font-lora), Georgia, serif;
   font-size: 1rem;
   font-weight: 700;
   line-height: 1.25;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
+  line-clamp: 3;
   overflow: hidden;
   overflow-wrap: break-word;
   hyphens: manual;
 }
 
+.nodeProgress {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
 .chip {
+  display: inline-flex;
   flex: none;
-  padding: 0.1rem 0.5rem;
-  border-radius: 20px;
+  align-items: center;
+  padding: 0.1rem 0.48rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
   background: var(--muted);
   color: var(--text);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
   white-space: nowrap;
+}
+
+@supports (background: color-mix(in srgb, white, black)) {
+  .chip {
+    background: color-mix(in srgb, var(--muted) 75%, var(--card));
+    border-color: color-mix(in srgb, var(--text) 12%, var(--border));
+  }
+
+  .chipDone {
+    background: color-mix(in srgb, var(--primary) 16%, var(--card));
+    border-color: color-mix(in srgb, var(--primary) 44%, var(--border));
+    color: var(--primary);
+  }
+}
+
+.nodeProgressTrack {
+  display: block;
+  flex: none;
+  width: 2.5rem;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--muted);
+}
+
+@supports (background: color-mix(in srgb, white, black)) {
+  .nodeProgressTrack {
+    background: color-mix(in srgb, var(--text) 16%, transparent);
+  }
+}
+
+.nodeProgressFill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+  transition: width 180ms ease-out;
 }
 
 .nodeHeaderControls {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.25rem;
   margin-left: auto;
 }
 
+/* Status callout bands inside dish nodes */
 .nodeStatus {
   display: flex;
   align-items: flex-start;
-  gap: 0.4rem;
+  gap: 0.45rem;
   margin: 0;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--muted);
   color: var(--text);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
+  line-height: 1.35;
 }
 
 .nodeStatus svg {
@@ -306,11 +582,35 @@
   margin-top: 0.1rem;
 }
 
+.statusLocked {
+  font-weight: 600;
+}
+
+@supports (background: color-mix(in srgb, white, black)) {
+  .statusLocked {
+    background: color-mix(in srgb, var(--accent) 10%, var(--card));
+    border-color: color-mix(in srgb, var(--accent) 36%, var(--border));
+  }
+}
+
+.statusLockedIcon {
+  color: var(--accent);
+}
+
 .statusDone {
+  align-items: center;
   color: var(--primary);
   font-weight: 700;
 }
 
+@supports (background: color-mix(in srgb, white, black)) {
+  .statusDone {
+    background: color-mix(in srgb, var(--primary) 12%, var(--card));
+    border-color: color-mix(in srgb, var(--primary) 36%, var(--border));
+  }
+}
+
+/* Checklist rows */
 .rows {
   display: flex;
   flex-direction: column;
@@ -323,8 +623,26 @@
 .row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.45rem;
   min-height: 2rem;
+  padding: 0.1rem 0.25rem;
+  margin: 0 -0.25rem;
+  border-radius: 8px;
+  transition:
+    background-color 120ms ease-out,
+    box-shadow 120ms ease-out;
+}
+
+.rowPortHighlight {
+  background: var(--muted);
+}
+
+@supports (background: color-mix(in srgb, white, black)) {
+  .rowPortHighlight {
+    background: color-mix(in srgb, var(--accent) 13%, transparent);
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--accent) 40%, transparent);
+  }
 }
 
 .rowLabel {
@@ -347,13 +665,15 @@
 .rowText {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 0.9rem;
+  font-size: 0.875rem;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
 .rowDone .rowText {
   color: var(--text-muted);
   text-decoration: line-through;
+  opacity: 0.78;
 }
 
 .rowPending {
@@ -371,6 +691,7 @@
   font-size: 0.875rem;
 }
 
+/* Centered states & skeletons */
 .centered {
   display: flex;
   position: absolute;
@@ -379,6 +700,7 @@
   align-items: center;
   justify-content: center;
   gap: 0.75rem;
+  padding: 1.5rem;
   color: var(--text);
   font-size: 1rem;
   text-align: center;
@@ -391,16 +713,26 @@
 
 .skeletons {
   display: flex;
-  gap: 1.5rem;
-  padding: 2rem;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  padding: 1.5rem;
 }
 
 .skeleton {
   width: 280px;
-  height: 160px;
+  max-width: 100%;
+  height: 164px;
   border: 1px solid var(--border);
   border-radius: 16px;
-  background: var(--muted);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+@supports (background: color-mix(in srgb, white, black)) {
+  .skeleton {
+    background: color-mix(in srgb, var(--muted) 55%, var(--card));
+    border-color: color-mix(in srgb, var(--text) 10%, var(--border));
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -417,20 +749,26 @@
 
 @media (max-width: 600px) {
   .header {
-    padding: 0.35rem 0.75rem;
+    padding: 0.45rem 0.75rem;
+    gap: 0.35rem 0.6rem;
+  }
+
+  .headerBadge {
+    width: 1.9rem;
+    height: 1.9rem;
   }
 
   .toolbar {
-    padding: 0 0.5rem;
+    padding: 0.2rem 0.5rem;
   }
 
   .title {
     font-size: 1.2rem;
   }
 
-  /* Two rows: eyebrow/title + close, then progress. */
+  /* Two rows: badge + eyebrow/title + close, then progress. */
   .headerText {
-    flex-basis: calc(100% - 3.5rem);
+    flex-basis: calc(100% - 6.25rem);
   }
 
   .closeButton {
@@ -442,6 +780,7 @@
   }
 }
 
+/* Shared compact controls & inputs */
 .iconButton {
   flex: none;
   width: 32px;
@@ -450,38 +789,66 @@
   min-height: 32px;
   padding: 0;
   border-radius: 10px;
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    color 140ms ease-out;
 }
 
 .controlButton {
   min-height: 2.25rem;
   border-radius: 10px;
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    color 140ms ease-out;
 }
 
 .checklist {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.45rem;
 }
 
 .addRow {
   display: flex;
   align-items: center;
   gap: 0.4rem;
+  margin-top: 0.1rem;
 }
 
 .addRow .textInput,
-.row .textInput,
-.renameInput {
-  height: 2rem;
+.row .textInput {
+  flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
+  height: 2rem;
   padding: 0 0.6rem;
   border-radius: 10px;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.renameInput {
+  height: 2.15rem;
+  min-width: 0;
   width: min(100%, 28rem);
-  font-family: Georgia, serif;
-  font-size: 1.1rem;
+  padding: 0 0.6rem;
+  border-radius: 10px;
+  font-family: var(--font-lora), Georgia, serif;
+  font-size: 1.15rem;
   font-weight: 700;
 }
 
+.addRow .textInput:focus-visible,
+.row .textInput:focus-visible,
+.renameInput:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* Popover menus */
 .menuPanel {
   position: fixed;
   z-index: 20;
@@ -490,11 +857,11 @@
   gap: 0.15rem;
   max-width: calc(100vw - 16px);
   max-height: 70vh;
-  padding: 0.35rem;
+  padding: 0.4rem;
   overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--card);
+  border-radius: 12px;
+  background: var(--card-elevated);
   box-shadow: var(--shadow-lg);
   color: var(--text);
   font-size: 0.875rem;
@@ -507,20 +874,20 @@
   min-height: 2.25rem;
   padding: 0 0.6rem;
   border: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   background: transparent;
   color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-
-.menuItem:hover:not(:disabled) {
-  background: var(--muted);
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out;
 }
 
 .menuItem:disabled {
   color: var(--text-muted);
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
@@ -540,12 +907,13 @@
 .select {
   min-width: 0;
   height: 2rem;
-  padding: 0 0.4rem;
+  padding: 0 0.45rem;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--card);
   color: var(--text);
   font: inherit;
+  transition: border-color 120ms ease-out;
 }
 
 .menuItem:focus-visible,
@@ -558,7 +926,7 @@
 .menuList {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: 0.2rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -583,14 +951,23 @@
   color: var(--text-muted);
 }
 
+/* Dish details panel */
 .details {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  padding: 0.5rem 0.6rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--muted);
   font-size: 0.8125rem;
+}
+
+@supports (background: color-mix(in srgb, white, black)) {
+  .details {
+    background: color-mix(in srgb, var(--muted) 65%, var(--background));
+    border-color: color-mix(in srgb, var(--text) 10%, var(--border));
+  }
 }
 
 .detailList {
@@ -612,6 +989,7 @@
 .detailRow dd {
   margin: 0;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .detailText {
@@ -620,6 +998,49 @@
   white-space: pre-wrap;
 }
 
+.openRecipeButton {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.35rem;
+  min-height: 2rem;
+  margin-top: 0.15rem;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    color 140ms ease-out;
+}
+
+.openRecipeButton svg {
+  flex: none;
+  color: var(--primary);
+  transition: transform 140ms ease-out;
+}
+
+@supports (background: color-mix(in srgb, white, black)) {
+  .openRecipeButton {
+    background: color-mix(in srgb, var(--primary) 10%, var(--card));
+    border-color: color-mix(in srgb, var(--primary) 38%, var(--border));
+  }
+}
+
+.sheetBody .openRecipeButton {
+  min-height: 2.5rem;
+  padding: 0.35rem 0.85rem;
+}
+
+/* Confirmation modal inside overlay */
 .confirmBackdrop {
   position: absolute;
   inset: 0;
@@ -628,7 +1049,7 @@
   align-items: center;
   justify-content: center;
   padding: 1rem;
-  background: rgb(0 0 0 / 0.45);
+  background: var(--overlay);
 }
 
 .confirmPanel {
@@ -636,23 +1057,24 @@
   flex-direction: column;
   gap: 0.75rem;
   width: min(100%, 26rem);
-  padding: 1.1rem 1.25rem;
+  padding: 1.2rem 1.35rem;
   border: 1px solid var(--border);
   border-radius: 16px;
-  background: var(--card);
+  background: var(--card-elevated);
   box-shadow: var(--shadow-lg);
   color: var(--text);
 }
 
 .confirmTitle {
   margin: 0;
-  font-family: Georgia, serif;
+  font-family: var(--font-lora), Georgia, serif;
   font-size: 1.15rem;
   font-weight: 700;
 }
 
 .confirmMessage {
   margin: 0;
+  color: var(--text-muted);
   font-size: 0.9rem;
   line-height: 1.45;
 }
@@ -662,6 +1084,7 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.5rem;
+  margin-top: 0.25rem;
 }
 
 @media (max-width: 600px) {
@@ -675,7 +1098,7 @@
   }
 }
 
-/* Connections: move handle, ports, drop targets and the connect panel. */
+/* Connections: move handle, arrows, ports, drop targets and connect panel */
 .surface:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
@@ -690,11 +1113,9 @@
   color: var(--text-muted);
   cursor: grab;
   touch-action: none;
-}
-
-.moveHandle:hover {
-  background: var(--muted);
-  color: var(--text);
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out;
 }
 
 .moveHandle:focus-visible {
@@ -706,44 +1127,117 @@
   cursor: grabbing;
 }
 
+/* SVG Arrows */
+.arrowPath {
+  transition:
+    stroke 140ms ease-out,
+    stroke-width 140ms ease-out;
+}
+
+.arrowSatisfied {
+  stroke: var(--primary);
+}
+
+.arrowPending {
+  stroke: var(--event-arrow-pending);
+}
+
+.arrowSelected {
+  stroke: var(--accent);
+}
+
+@supports (filter: drop-shadow(0 0 2px color-mix(in srgb, white, black))) {
+  .arrowSelected {
+    filter: drop-shadow(
+      0 0 3px color-mix(in srgb, var(--accent) 45%, transparent)
+    );
+  }
+}
+
+.arrowMarkerSatisfied {
+  fill: var(--primary);
+}
+
+.arrowMarkerPending {
+  fill: var(--event-arrow-pending);
+}
+
+.arrowMarkerSelected {
+  fill: var(--accent);
+}
+
+.provisionalPath {
+  stroke: var(--accent);
+}
+
+.provisionalPathInvalid {
+  stroke: var(--destructive);
+}
+
+.provisionalDot {
+  fill: var(--accent);
+}
+
+.provisionalDotInvalid {
+  fill: var(--destructive);
+}
+
 .port {
   position: absolute;
   z-index: 1;
   display: grid;
   width: 32px;
   height: 32px;
-  margin-left: 2px;
   place-items: center;
   border-radius: 50%;
   cursor: crosshair;
   touch-action: none;
   transform: translate(-50%, -50%);
+  transition: opacity 120ms ease-out;
 }
 
 .port::before {
   content: "";
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--text-muted);
   border-radius: 50%;
   background: var(--card);
   box-sizing: border-box;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.14);
+  transition:
+    transform 120ms ease-out,
+    border-color 120ms ease-out,
+    background-color 120ms ease-out;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .port::before {
-    transition:
-      transform 120ms ease,
-      border-color 120ms ease;
-  }
+.portDish::before {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--primary);
 }
 
-.port:hover::before {
-  border-color: var(--accent);
-  transform: scale(1.25);
+.portStep::before {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--event-arrow-pending);
+}
+
+.portStepHidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.portConnectedSatisfied::before {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.portConnectedPending::before {
+  border-color: var(--event-arrow-pending);
+  background: var(--event-arrow-pending);
 }
 
 .port:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
   outline: 2px solid var(--ring);
   outline-offset: 0;
 }
@@ -751,13 +1245,46 @@
 .portActive::before {
   border-color: var(--accent);
   background: var(--accent);
-  transform: scale(1.25);
 }
 
-.nodeConnectValid,
-.nodeConnectValid:hover {
+.targetPort {
+  position: absolute;
+  z-index: 3;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--card);
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 3px var(--ring);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+@supports (box-shadow: 0 0 0 4px color-mix(in srgb, white, black)) {
+  .targetPort {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 30%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .portActive::before {
+    transform: scale(1.25);
+  }
+}
+
+.nodeConnectValid {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+@supports (background: color-mix(in srgb, white, black)) {
+  .nodeConnectValid {
+    background: color-mix(in srgb, var(--primary) 10%, var(--card));
+  }
+
+  :global(:root[data-theme="dark"]) .nodeSelected.nodeConnectValid {
+    background: color-mix(in srgb, var(--primary) 12%, var(--card-elevated));
+  }
 }
 
 .nodeConnectInvalid,
@@ -765,25 +1292,41 @@
   cursor: not-allowed;
 }
 
-.nodeConnectInvalid,
-.nodeConnectInvalid:hover {
+.nodeConnectInvalid {
   border-color: var(--destructive);
-  opacity: 0.75;
+  opacity: 0.78;
+}
+
+@supports (background: color-mix(in srgb, white, black)) {
+  .nodeConnectInvalid {
+    background: color-mix(in srgb, var(--destructive) 8%, var(--card));
+  }
+
+  :global(:root[data-theme="dark"]) .nodeSelected.nodeConnectInvalid {
+    background: color-mix(in srgb, var(--destructive) 10%, var(--card-elevated));
+  }
 }
 
 .connectHint {
   position: absolute;
   z-index: 10;
-  padding: 0.25rem 0.5rem;
+  padding: 0.3rem 0.6rem;
   border: 1px solid var(--destructive);
   border-radius: 10px;
-  background: var(--card);
-  box-shadow: var(--shadow);
+  background: var(--card-elevated);
+  box-shadow: var(--shadow-lg);
   color: var(--text);
   font-size: 0.8125rem;
   font-weight: 700;
   pointer-events: none;
   white-space: nowrap;
+}
+
+@supports (background: color-mix(in srgb, white, black)) {
+  .connectHint {
+    background: color-mix(in srgb, var(--destructive) 12%, var(--card-elevated));
+    border-color: color-mix(in srgb, var(--destructive) 55%, var(--border));
+  }
 }
 
 .arrowRemove {
@@ -795,14 +1338,18 @@
   min-height: 32px;
   padding: 0;
   border-radius: 50%;
-  background: var(--card);
-  box-shadow: var(--shadow);
+  background: var(--card-elevated);
+  box-shadow: var(--shadow-lg);
   transform: translate(-50%, -50%);
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    color 140ms ease-out;
 }
 
 .arrowRemove:focus-visible {
   outline: 2px solid var(--ring);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
 .connectPanel {
@@ -812,9 +1359,9 @@
 .connectHeading {
   margin: 0.25rem 0.6rem 0;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 800;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
@@ -830,12 +1377,9 @@
   gap: 0.5rem;
   min-height: 2.25rem;
   padding: 0.4rem 0.6rem;
-  border-radius: 10px;
+  border-radius: 8px;
   cursor: pointer;
-}
-
-.connectRadio:hover:not(.connectRadioDisabled) {
-  background: var(--muted);
+  transition: background-color 120ms ease-out;
 }
 
 .connectRadio:focus-within {
@@ -845,6 +1389,7 @@
 
 .connectRadioDisabled {
   color: var(--text-muted);
+  opacity: 0.62;
   cursor: not-allowed;
 }
 
@@ -873,7 +1418,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
-  padding: 0 0.35rem;
+  padding: 0.15rem 0.35rem 0;
 }
 
 .connectActions .connectReason {
@@ -907,65 +1452,181 @@
   max-width: 8rem;
 }
 
-/* List view: the day-grouped "what to do now" list. */
+/* List view: card-grouped day sections */
 .listView {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 1rem;
-  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  padding: 1.25rem 1rem;
+  padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
   background: var(--background);
 }
 
 .nowList {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: 1.15rem;
   width: 100%;
-  max-width: 640px;
+  max-width: 660px;
   margin: 0 auto;
 }
 
 .nowDay {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  scroll-margin-top: 0.5rem;
+  gap: 0.85rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  scroll-margin-top: 0.75rem;
+}
+
+@supports (border-color: color-mix(in srgb, white, black)) {
+  .nowDay {
+    border-color: color-mix(in srgb, var(--text) 9%, var(--border));
+  }
+
+  .nowDayOverdueCard {
+    border-color: color-mix(in srgb, var(--destructive) 42%, var(--border));
+  }
+
+  .nowDayTodayCard {
+    border-color: color-mix(in srgb, var(--primary) 38%, var(--border));
+  }
+
+  .nowDayEventCard {
+    border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  }
 }
 
 .nowDayHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
   margin: 0;
-  padding-bottom: 0.35rem;
+  padding-bottom: 0.55rem;
   border-bottom: 1px solid var(--border);
-  font-family: Georgia, serif;
+  font-family: var(--font-lora), Georgia, serif;
   font-size: 1.1rem;
   font-weight: 700;
+  line-height: 1.25;
+}
+
+@supports (border-color: color-mix(in srgb, white, black)) {
+  .nowDayHeading {
+    border-bottom-color: color-mix(in srgb, var(--border) 75%, transparent);
+  }
 }
 
 .nowDayOverdue {
+  color: var(--text);
+}
+
+.nowDayBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--text);
+  font-family: system-ui, sans-serif;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.3;
+}
+
+.nowDayBadgeOverdue {
+  border-color: var(--destructive);
   color: var(--destructive);
+}
+
+.nowDayBadgeToday {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.nowDayBadgeEvent {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+@supports (background: color-mix(in srgb, white, black)) {
+  .nowDayBadgeOverdue {
+    background: color-mix(in srgb, var(--destructive) 12%, var(--card));
+    border-color: color-mix(in srgb, var(--destructive) 44%, var(--border));
+  }
+
+  .nowDayBadgeToday {
+    background: color-mix(in srgb, var(--primary) 12%, var(--card));
+    border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
+  }
+
+  .nowDayBadgeEvent {
+    background: color-mix(in srgb, var(--accent) 12%, var(--card));
+    border-color: color-mix(in srgb, var(--accent) 44%, var(--border));
+  }
+}
+
+.nowDaySep {
+  color: var(--text-muted);
+  font-family: system-ui, sans-serif;
+  font-weight: 600;
+}
+
+.nowDayDate {
+  min-width: 0;
 }
 
 .nowGroup {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.3rem;
 }
 
 .nowGroupHeading {
   margin: 0;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
+}
+
+.nowGroupHeadingNow {
+  color: var(--accent);
+}
+
+.nowDay .rows {
+  gap: 0;
 }
 
 .nowRow {
   display: flex;
   align-items: center;
   min-height: 44px;
+  padding: 0.25rem 0.45rem;
+  margin: 0 -0.45rem;
+  border-radius: 10px;
+  transition: background-color 120ms ease-out;
+}
+
+.nowRow + .nowRow {
+  border-top: 1px solid var(--border);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+@supports (border-color: color-mix(in srgb, white, black)) {
+  .nowRow + .nowRow {
+    border-top-color: color-mix(in srgb, var(--border) 60%, transparent);
+  }
 }
 
 .nowRowLabel {
@@ -974,14 +1635,15 @@
   align-items: center;
   gap: 0.75rem;
   min-width: 0;
-  min-height: 44px;
+  min-height: 40px;
+  padding: 0.15rem 0;
   cursor: pointer;
 }
 
 .nowCheckbox {
   flex: none;
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 1.2rem;
+  height: 1.2rem;
   accent-color: var(--primary);
   cursor: pointer;
 }
@@ -990,6 +1652,7 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
+  gap: 0.08rem;
   min-width: 0;
 }
 
@@ -1005,20 +1668,28 @@
 }
 
 .nowDoneToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   align-self: flex-start;
-  min-height: 44px;
-  padding: 0 0.5rem;
-  border: 0;
-  border-radius: 10px;
+  min-height: 40px;
+  padding: 0 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color 120ms ease-out,
+    border-color 120ms ease-out,
+    color 120ms ease-out;
 }
 
-.nowDoneToggle:hover {
-  color: var(--text);
+.nowDoneToggleIcon {
+  flex: none;
 }
 
 .nowDoneToggle:focus-visible,
@@ -1043,26 +1714,40 @@
   font-size: 0.8125rem;
 }
 
-/* Dish sheet: bottom sheet inside the overlay. */
+/* Dish sheet: bottom sheet inside the overlay */
 .sheetBackdrop {
   position: absolute;
   inset: 0;
   z-index: 25;
   display: flex;
   align-items: flex-end;
-  background: rgb(0 0 0 / 0.45);
+  background: var(--overlay);
 }
 
 .sheet {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
   max-height: 80dvh;
+  padding-top: 0.4rem;
   border: 1px solid var(--border);
-  border-radius: 16px 16px 0 0;
-  background: var(--card);
+  border-bottom: 0;
+  border-radius: 18px 18px 0 0;
+  background: var(--card-elevated);
   box-shadow: var(--shadow-lg);
   color: var(--text);
+}
+
+.sheet::before {
+  content: "";
+  display: block;
+  flex: none;
+  width: 2.25rem;
+  height: 4px;
+  margin: 0.1rem auto 0.2rem;
+  border-radius: 999px;
+  background: var(--border);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1087,7 +1772,7 @@
   flex: none;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.5rem 0.75rem 0.5rem 1rem;
+  padding: 0.4rem 0.75rem 0.55rem 1rem;
   border-bottom: 1px solid var(--border);
 }
 
@@ -1095,7 +1780,7 @@
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  font-family: Georgia, serif;
+  font-family: var(--font-lora), Georgia, serif;
   font-size: 1.15rem;
   font-weight: 700;
   overflow-wrap: anywhere;
@@ -1104,8 +1789,8 @@
 .sheetBody {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem;
+  gap: 0.85rem;
+  padding: 0.85rem 1rem;
   padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
   overflow-y: auto;
 }
@@ -1115,6 +1800,17 @@
   flex-wrap: wrap;
   gap: 0.5rem 1.25rem;
   margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--muted);
+}
+
+@supports (background: color-mix(in srgb, white, black)) {
+  .sheetFacts {
+    background: color-mix(in srgb, var(--muted) 65%, var(--background));
+    border-color: color-mix(in srgb, var(--text) 10%, var(--border));
+  }
 }
 
 .sheetFact {
@@ -1130,12 +1826,13 @@
 .sheetFact dd {
   margin: 0;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .sheetSubheading {
   margin: 0 0 0.25rem;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -1147,4 +1844,239 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+/* Pointer-only hover interactions */
+@media (hover: hover) {
+  .node:hover:not(.nodeSelected):not(.nodeConnectInvalid) {
+    border-color: var(--primary);
+    box-shadow: var(--shadow-lg);
+  }
+
+  @supports (border-color: color-mix(in srgb, white, black)) {
+    .node:hover:not(.nodeSelected):not(.nodeConnectInvalid) {
+      border-color: color-mix(in srgb, var(--primary) 44%, var(--border));
+    }
+
+    .nodeDone:hover:not(.nodeSelected):not(.nodeConnectInvalid) {
+      border-color: color-mix(in srgb, var(--primary) 64%, var(--border));
+    }
+
+    .nodeLocked:hover:not(.nodeSelected):not(.nodeConnectInvalid) {
+      border-color: color-mix(in srgb, var(--accent) 74%, var(--border));
+    }
+  }
+
+  .row:hover:not(.rowDisabled) {
+    background: var(--muted);
+  }
+
+  .nowRow:hover:not(.rowDisabled) {
+    background: var(--muted);
+  }
+
+  @supports (background: color-mix(in srgb, white, black)) {
+    .row:hover:not(.rowDisabled) {
+      background: color-mix(in srgb, var(--muted) 55%, transparent);
+    }
+
+    .nowRow:hover:not(.rowDisabled) {
+      background: color-mix(in srgb, var(--muted) 50%, transparent);
+    }
+  }
+
+  .bannerButton:hover {
+    background: var(--muted);
+    border-color: var(--primary);
+  }
+
+  .openRecipeButton:hover {
+    background: var(--muted);
+    border-color: var(--primary);
+  }
+
+  @supports (background: color-mix(in srgb, white, black)) {
+    .openRecipeButton:hover {
+      background: color-mix(in srgb, var(--primary) 17%, var(--card));
+      border-color: color-mix(in srgb, var(--primary) 58%, var(--border));
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .openRecipeButton:hover svg {
+      transform: translateX(2px);
+    }
+  }
+
+  .menuItem:hover:not(:disabled) {
+    background: var(--muted);
+  }
+
+  @supports (background: color-mix(in srgb, white, black)) {
+    .menuItemDanger:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--destructive) 12%, var(--card-elevated));
+    }
+  }
+
+  .moveHandle:hover {
+    background: var(--muted);
+    color: var(--text);
+  }
+
+  .port:hover::before {
+    border-color: var(--accent);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .port:hover::before {
+      transform: scale(1.25);
+    }
+  }
+
+  .connectRadio:hover:not(.connectRadioDisabled) {
+    background: var(--muted);
+  }
+
+  .nowDoneToggle:hover {
+    background: var(--muted);
+    color: var(--text);
+  }
+
+  .arrowRemove:hover {
+    border-color: var(--destructive);
+    color: var(--destructive);
+  }
+}
+
+/* Tactile press feedback (gated behind reduced-motion) */
+@media (prefers-reduced-motion: no-preference) {
+  .bannerButton:active,
+  .openRecipeButton:active,
+  .nowDoneToggle:active {
+    transform: translateY(1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay,
+  .sheet,
+  .skeleton {
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+  }
+
+  .progress,
+  .progressFill,
+  .toolbarButton,
+  .tidyButton,
+  .bannerButton,
+  .openRecipeButton,
+  .openRecipeButton svg,
+  .node,
+  .nodeProgressFill,
+  .row,
+  .iconButton,
+  .controlButton,
+  .menuItem,
+  .select,
+  .moveHandle,
+  .arrowPath,
+  .port,
+  .port::before,
+  .arrowRemove,
+  .connectRadio,
+  .nowRow,
+  .nowDoneToggle {
+    transition-duration: 0.01ms;
+  }
+}
+
+/* Windows High Contrast / forced-colors */
+@media (forced-colors: active) {
+  .surface {
+    background-image: none;
+  }
+
+  .headerBadge,
+  .progress,
+  .banner,
+  .bannerError,
+  .node,
+  .chip,
+  .nodeStatus,
+  .details,
+  .openRecipeButton,
+  .menuPanel,
+  .confirmPanel,
+  .sheet,
+  .sheetFacts,
+  .nowDay,
+  .nowDayBadge,
+  .nowDoneToggle,
+  .connectHint,
+  .arrowRemove {
+    border-color: CanvasText;
+  }
+
+  .nodeSelected {
+    border-color: Highlight;
+  }
+
+  .nodeConnectValid {
+    outline-color: Highlight;
+  }
+
+  .progressBar,
+  .nodeProgressTrack {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  .progressFill,
+  .nodeProgressFill {
+    background: Highlight;
+  }
+
+  .port::before {
+    border-color: ButtonText;
+    background: Canvas;
+  }
+
+  .portConnectedSatisfied::before,
+  .portConnectedPending::before {
+    border-color: CanvasText;
+    background: CanvasText;
+  }
+
+  .portActive::before,
+  .targetPort {
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  .rowPortHighlight {
+    outline: 1px solid Highlight;
+  }
+
+  .arrowSatisfied,
+  .arrowPending,
+  .provisionalPath {
+    stroke: CanvasText;
+  }
+
+  .arrowSelected,
+  .provisionalPathInvalid {
+    stroke: Highlight;
+  }
+
+  .arrowMarkerSatisfied,
+  .arrowMarkerPending {
+    fill: CanvasText;
+  }
+
+  .arrowMarkerSelected,
+  .provisionalDot,
+  .provisionalDotInvalid {
+    fill: Highlight;
+  }
 }
