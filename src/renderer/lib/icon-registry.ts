@@ -2,9 +2,13 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
+  ArrowsInLineVertical,
+  ArrowsOutLineVertical,
   Bell,
   CalendarBlank,
   CalendarDots,
+  CaretDown,
+  CaretUp,
   CheckCircle,
   Clock,
   CookingPot,
@@ -78,6 +82,10 @@ export const MEAL_EVENT_PLAN_ICON_KEYS = [
   "down",
   "move",
   "connect",
+  "collapse",
+  "expand",
+  "collapse-all",
+  "expand-all",
 ] as const;
 
 export type MealEventPlanIconKey = (typeof MEAL_EVENT_PLAN_ICON_KEYS)[number];
@@ -100,4 +108,8 @@ export const MEAL_EVENT_PLAN_ICON_REGISTRY = {
   down: ArrowDown,
   move: DotsSixVertical,
   connect: LinkSimple,
+  collapse: CaretUp,
+  expand: CaretDown,
+  "collapse-all": ArrowsInLineVertical,
+  "expand-all": ArrowsOutLineVertical,
 } satisfies Record<MealEventPlanIconKey, PhosphorIconComponent>;

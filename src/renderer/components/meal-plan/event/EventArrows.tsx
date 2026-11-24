@@ -47,7 +47,8 @@ function getArrowEndpoints(
   const target = dishRects.get(arrow.targetDishId);
   if (!source || !target) return null;
   const sourceOffset = arrow.sourceItemId
-    ? itemRowOffsets?.get(arrow.sourceItemId)
+    ? (itemRowOffsets?.get(arrow.sourceItemId) ??
+      dishHeaderOffsets?.get(arrow.sourceDishId))
     : dishHeaderOffsets?.get(arrow.sourceDishId);
   const targetOffset = dishHeaderOffsets?.get(arrow.targetDishId);
   return {

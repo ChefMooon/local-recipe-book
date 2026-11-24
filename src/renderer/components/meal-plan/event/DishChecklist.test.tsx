@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -165,12 +166,153 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   document.body.innerHTML = "";
   document.body.style.overflow = "";
   mocks.fetchJson.mockReset();
 });
 
 describe("DishChecklist editing", () => {
+  const checklistItem = (text: string) => ({
+    id: "step-1",
+    eventId: "e1",
+    dishId: "d1",
+    text,
+    sortOrder: 0,
+    dayOffset: 0,
+    doneAt: null,
+    createdAt: "",
+    updatedAt: "",
+  });
+
+  function installResizeObserverMock() {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        private callback: ResizeObserverCallback;
+        constructor(callback: ResizeObserverCallback) {
+          this.callback = callback;
+          resizeCallback = () => this.callback([], this as unknown as ResizeObserver);
+        }
+        observe() {}
+        disconnect() {}
+      }
+    );
+  }
+
+  function renderChecklist(props: {
+    clampSteps?: boolean;
+    onLayoutChange?: () => void;
+    onTick?: (id: string, done: boolean) => void;
+    readOnly?: boolean;
+    writesDisabled?: boolean;
+    text?: string;
+  } = {}) {
+    installResizeObserverMock();
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const onTick = props.onTick ?? vi.fn();
+    const result = render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <DishChecklist
+            dishId="d1"
+            eventId="e1"
+            items={[checklistItem(props.text ?? "A long step")]}
+            onTick={onTick}
+            clampSteps={props.clampSteps}
+            onLayoutChange={props.onLayoutChange}
+            readOnly={props.readOnly}
+            writesDisabled={props.writesDisabled}
+          />
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+    return { ...result, onTick };
+  }
+
+  let resizeCallback: (() => void) | undefined;
+
+  function setTextOverflow(scrollHeight: number, clientHeight: number, text = "A long step") {
+    const element = screen.getByText(text);
+    Object.defineProperties(element, {
+      scrollHeight: { configurable: true, value: scrollHeight },
+      clientHeight: { configurable: true, value: clientHeight },
+    });
+    act(() => resizeCallback?.());
+  }
+
+  it("leaves steps unclamped by default, including the DishSheet checklist contract", () => {
+    renderChecklist();
+    setTextOverflow(80, 20);
+    expect(screen.getByText("A long step").classList.contains(planStyles.rowTextClamped)).toBe(false);
+    expect(screen.queryByRole("button", { name: /^More —/ })).toBeNull();
+  });
+
+  it.each([
+    [20, 20, "fits"],
+    [21, 20, "one pixel of rounding jitter"],
+  ])("does not show More when clamped text %s/%s (%s)", (scrollHeight, clientHeight) => {
+    renderChecklist({ clampSteps: true });
+    setTextOverflow(scrollHeight, clientHeight);
+    expect(screen.getByText("A long step").classList.contains(planStyles.rowTextClamped)).toBe(true);
+    expect(screen.queryByRole("button", { name: /^More —/ })).toBeNull();
+  });
+
+  it("expands overflowing text without ticking, and collapses it again", () => {
+    const onLayoutChange = vi.fn();
+    const onTick = vi.fn();
+    renderChecklist({ clampSteps: true, onLayoutChange, onTick });
+    setTextOverflow(42, 20);
+    const more = screen.getByRole("button", { name: "More — A long step" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(more.getAttribute("aria-controls")).toBe("event-item-step-1-text");
+    fireEvent.click(more);
+    const less = screen.getByRole("button", { name: "Less — A long step" });
+    expect(less.textContent).toBe("Less");
+    expect(less.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("A long step").classList.contains(planStyles.rowTextClamped)).toBe(false);
+    expect(onLayoutChange).toHaveBeenCalledTimes(1);
+    expect(onTick).not.toHaveBeenCalled();
+    fireEvent.click(less);
+    expect(screen.getByRole("button", { name: "More — A long step" }).getAttribute("aria-expanded")).toBe("false");
+    expect(onLayoutChange).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([{ readOnly: true }, { writesDisabled: true }])("keeps the clamp toggle enabled in restricted mode %o", (mode) => {
+    renderChecklist({ clampSteps: true, ...mode });
+    setTextOverflow(42, 20);
+    expect((screen.getByRole("button", { name: "More — A long step" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("resets expanded state when a step's text changes and remeasures it", () => {
+    installResizeObserverMock();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const renderItem = (text: string) => (
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <DishChecklist dishId="d1" eventId="e1" items={[checklistItem(text)]} onTick={vi.fn()} clampSteps />
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(renderItem("A long step"));
+    setTextOverflow(42, 20);
+    fireEvent.click(screen.getByRole("button", { name: "More — A long step" }));
+    expect(screen.getByText("A long step").classList.contains(planStyles.rowTextClamped)).toBe(false);
+    rerender(renderItem("Edited step"));
+    expect(screen.getByText("Edited step").classList.contains(planStyles.rowTextClamped)).toBe(true);
+    setTextOverflow(42, 20, "Edited step");
+    expect(screen.getByRole("button", { name: "More — Edited step" })).toBeTruthy();
+  });
+
+  it("keeps clicking the step label connected to its checkbox", () => {
+    const onTick = vi.fn();
+    renderChecklist({ clampSteps: true, onTick });
+    fireEvent.click(screen.getByText("A long step"));
+    expect(onTick).toHaveBeenCalledWith("step-1", true);
+  });
+
   it("edits step text inline: Enter saves, Escape cancels without closing the plan", async () => {
     const { onClose } = renderOverlay();
     await screen.findByText("Christmas Dinner");

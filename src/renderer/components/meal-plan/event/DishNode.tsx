@@ -75,6 +75,12 @@ export interface DishNodeProps {
   pendingDish?: boolean;
   /** Item whose connector port is currently hovered or active. */
   highlightedItemId?: string | null;
+  /** Whether this dish's checklist is collapsed on the canvas. */
+  collapsed?: boolean;
+  /** Toggle this dish's checklist visibility. */
+  onToggleCollapse?: (dishId: string) => void;
+  /** Re-measure canvas node and port positions after checklist layout changes. */
+  onLayoutChange?: () => void;
   onSelect: (dishId: string) => void;
   onTick: (itemId: string, done: boolean) => void;
   onTickDish: (dishId: string, done: boolean) => void;
@@ -101,6 +107,9 @@ export function DishNode({
   pendingItemId = null,
   pendingDish = false,
   highlightedItemId = null,
+  collapsed = false,
+  onToggleCollapse,
+  onLayoutChange,
   onSelect,
   onTick,
   onTickDish,
@@ -131,6 +140,10 @@ export function DishNode({
     state.totalCount > 0 &&
     state.doneCount === state.totalCount;
   const hasSteps = state.totalCount > 0;
+  const canCollapse = items.length > 0 && Boolean(onToggleCollapse);
+  const isCollapsed = canCollapse && collapsed;
+  const collapseLabel = isCollapsed ? "Expand steps" : "Collapse steps";
+  const hasBodyBelowHeader = !isCollapsed || dish.detailsVisible || state.locked;
   const progressScale = hasSteps
     ? Number(
         Math.min(1, Math.max(0, state.doneCount / state.totalCount)).toFixed(4)
@@ -155,6 +168,7 @@ export function DishNode({
     state.locked ? planStyles.nodeLocked : "",
     isDone ? planStyles.nodeDone : "",
     dragging ? planStyles.nodeDragging : "",
+    isCollapsed ? planStyles.nodeCollapsed : "",
     connectState === "valid" ? planStyles.nodeConnectValid : "",
     connectState === "invalid" ? planStyles.nodeConnectInvalid : "",
   ]
@@ -173,6 +187,7 @@ export function DishNode({
     <article
       aria-label={label}
       className={classes}
+      data-collapsed={isCollapsed ? "true" : undefined}
       data-dish-id={dish.id}
       onClick={() => onSelect(dish.id)}
       onKeyDown={onKeyDown}
@@ -213,7 +228,9 @@ export function DishNode({
             {name}
           </h3>
         </div>
-        <div className={planStyles.nodeHeaderActions}>
+        <div
+          className={`${planStyles.nodeHeaderActions} ${!hasBodyBelowHeader ? planStyles.nodeHeaderActionsFlush : ""}`}
+        >
           <div className={planStyles.nodeProgress}>
             <span
               aria-hidden="true"
@@ -245,6 +262,35 @@ export function DishNode({
             ) : null}
           </div>
           <div className={planStyles.nodeHeaderControls}>
+            {canCollapse ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    aria-expanded={!isCollapsed}
+                    aria-label={collapseLabel}
+                    className={planStyles.iconButton}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onToggleCollapse?.(dish.id);
+                    }}
+                    size="icon"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <VisualIcon
+                      aria-hidden="true"
+                      icon={
+                        isCollapsed
+                          ? MEAL_EVENT_PLAN_ICON_REGISTRY.expand
+                          : MEAL_EVENT_PLAN_ICON_REGISTRY.collapse
+                      }
+                      size={20}
+                    />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{collapseLabel}</TooltipContent>
+              </Tooltip>
+            ) : null}
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -407,21 +453,25 @@ export function DishNode({
         </div>
       ) : null}
 
-      <DishChecklist
-        dishDoneAt={dish.doneAt}
-        dishId={dish.id}
-        dishPending={pendingDish}
-        eventId={dish.eventId}
-        highlightedItemId={highlightedItemId}
-        items={items}
-        onEditStatus={onEditStatus}
-        onTick={onTick}
-        onTickDish={
-          isLiveDish(dish) ? (done) => onTickDish(dish.id, done) : undefined
-        }
-        pendingItemId={pendingItemId}
-        writesDisabled={readOnly}
-      />
+      {!isCollapsed ? (
+        <DishChecklist
+          clampSteps
+          dishDoneAt={dish.doneAt}
+          dishId={dish.id}
+          dishPending={pendingDish}
+          eventId={dish.eventId}
+          highlightedItemId={highlightedItemId}
+          items={items}
+          onEditStatus={onEditStatus}
+          onLayoutChange={onLayoutChange}
+          onTick={onTick}
+          onTickDish={
+            isLiveDish(dish) ? (done) => onTickDish(dish.id, done) : undefined
+          }
+          pendingItemId={pendingItemId}
+          writesDisabled={readOnly}
+        />
+      ) : null}
     </article>
   );
 }

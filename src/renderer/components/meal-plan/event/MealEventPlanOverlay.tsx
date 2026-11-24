@@ -62,6 +62,7 @@ import { DishSheet } from "./DishSheet";
 import { EventCanvas, type EventCanvasHandle } from "./EventCanvas";
 import { EventConfirmPanel } from "./EventConfirmPanel";
 import { EventNowList, resolveFocusDayKey } from "./EventNowList";
+import { useEventCollapseState } from "./use-event-collapse";
 import planStyles from "./event-plan.module.css";
 
 const FOCUSABLE_SELECTOR =
@@ -190,6 +191,8 @@ export function MealEventPlanOverlay({
   const updateDish = useUpdateMealEventDish();
   const markDishDone = useMarkDishDone();
   const graph = query.data;
+  const { collapsedDishIds, toggleDish, setAllCollapsed } =
+    useEventCollapseState(eventId);
 
   // Focus, scroll lock and focus restore. Focus moves to the dialog container so
   // the Close button does not show a focus ring or tooltip on open; the opener gets it back.
@@ -374,6 +377,22 @@ export function MealEventPlanOverlay({
   };
 
   const liveDishes = graph ? graph.dishes.filter(isLiveDish) : [];
+  const collapsibleDishIds = graph
+    ? liveDishes
+        .filter((dish) => graph.items.some((item) => item.dishId === dish.id))
+        .map((dish) => dish.id)
+    : [];
+  const allCollapsed =
+    collapsibleDishIds.length > 0 &&
+    collapsibleDishIds.every((dishId) => collapsedDishIds.has(dishId));
+  const allCollapseLabel = allCollapsed ? "Expand all" : "Collapse all";
+  const allCollapseIcon = allCollapsed
+    ? MEAL_EVENT_PLAN_ICON_REGISTRY["expand-all"]
+    : MEAL_EVENT_PLAN_ICON_REGISTRY["collapse-all"];
+  const toggleAllCollapsed = () => {
+    if (!graph || collapsibleDishIds.length === 0) return;
+    setAllCollapsed(collapsibleDishIds, !allCollapsed);
+  };
   const allDetailsVisible =
     liveDishes.length > 0 && liveDishes.every((dish) => dish.detailsVisible);
   const allDetailsLabel = allDetailsVisible
@@ -486,8 +505,10 @@ export function MealEventPlanOverlay({
         </div>
       ) : (
         <EventCanvas
+          collapsedDishIds={collapsedDishIds}
           graph={graph}
           onSelect={setSelectedDishId}
+          onToggleCollapse={toggleDish}
           onTickDish={handleTickDish}
           onTickItem={handleTick}
           pendingDishId={pendingDishId}
@@ -631,6 +652,14 @@ export function MealEventPlanOverlay({
                 label="Fit to screen"
                 onClick={() => canvasRef.current?.fit()}
               />
+              {phone ? (
+                <ToolbarIconButton
+                  disabled={toolbarDisabled || collapsibleDishIds.length === 0}
+                  icon={allCollapseIcon}
+                  label={allCollapseLabel}
+                  onClick={toggleAllCollapsed}
+                />
+              ) : null}
             </>
           ) : null}
           {compact || phone || !showCanvasTools ? null : (
@@ -661,6 +690,16 @@ export function MealEventPlanOverlay({
               >
                 <VisualIcon aria-hidden="true" icon={detailsIcon} size={18} />
                 {allDetailsLabel}
+              </Button>
+              <Button
+                className={planStyles.tidyButton}
+                disabled={toolbarDisabled || collapsibleDishIds.length === 0}
+                onClick={toggleAllCollapsed}
+                type="button"
+                variant="ghost"
+              >
+                <VisualIcon aria-hidden="true" icon={allCollapseIcon} size={18} />
+                {allCollapseLabel}
               </Button>
             </>
           )}
@@ -722,7 +761,11 @@ export function MealEventPlanOverlay({
           {phone ? null : (
             <PopoverMenu
               align="start"
-              disabled={toolbarDisabled || writesDisabled}
+              disabled={
+                toolbarDisabled ||
+                (writesDisabled &&
+                  !(compact && showCanvasTools && collapsibleDishIds.length > 0))
+              }
               icon={MEAL_EVENT_PLAN_ICON_REGISTRY.more}
               label="More"
               triggerClassName={planStyles.toolbarButton}
@@ -733,6 +776,7 @@ export function MealEventPlanOverlay({
                     <>
                       <MenuItem
                         icon={MEAL_EVENT_PLAN_ICON_REGISTRY.tidy}
+                        disabled={writesDisabled}
                         onSelect={() => {
                           close();
                           handleTidy();
@@ -741,7 +785,7 @@ export function MealEventPlanOverlay({
                         Tidy layout
                       </MenuItem>
                       <MenuItem
-                        disabled={!liveDishes.length}
+                        disabled={writesDisabled || !liveDishes.length}
                         icon={detailsIcon}
                         onSelect={() => {
                           close();
@@ -750,10 +794,21 @@ export function MealEventPlanOverlay({
                       >
                         {allDetailsLabel}
                       </MenuItem>
+                      <MenuItem
+                        disabled={!collapsibleDishIds.length}
+                        icon={allCollapseIcon}
+                        onSelect={() => {
+                          close();
+                          toggleAllCollapsed();
+                        }}
+                      >
+                        {allCollapseLabel}
+                      </MenuItem>
                     </>
                   ) : null}
                   <MenuItem
                     icon={MEAL_EVENT_PLAN_ICON_REGISTRY.edit}
+                    disabled={writesDisabled}
                     onSelect={() => {
                       close(false);
                       renameDone.current = false;
@@ -765,6 +820,7 @@ export function MealEventPlanOverlay({
                   </MenuItem>
                   <MenuItem
                     danger
+                    disabled={writesDisabled}
                     icon={MEAL_EVENT_PLAN_ICON_REGISTRY.delete}
                     onSelect={() => {
                       close(false);

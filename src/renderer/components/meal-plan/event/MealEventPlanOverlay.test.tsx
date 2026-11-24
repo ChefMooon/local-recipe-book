@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
   waitFor,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -99,7 +100,7 @@ function makeGraph(): MealEventGraph {
 }
 
 function renderOverlay(
-  props: { writesDisabled?: boolean; onClose?: () => void } = {}
+  props: { writesDisabled?: boolean; onClose?: () => void; eventId?: string } = {}
 ) {
   const onClose = props.onClose ?? vi.fn();
   const client = new QueryClient({
@@ -113,7 +114,7 @@ function renderOverlay(
     <MemoryRouter>
       <QueryClientProvider client={client}>
         <MealEventPlanOverlay
-          eventId="e1"
+          eventId={props.eventId ?? "e1"}
           onClose={onClose}
           writesDisabled={props.writesDisabled ?? false}
         />
@@ -147,6 +148,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
   document.body.innerHTML = "";
   document.body.style.overflow = "";
   mocks.fetchJson.mockReset();
@@ -332,6 +334,9 @@ describe("MealEventPlanOverlay", () => {
       expect(
         screen.getByRole("menuitem", { name: "Show all details" })
       ).toBeTruthy();
+      expect(
+        screen.getByRole("menuitem", { name: "Collapse all" })
+      ).toBeTruthy();
       fireEvent.keyDown(window, { key: "Escape" });
 
       // Switch to List view -> compact More menu hides canvas-only tools
@@ -344,8 +349,180 @@ describe("MealEventPlanOverlay", () => {
       expect(
         screen.queryByRole("menuitem", { name: "Show all details" })
       ).toBeNull();
+      expect(
+        screen.queryByRole("menuitem", { name: "Collapse all" })
+      ).toBeNull();
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+
+  it("starts expanded and collapses and expands every stepped live dish without API writes", async () => {
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+
+    expect(screen.getByRole("checkbox", { name: "Roast" })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Whisk" })).toBeTruthy();
+    const requestsBefore = mocks.fetchJson.mock.calls.length;
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect(await screen.findByRole("button", { name: "Expand all" })).toBeTruthy();
+    expect(document.querySelector('[data-dish-id="d1"][data-collapsed="true"]')).toBeTruthy();
+    expect(document.querySelector('[data-dish-id="d2"][data-collapsed="true"]')).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Roast" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "New step" })).toBeNull();
+    expect(screen.queryByText("Saving...")).toBeNull();
+    expect(mocks.fetchJson).toHaveBeenCalledTimes(requestsBefore);
+
+    fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+    expect(await screen.findByRole("checkbox", { name: "Roast" })).toBeTruthy();
+    expect(document.querySelector('[data-dish-id="d1"][data-collapsed="true"]')).toBeNull();
+    expect(mocks.fetchJson).toHaveBeenCalledTimes(requestsBefore);
+  });
+
+  it("persists collapse state by event id across remounts", async () => {
+    const first = renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect(await screen.findByRole("button", { name: "Expand all" })).toBeTruthy();
+    first.unmount();
+
+    const sameEvent = renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    expect(screen.getByRole("button", { name: "Expand all" })).toBeTruthy();
+    expect(document.querySelector('[data-dish-id="d1"][data-collapsed="true"]')).toBeTruthy();
+    sameEvent.unmount();
+
+    renderOverlay({ eventId: "e2" });
+    await screen.findByText("Christmas Dinner");
+    expect(screen.getByRole("button", { name: "Collapse all" })).toBeTruthy();
+    expect(document.querySelector('[data-dish-id="d1"][data-collapsed="true"]')).toBeNull();
+  });
+
+  it("keeps card and toolbar collapse controls working offline on desktop", async () => {
+    renderOverlay({ writesDisabled: true });
+    await screen.findByText("Christmas Dinner");
+    const requestsBefore = mocks.fetchJson.mock.calls.length;
+    fireEvent.click(
+      within(screen.getByRole("group", { name: /^Turkey,/ })).getByRole("button", {
+        name: "Collapse steps",
+      })
+    );
+    expect(await screen.findByRole("button", { name: "Expand steps" })).toBeTruthy();
+    expect(document.querySelector('[data-dish-id="d1"][data-collapsed="true"]')).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect(await screen.findByRole("button", { name: "Expand all" })).toBeTruthy();
+    expect(screen.queryByText("Saving...")).toBeNull();
+    expect(mocks.fetchJson).toHaveBeenCalledTimes(requestsBefore);
+  });
+
+  it("keeps collapse available in the compact offline menu and disables writes", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("1023px"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    try {
+      renderOverlay({ writesDisabled: true });
+      await screen.findByText("Christmas Dinner");
+      const toolbar = screen.getByRole("toolbar", { name: "Canvas controls" });
+      fireEvent.click(toolbar.querySelector('button[aria-label="More"]')!);
+      const collapse = await screen.findByRole("menuitem", { name: "Collapse all" });
+      expect((collapse as HTMLButtonElement).disabled).toBe(false);
+      expect((screen.getByRole("menuitem", { name: "Tidy layout" }) as HTMLButtonElement).disabled).toBe(true);
+      expect((screen.getByRole("menuitem", { name: "Rename event" }) as HTMLButtonElement).disabled).toBe(true);
+      const requestsBefore = mocks.fetchJson.mock.calls.length;
+      fireEvent.click(collapse);
+      expect(document.querySelector('[data-dish-id="d1"][data-collapsed="true"]')).toBeTruthy();
+      fireEvent.click(toolbar.querySelector('button[aria-label="More"]')!);
+      expect(await screen.findByRole("menuitem", { name: "Expand all" })).toBeTruthy();
+      expect(mocks.fetchJson).toHaveBeenCalledTimes(requestsBefore);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("supports collapse in phone Map view without collapsing the dish sheet", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("600px"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    try {
+      renderOverlay();
+      await screen.findByText("Christmas Dinner");
+      expect(screen.queryByRole("button", { name: "Collapse all" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Map" }));
+      const phoneCollapseAll = await screen.findByRole("button", {
+        name: "Collapse all",
+      });
+      fireEvent.click(phoneCollapseAll);
+      expect(document.querySelector('[data-dish-id="d1"][data-collapsed="true"]')).toBeTruthy();
+      expect(document.querySelector('[data-dish-id="d2"][data-collapsed="true"]')).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+      fireEvent.click(
+        within(screen.getByRole("group", { name: /^Turkey,/ })).getByRole("button", {
+          name: "Collapse steps",
+        })
+      );
+      expect(await screen.findByRole("button", { name: "Expand steps" })).toBeTruthy();
+      expect(screen.queryByRole("dialog", { name: "Turkey" })).toBeNull();
+
+      fireEvent.click(screen.getByRole("group", { name: /Turkey,/ }));
+      const sheet = await screen.findByRole("dialog", { name: "Turkey" });
+      expect(within(sheet).getByRole("checkbox", { name: "Roast" })).toBeTruthy();
+
+      fireEvent.click(screen.getByRole("button", { name: "List" }));
+      expect(screen.queryByRole("button", { name: "Collapse all" })).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("disables Collapse all when there are no live dishes with steps", async () => {
+    mocks.fetchJson.mockImplementation(async () => {
+      const graph = makeGraph();
+      graph.items = [];
+      graph.arrows = [];
+      return { data: graph };
+    });
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    expect((screen.getByRole("button", { name: "Collapse all" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("packs collapsed heights in Tidy layout", async () => {
+    const graph = makeGraph();
+    graph.arrows = [];
+    const requestsBeforeLayout: number[] = [];
+    mocks.fetchJson.mockImplementation(async (path: string, init?: { method?: string; body?: string }) => {
+      if (init?.method === "PATCH" && path.endsWith("/layout")) {
+        requestsBeforeLayout.push(JSON.parse(init.body ?? "{}").positions[1].posY);
+        return { data: {} };
+      }
+      return { data: graph };
+    });
+    const collapsedHeightObserved: boolean[] = [];
+    const heightSpy = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      if (!this.hasAttribute("data-dish-slot")) return 0;
+      const collapsed = Boolean(this.querySelector('[data-collapsed="true"]'));
+      collapsedHeightObserved.push(collapsed);
+      return collapsed ? 100 : 200;
+    });
+    try {
+      renderOverlay();
+      await screen.findByText("Christmas Dinner");
+      fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+      await screen.findByRole("button", { name: "Expand all" });
+      fireEvent.click(screen.getByRole("button", { name: "Tidy layout" }));
+      await waitFor(() => expect(requestsBeforeLayout).toHaveLength(1));
+      expect(requestsBeforeLayout[0]).toBeLessThan(200);
+      expect(requestsBeforeLayout[0]).toBe(140);
+      expect(collapsedHeightObserved).toContain(true);
+    } finally {
+      heightSpy.mockRestore();
     }
   });
 

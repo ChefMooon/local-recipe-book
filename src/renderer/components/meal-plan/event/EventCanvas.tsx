@@ -124,6 +124,10 @@ export interface EventCanvasProps {
   onTickDish: (dishId: string, done: boolean) => void;
   pendingItemId?: string | null;
   pendingDishId?: string | null;
+  /** Controlled set of collapsed live dish IDs. Omit for local canvas state. */
+  collapsedDishIds?: ReadonlySet<string>;
+  /** Collapse/expand a dish when collapse state is controlled by the parent. */
+  onToggleCollapse?: (dishId: string) => void;
 }
 
 export interface EventCanvasHandle {
@@ -165,6 +169,8 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
       onTickDish,
       pendingItemId = null,
       pendingDishId = null,
+      collapsedDishIds,
+      onToggleCollapse,
     },
     ref
   ) {
@@ -174,6 +180,24 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
     const [measurements, setMeasurements] =
       useState<Measurements>(EMPTY_MEASUREMENTS);
     const [selectedArrowId, setSelectedArrowId] = useState<string | null>(null);
+    const [uncontrolledCollapsedDishIds, setUncontrolledCollapsedDishIds] =
+      useState<ReadonlySet<string>>(() => new Set());
+    const effectiveCollapsedDishIds =
+      collapsedDishIds ?? uncontrolledCollapsedDishIds;
+    const handleToggleCollapse = useCallback(
+      (dishId: string) => {
+        if (collapsedDishIds === undefined) {
+          setUncontrolledCollapsedDishIds((current) => {
+            const next = new Set(current);
+            if (next.has(dishId)) next.delete(dishId);
+            else next.add(dishId);
+            return next;
+          });
+        }
+        onToggleCollapse?.(dishId);
+      },
+      [collapsedDishIds, onToggleCollapse]
+    );
     const didInitialFit = useRef(false);
 
     const {
@@ -305,7 +329,7 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
     // Re-measure after every render that can change node content or position.
     useLayoutEffect(() => {
       measure();
-    }, [measure, graph, positions]);
+    }, [measure, graph, positions, effectiveCollapsedDishIds]);
 
     useEffect(() => {
       const container = containerRef.current;
@@ -395,10 +419,13 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
 
     useEffect(() => {
       if (!hoveredPort) return;
-      if (!graph.items.some((item) => item.id === hoveredPort.itemId)) {
+      if (
+        effectiveCollapsedDishIds.has(hoveredPort.dishId) ||
+        !graph.items.some((item) => item.id === hoveredPort.itemId)
+      ) {
         setHoveredPort(null);
       }
-    }, [graph.items, hoveredPort]);
+    }, [effectiveCollapsedDishIds, graph.items, hoveredPort]);
 
     const setOverride = (dishId: string, point: Point) =>
       setOverrides((current) => new Map(current).set(dishId, point));
@@ -647,7 +674,12 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
     const portArrowStatus = useMemo(() => {
       const status = new Map<string, "satisfied" | "pending">();
       for (const arrow of visibleArrows) {
-        const key = arrow.sourceItemId ?? arrow.sourceDishId;
+        const sourceItemIsVisible =
+          arrow.sourceItemId !== null &&
+          measurements.rowOffsets.has(arrow.sourceItemId);
+        const key = sourceItemIsVisible
+          ? (arrow.sourceItemId as string)
+          : arrow.sourceDishId;
         const satisfied = isArrowSatisfied(arrow, graph);
         const existing = status.get(key);
         if (!existing) {
@@ -657,7 +689,7 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
         }
       }
       return status;
-    }, [graph, visibleArrows]);
+    }, [graph, measurements.rowOffsets, visibleArrows]);
 
     const selectedArrow = selectedArrowId
       ? visibleArrows.find((arrow) => arrow.id === selectedArrowId)
@@ -677,7 +709,8 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
       const from = portPoint(
         source,
         connectDrag.itemId
-          ? measurements.rowOffsets.get(connectDrag.itemId)
+          ? (measurements.rowOffsets.get(connectDrag.itemId) ??
+            dishHeaderOffsets.get(connectDrag.dishId))
           : dishHeaderOffsets.get(connectDrag.dishId),
         "right"
       );
@@ -848,6 +881,7 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
                     }
                     dish={dish}
                     dragging={dish.id === draggingId}
+                    collapsed={effectiveCollapsedDishIds.has(dish.id)}
                     highlightedItemId={
                       readOnly
                         ? null
@@ -865,6 +899,8 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
                     }}
                     onTick={onTickItem}
                     onTickDish={onTickDish}
+                    onLayoutChange={measure}
+                    onToggleCollapse={handleToggleCollapse}
                     pendingDish={pendingDishId === dish.id}
                     pendingItemId={pendingItemId}
                     readOnly={readOnly}

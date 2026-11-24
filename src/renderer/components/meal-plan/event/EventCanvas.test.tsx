@@ -25,6 +25,7 @@ vi.mock("@/lib/config", () => ({ isServerConfigReady: () => true }));
 
 import { DishNodeActionsContext } from "./DishNode";
 import { EventCanvas } from "./EventCanvas";
+import planStyles from "./event-plan.module.css";
 
 function makeGraph(): MealEventGraph {
   const dish = (id: string, name: string, sortOrder: number) => ({
@@ -102,19 +103,25 @@ function writes(): Call[] {
 
 const onEditStatus = vi.fn();
 
-function renderCanvas(readOnly = false, onTickDish = vi.fn()) {
+function renderCanvas(
+  readOnly = false,
+  onTickDish = vi.fn(),
+  graph = makeGraph(),
+  onSelect = vi.fn()
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return {
     onTickDish,
+    onSelect,
     ...render(
       <QueryClientProvider client={client}>
         <TooltipProvider>
           <DishNodeActionsContext.Provider value={{ onEditStatus }}>
             <EventCanvas
-              graph={makeGraph()}
-              onSelect={vi.fn()}
+              graph={graph}
+              onSelect={onSelect}
               onTickDish={onTickDish}
               onTickItem={vi.fn()}
               readOnly={readOnly}
@@ -131,12 +138,43 @@ function nodeElement(name: string): HTMLElement {
   return screen.getByRole("group", { name: new RegExp(`^${name},`) });
 }
 
+function installCanvasLayoutMock() {
+  const isExpanded = () =>
+    document.querySelector('button[aria-label^="Less —"]') !== null;
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(
+    function (this: HTMLElement) {
+      if (this.hasAttribute("data-dish-header-anchor")) return 8;
+      if (this.dataset.itemId === "i1") return 90;
+      if (this.dataset.itemId === "i1b") return isExpanded() ? 162 : 126;
+      if (this.dataset.itemId === "i2") return 90;
+      return 0;
+    }
+  );
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+    function (this: HTMLElement) {
+      if (this.hasAttribute("data-dish-header-anchor")) return 40;
+      if (this.dataset.itemId === "i1") return isExpanded() ? 72 : 36;
+      if (this.dataset.itemId === "i1b" || this.dataset.itemId === "i2")
+        return 30;
+      if (this.hasAttribute("data-dish-slot"))
+        return this.querySelector('[data-collapsed="true"]') ? 100 : 260;
+      return 0;
+    }
+  );
+}
+
+function arrowSourcePath(container: HTMLElement): SVGPathElement {
+  return container.querySelector("svg g > path") as SVGPathElement;
+}
+
 beforeEach(() => {
   mocks.fetchJson.mockImplementation(async () => ({ data: {} }));
 });
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   document.body.innerHTML = "";
   mocks.fetchJson.mockReset();
   onEditStatus.mockReset();
@@ -186,9 +224,10 @@ describe("EventCanvas moving nodes", () => {
       within(node)
         .getAllByRole("button")
         .map((button) => button.getAttribute("aria-label"))
-        .slice(0, 4)
+        .slice(0, 5)
     ).toEqual([
       `Move ${graph.dishes[0]!.name}`,
+      "Collapse steps",
       "Show details",
       `Connect ${graph.dishes[0]!.name}`,
       "More",
@@ -250,6 +289,63 @@ describe("EventCanvas moving nodes", () => {
     });
     fireEvent.click(markDone);
     expect(onTickDish).toHaveBeenCalledWith("d3", true);
+  });
+
+  it("offers per-card collapse only for dishes with steps", () => {
+    renderCanvas();
+
+    for (const name of ["Turkey", "Gravy"]) {
+      const button = within(nodeElement(name)).getByRole("button", {
+        name: "Collapse steps",
+      });
+      expect(button).toHaveAttribute("aria-expanded", "true");
+    }
+    expect(
+      within(nodeElement("Stuffing")).queryByRole("button", {
+        name: "Collapse steps",
+      })
+    ).toBeNull();
+  });
+
+  it("collapses in read-only mode without selecting the card and keeps details and lock notice", () => {
+    const graph = makeGraph();
+    graph.dishes[0] = {
+      ...graph.dishes[0]!,
+      detailsVisible: true,
+      description: "Roast turkey details",
+    };
+    graph.arrows.push({
+      id: "a2",
+      eventId: "e1",
+      sourceDishId: "d3",
+      sourceItemId: null,
+      targetDishId: "d1",
+      createdAt: "",
+    });
+    const onSelect = vi.fn();
+    renderCanvas(true, vi.fn(), graph, onSelect);
+
+    const turkey = nodeElement("Turkey");
+    expect(within(turkey).getByText("Roast turkey details")).toBeTruthy();
+    expect(within(turkey).getByText("Waiting on Stuffing")).toBeTruthy();
+    expect(
+      within(turkey).getByPlaceholderText("Add a step")
+    ).toBeTruthy();
+
+    fireEvent.click(
+      within(turkey).getByRole("button", { name: "Collapse steps" })
+    );
+
+    expect(turkey).toHaveAttribute("data-collapsed", "true");
+    expect(
+      within(turkey).getByRole("button", { name: "Expand steps" })
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(within(turkey).queryByText("Roast")).toBeNull();
+    expect(within(turkey).queryByPlaceholderText("Add a step")).toBeNull();
+    expect(within(turkey).getByText("Roast turkey details")).toBeTruthy();
+    expect(within(turkey).getByText("Waiting on Stuffing")).toBeTruthy();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(writes()).toHaveLength(0);
   });
 
   it("saves a keyboard move once, 16px per arrow key and 64px with Shift", async () => {
@@ -326,6 +422,194 @@ describe("EventCanvas arrows", () => {
     document.elementFromPoint = (() =>
       element) as typeof document.elementFromPoint;
   }
+
+  it("rolls collapsed step arrows and status onto the header port, then restores the step port", () => {
+    installCanvasLayoutMock();
+    const graph = makeGraph();
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const onSelect = vi.fn();
+    const ui = (currentGraph: MealEventGraph) => (
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <DishNodeActionsContext.Provider value={{ onEditStatus }}>
+            <EventCanvas
+              graph={currentGraph}
+              onSelect={onSelect}
+              onTickDish={vi.fn()}
+              onTickItem={vi.fn()}
+              readOnly={false}
+              selectedDishId={null}
+            />
+          </DishNodeActionsContext.Provider>
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+    const { container, rerender } = render(ui(graph));
+    const arrow = arrowSourcePath(container);
+    const turkeyHeaderPort = screen.getByRole("button", {
+      name: "Start arrow from Turkey",
+    });
+    const turkeyStepPort = screen.getByRole("button", {
+      name: "Start arrow from step Roast",
+    });
+    expect(arrow.getAttribute("d")).toMatch(/^M 380 208 /);
+    expect(arrow.className.baseVal).toContain(planStyles.arrowPending);
+    expect(turkeyHeaderPort).toHaveAttribute("data-port-status", "idle");
+    expect(turkeyStepPort).toHaveAttribute("data-port-status", "pending");
+
+    fireEvent.click(
+      within(nodeElement("Turkey")).getByRole("button", {
+        name: "Collapse steps",
+      })
+    );
+    expect(
+      screen.queryByRole("button", { name: "Start arrow from step Roast" })
+    ).toBeNull();
+    expect(arrow.getAttribute("d")).toMatch(/^M 380 128 /);
+    expect(arrow.className.baseVal).toContain(planStyles.arrowPending);
+    expect(turkeyHeaderPort).toHaveAttribute("data-port-status", "pending");
+
+    const doneGraph: MealEventGraph = {
+      ...graph,
+      items: graph.items.map((item) =>
+        item.id === "i1" ? { ...item, doneAt: "2026-12-25T12:00:00.000Z" } : item
+      ),
+    };
+    rerender(ui(doneGraph));
+    expect(turkeyHeaderPort).toHaveAttribute("data-port-status", "satisfied");
+    expect(arrow.className.baseVal).toContain(planStyles.arrowSatisfied);
+
+    fireEvent.click(
+      within(nodeElement("Turkey")).getByRole("button", {
+        name: "Expand steps",
+      })
+    );
+    expect(arrow.getAttribute("d")).toMatch(/^M 380 208 /);
+    expect(turkeyHeaderPort).toHaveAttribute("data-port-status", "idle");
+    expect(
+      screen.getByRole("button", { name: "Start arrow from step Roast" })
+    ).toHaveAttribute("data-port-status", "satisfied");
+  });
+
+  it("clears a hovered step port when its dish collapses", () => {
+    renderCanvas();
+    const stepPort = screen.getByRole("button", {
+      name: "Start arrow from step Whisk",
+    });
+    fireEvent.pointerEnter(stepPort);
+    expect(screen.getByText("Whisk").closest("li")).toHaveAttribute(
+      "data-port-highlighted",
+      "true"
+    );
+
+    fireEvent.click(
+      within(nodeElement("Gravy")).getByRole("button", {
+        name: "Collapse steps",
+      })
+    );
+    fireEvent.click(
+      within(nodeElement("Gravy")).getByRole("button", {
+        name: "Expand steps",
+      })
+    );
+
+    expect(screen.getByText("Whisk").closest("li")).not.toHaveAttribute(
+      "data-port-highlighted"
+    );
+  });
+
+  it("moves an active step connection to the header while collapsed and cancels cleanly", () => {
+    installCanvasLayoutMock();
+    renderCanvas();
+    fireEvent.pointerDown(
+      screen.getByRole("button", { name: "Start arrow from step Roast" }),
+      { pointerId: 1, button: 0, clientX: 0, clientY: 0 }
+    );
+    const provisionalArrow = screen.getByTestId("provisional-arrow");
+    const provisionalPath = provisionalArrow.querySelector("path");
+    expect(provisionalPath?.getAttribute("d")).toMatch(/^M 380 208 /);
+
+    fireEvent.click(
+      within(nodeElement("Turkey")).getByRole("button", {
+        name: "Collapse steps",
+      })
+    );
+    expect(provisionalPath?.getAttribute("d")).toMatch(/^M 380 128 /);
+
+    fireEvent.pointerCancel(window, { pointerId: 1 });
+    expect(screen.queryByTestId("provisional-arrow")).toBeNull();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("remeasures step ports and arrow paths synchronously when a clamped step expands and collapses", () => {
+    installCanvasLayoutMock();
+    const resizeObservers: Array<{ target: Element; notify: () => void }> = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        private readonly callback: ResizeObserverCallback;
+        constructor(callback: ResizeObserverCallback) {
+          this.callback = callback;
+        }
+        observe(target: Element) {
+          resizeObservers.push({
+            target,
+            notify: () => this.callback([], this as unknown as ResizeObserver),
+          });
+        }
+        disconnect() {}
+      }
+    );
+    const graph = makeGraph();
+    graph.items.push({
+      id: "i1b",
+      eventId: "e1",
+      dishId: "d1",
+      text: "A second turkey step",
+      sortOrder: 1,
+      dayOffset: 0,
+      doneAt: null,
+      createdAt: "",
+      updatedAt: "",
+    });
+    const { container } = renderCanvas(false, vi.fn(), graph);
+    const stepText = screen.getByText("Roast");
+    Object.defineProperties(stepText, {
+      scrollHeight: { configurable: true, value: 70 },
+      clientHeight: { configurable: true, value: 36 },
+    });
+    act(() => {
+      resizeObservers
+        .filter(({ target }) => target.querySelector("[data-item-id]"))
+        .forEach(({ notify }) => notify());
+    });
+
+    const more = screen.getByRole("button", { name: "More — Roast" });
+    const adjacentPort = screen.getByRole("button", {
+      name: "Start arrow from step A second turkey step",
+    });
+    const arrow = arrowSourcePath(container);
+    expect(arrow.getAttribute("d")).toMatch(/^M 380 208 /);
+    expect(adjacentPort.style.top).toBe("241px");
+
+    fireEvent.click(more);
+    expect(screen.getByRole("button", { name: "Less — Roast" })).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    );
+    expect(adjacentPort.style.top).toBe("277px");
+    expect(arrow.getAttribute("d")).toMatch(/^M 380 226 /);
+
+    fireEvent.click(screen.getByRole("button", { name: "Less — Roast" }));
+    expect(screen.getByRole("button", { name: "More — Roast" })).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
+    expect(adjacentPort.style.top).toBe("241px");
+    expect(arrow.getAttribute("d")).toMatch(/^M 380 208 /);
+  });
 
   it("shows dish ports and connected step ports at rest, revealing unconnected step ports on hover and highlighting the hovered step row", () => {
     renderCanvas();

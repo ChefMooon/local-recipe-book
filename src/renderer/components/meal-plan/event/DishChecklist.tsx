@@ -278,6 +278,10 @@ export interface DishChecklistProps {
   /** True while this 0-step dish's tick is in flight. */
   dishPending?: boolean;
   onEditStatus?: (status: EditStatus) => void;
+  /** Clamp rendered step text to two lines; opt in for canvas cards only. */
+  clampSteps?: boolean;
+  /** Synchronously notify the canvas after a step changes height. */
+  onLayoutChange?: () => void;
 }
 
 export function DishChecklist({
@@ -293,6 +297,8 @@ export function DishChecklist({
   onTickDish,
   dishPending = false,
   onEditStatus,
+  clampSteps = false,
+  onLayoutChange,
 }: DishChecklistProps) {
   const dishDoneTextId = useId();
   const updateItem = useUpdateMealEventItem();
@@ -303,8 +309,116 @@ export function DishChecklist({
   const [draft, setDraft] = useState("");
   const [newText, setNewText] = useState("");
   const editDone = useRef(false);
+  const [expandedItemIds, setExpandedItemIds] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
+  const [overflowingItemIds, setOverflowingItemIds] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
+  const expandedIdsRef = useRef(expandedItemIds);
+  expandedIdsRef.current = expandedItemIds;
+  const textRefs = useRef(new Map<string, HTMLSpanElement>());
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const previousTextsRef = useRef(
+    new Map(items.map((item) => [item.id, item.text]))
+  );
+  const layoutChangeMountedRef = useRef(false);
+
+  const measureOverflow = () => {
+    if (!clampSteps) return;
+    const next = new Set<string>();
+    textRefs.current.forEach((element, itemId) => {
+      if (
+        !expandedIdsRef.current.has(itemId) &&
+        element.scrollHeight > element.clientHeight + 1
+      ) {
+        next.add(itemId);
+      }
+    });
+    setOverflowingItemIds((current) => {
+      if (
+        current.size === next.size &&
+        [...current].every((id) => next.has(id))
+      )
+        return current;
+      return next;
+    });
+  };
+
+  useLayoutEffect(() => {
+    const previous = previousTextsRef.current;
+    const nextTexts = new Map(items.map((item) => [item.id, item.text]));
+    const resetIds = new Set<string>();
+    previous.forEach((text, itemId) => {
+      if (!nextTexts.has(itemId) || nextTexts.get(itemId) !== text)
+        resetIds.add(itemId);
+    });
+    previousTextsRef.current = nextTexts;
+    if (resetIds.size) {
+      setExpandedItemIds((current) => {
+        const next = new Set(current);
+        resetIds.forEach((itemId) => next.delete(itemId));
+        return next.size === current.size ? current : next;
+      });
+      setOverflowingItemIds((current) => {
+        const next = new Set(current);
+        resetIds.forEach((itemId) => next.delete(itemId));
+        return next.size === current.size ? current : next;
+      });
+    }
+  }, [items]);
+
+  useLayoutEffect(() => {
+    measureOverflow();
+  }, [clampSteps, items, editingId, expandedItemIds, readOnly]);
+
+  useLayoutEffect(() => {
+    if (
+      !clampSteps ||
+      !listRef.current ||
+      typeof ResizeObserver === "undefined"
+    )
+      return;
+    const observer = new ResizeObserver(measureOverflow);
+    observer.observe(listRef.current);
+    return () => observer.disconnect();
+  }, [clampSteps, items, editingId]);
+
+  useEffect(() => {
+    if (!clampSteps || !document.fonts?.ready) return;
+    let active = true;
+    void document.fonts.ready.then(() => {
+      if (active) measureOverflow();
+    });
+    return () => {
+      active = false;
+    };
+  }, [clampSteps, items, editingId]);
+
+  useLayoutEffect(() => {
+    if (!layoutChangeMountedRef.current) {
+      layoutChangeMountedRef.current = true;
+      return;
+    }
+    onLayoutChange?.();
+  }, [expandedItemIds, onLayoutChange]);
+
+  const toggleExpanded = (itemId: string) => {
+    setExpandedItemIds((current) => {
+      const next = new Set(current);
+      if (next.has(itemId)) next.delete(itemId);
+      else next.add(itemId);
+      return next;
+    });
+  };
 
   const startEdit = (item: MealEventItem) => {
+    setExpandedItemIds((current) => {
+      if (!current.has(item.id)) return current;
+      const next = new Set(current);
+      next.delete(item.id);
+      return next;
+    });
     editDone.current = false;
     setDraft(item.text);
     setEditingId(item.id);
@@ -395,7 +509,7 @@ export function DishChecklist({
           </p>
         )
       ) : (
-        <ul className={planStyles.rows}>
+        <ul className={planStyles.rows} ref={listRef}>
           {items.map((item, index) => {
             const checked = item.doneAt !== null;
             const pending = pendingItemId === item.id;
@@ -410,6 +524,7 @@ export function DishChecklist({
               .filter(Boolean)
               .join(" ");
             const textId = `event-item-${item.id}-text`;
+            const isExpanded = expandedItemIds.has(item.id);
 
             if (editingId === item.id) {
               return (
@@ -442,19 +557,46 @@ export function DishChecklist({
                 }
                 key={item.id}
               >
-                <label className={planStyles.rowLabel}>
-                  <input
-                    aria-labelledby={textId}
-                    checked={checked}
-                    className={planStyles.checkbox}
-                    disabled={disabled}
-                    onChange={(event) => onTick(item.id, event.target.checked)}
-                    type="checkbox"
-                  />
-                  <span className={planStyles.rowText} id={textId}>
-                    {item.text}
-                  </span>
-                </label>
+                <div className={planStyles.rowContent}>
+                  <label className={planStyles.rowLabel}>
+                    <input
+                      aria-labelledby={textId}
+                      checked={checked}
+                      className={planStyles.checkbox}
+                      disabled={disabled}
+                      onChange={(event) =>
+                        onTick(item.id, event.target.checked)
+                      }
+                      type="checkbox"
+                    />
+                    <span
+                      className={`${planStyles.rowText} ${clampSteps && !isExpanded ? planStyles.rowTextClamped : ""}`}
+                      id={textId}
+                      ref={(element) => {
+                        if (element) textRefs.current.set(item.id, element);
+                        else textRefs.current.delete(item.id);
+                      }}
+                    >
+                      {item.text}
+                    </span>
+                  </label>
+                  {clampSteps &&
+                  (isExpanded || overflowingItemIds.has(item.id)) ? (
+                    <button
+                      aria-controls={textId}
+                      aria-expanded={isExpanded}
+                      aria-label={`${isExpanded ? "Less" : "More"} — ${item.text}`}
+                      className={planStyles.rowExpandButton}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        toggleExpanded(item.id);
+                      }}
+                      type="button"
+                    >
+                      {isExpanded ? "Less" : "More"}
+                    </button>
+                  ) : null}
+                </div>
                 {item.dayOffset > 0 ? (
                   <span className={planStyles.chip}>
                     {formatDayOffset(item.dayOffset)}
