@@ -1,5 +1,5 @@
 // CANONICAL: release-notes-md-v1 parser and validator.
-// Source of truth: ~/.claude/skills/release-skill-maintenance/templates/copilot/scripts/
+// Source of truth: templates/release-update/skill/scripts/ in the Captain Holt repo (~/.orca/bots/captain-holt).
 // Copy unchanged into each project; the audit compares hashes. Do not edit per project.
 // Spec: references/release-notes-markdown.md. No dependencies; runs on Node 20+ and in browsers.
 
