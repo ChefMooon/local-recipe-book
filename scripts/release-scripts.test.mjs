@@ -167,6 +167,26 @@ test("selectRuns matches by sha, tag, event and time, never by recency", () => {
   assert.equal(selectRuns([run({ id: 1 }), run({ id: 2 })], criteria).length, 2);
 });
 
+test("checkChangelog requireTop: the entry must be the topmost versioned entry", () => {
+  const entry = (v) => `## [${v}] - 2026-11-17
+
+### Added
+
+- Added a thing.
+
+`;
+  const text = (...vs) => `# Changelog
+
+## [Unreleased]
+
+${vs.map(entry).join("")}`;
+  assert.equal(checkChangelog({ changelogText: text("1.2.0", "1.1.0"), version: "1.2.0", requireTop: true }).ok, true);
+  const stale = checkChangelog({ changelogText: text("1.3.0", "1.2.0"), version: "1.2.0", requireTop: true });
+  assert.equal(stale.ok, false);
+  assert.match(stale.messages[0], /not the top entry \(top entry is \[1\.3\.0\]\)/);
+  assert.equal(checkChangelog({ changelogText: text("1.3.0", "1.2.0"), version: "1.2.0" }).ok, true, "without requireTop an older entry is fine");
+});
+
 test("CLI scripts run and report exit codes", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "relcli-"));
   fs.writeFileSync(path.join(dir, "release.config.json"), JSON.stringify(electronConfig));
@@ -175,6 +195,7 @@ test("CLI scripts run and report exit codes", () => {
   assert.equal(run("check-changelog.mjs", ["--version", "1.2.0"]).status, 0);
   assert.equal(run("check-changelog.mjs", ["--version", "9.9.9"]).status, 2);
   assert.equal(run("check-changelog.mjs", []).status, 2);
+  assert.equal(run("check-changelog.mjs", ["--version", "1.2.0", "--top"]).status, 0);
   const printed = run("check-changelog.mjs", ["--version", "v1.2.0", "--print"]);
   assert.equal(printed.stdout.trim(), "### Added\n\n- Added a thing.");
   const out = path.join(dir, "notes.md");

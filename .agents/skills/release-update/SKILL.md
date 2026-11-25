@@ -27,12 +27,13 @@ Read `release.config.json` first. It defines the stack, the release branch, the 
 - Run every mutating `git` and `gh` command as its own command and check the exit code before the next one. A failed command is a hard stop until state is inspected.
 - Never print, write or commit secrets or key material.
 - Keep output small. Never run `gh run view --log` on a whole run (it can be tens of megabytes). For a failed run use `gh run view <id> --json jobs` to find the failing step, then `gh run view <id> --log-failed` piped through `tail -n 80`. When the notes in a draft look wrong, first compare `gh release view vX.Y.Z --repo OWNER/REPO --json body,isDraft,url` with the changelog entry (`verify-release-draft.mjs --notes` already does this). When the user says a link shows the wrong page, first check that the link given was `links.release` from step 10. Wait for CI with the one `wait-for-run.mjs` command in step 8 and do not poll around it.
-- Release metadata files (`release.config.json` `versionFiles`, `CHANGELOG.md`) may be dirty during preflight; any other change stops the release.
+- Release metadata files (`release.config.json` `versionFiles`, `CHANGELOG.md`, and `STRATEGY.md` when its refresh is approved in step 2) may be dirty during preflight; any other change stops the release.
+- The `STRATEGY.md` refresh and the agreement check are reads and updates of existing files only. Never create `STRATEGY.md` or `CHANGELOG.md`.
 
 ## Procedure
 
 1. **Preflight.**
-   - `git status --short --branch`; the branch must equal `releaseBranch` from the config, and the only changes allowed are the version files and the changelog. Ask before proceeding on any other branch or change.
+   - `git status --short --branch`; the branch must equal `releaseBranch` from the config, and the only changes allowed are the version files, the changelog and `STRATEGY.md`. Ask before proceeding on any other branch or change.
    - Confirm `origin` is a GitHub remote; normalize it once to `OWNER/REPO` and use that slug for every `gh` call and URL.
    - `gh auth status` must pass.
    - `git fetch origin`; the local branch must not be behind `origin/<releaseBranch>`.
@@ -44,9 +45,11 @@ Read `release.config.json` first. It defines the stack, the release branch, the 
    - Exit 3 (the entry exists but its heading says `Unreleased`): do not regenerate. Show the entry, ask the user to confirm using today's date (see Asking; header `date`), change only that heading to `## [X.Y.Z] - YYYY-MM-DD`, and re-run the check.
    - Exit 2 (no entry) or 1 (violations): run `/update-changelog` for the version (`style` from the config, `format` `release-notes-md-v1`). It shows the generated entry and asks you to confirm or edit it; do not add a second prompt. Then re-run the check. If it still fails, feed the printed `CHANGELOG.md:<line>: <message>` lines back to `/update-changelog` once more; after two failed attempts, show the violations and ask the user how to proceed.
    - If the user declines the entry, stop without changing anything else.
-3. **Bump versions.** `node scripts/check-version-consistency.mjs --version X --write`, then run it again without `--write`; it must exit 0. Review `git diff --stat`; only version files and the changelog may differ.
+   - **Strategy refresh.** If `STRATEGY.md` exists in the repo root, run `/project-strategy` in refresh mode (from `VISION.md`, recent commits and the backlog) and show the proposed change. Write nothing without the owner's approval; a declined or ignored proposal never blocks the release. If `STRATEGY.md` is missing, skip this silently: a missing file is never a finding, question or blocker. If `VISION.md` is missing, `/project-strategy` stops; report that in one line and continue.
+3. **Bump versions.** `node scripts/check-version-consistency.mjs --version X --write`, then run it again without `--write`; it must exit 0. Review `git diff --stat`; only version files, the changelog and an approved `STRATEGY.md` refresh may differ.
+   - **Agreement check.** Run `node scripts/check-changelog.mjs --version X --top` and `node scripts/check-version-consistency.mjs --version X` (the second is the check above). The `CHANGELOG.md` top entry, every version file (package, lock, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json`, as listed in `versionFiles`) and the release version X must all agree; stop on any mismatch and report the printed lines. If `CHANGELOG.md` does not exist, skip the changelog half silently. Read-only: never create a file.
 4. **Local checks.** Run each command in the config's `verify` list, one at a time, from the repo root. Stop on the first failure and report the command and the relevant output. Do not commit, tag or push after a failure.
-5. **Commit.** Stage only the version files and `CHANGELOG.md` by name, then commit with exactly `chore(release): vX.Y.Z`. If the metadata is already committed on the release branch, do not create an empty commit.
+5. **Commit.** Stage only the version files, `CHANGELOG.md` and (only when its refresh was approved) `STRATEGY.md` by name, then commit with exactly `chore(release): vX.Y.Z`. If the metadata is already committed on the release branch, do not create an empty commit.
 6. **Push the branch.** `git push origin <releaseBranch>`. Verify `git ls-remote origin refs/heads/<releaseBranch>` equals `git rev-parse HEAD`. Save that full SHA.
 7. **Tag.** `git tag -a vX.Y.Z -m "Release vX.Y.Z"` at that SHA, then `git push origin vX.Y.Z`. Verify the remote peeled tag (`git ls-remote origin "refs/tags/vX.Y.Z^{}"`) equals the saved SHA. Record a UTC timestamp just before the push (`since`).
 8. **CI build.** The tag push starts `.github/workflows/release.yml`. In one non-interactive command wait for it:
@@ -65,7 +68,7 @@ If the run is interrupted, resume from the first incomplete step after inspectin
 
 ## Completion criteria
 
-- Every version file and the tag agree; the changelog entry is valid.
+- Every version file, the changelog top entry and the tag agree; the changelog entry is valid.
 - The workflow run for the tagged SHA succeeded.
 - The draft verifies (or the published release verifies, when published).
 - The user has the draft link, and has chosen to publish or to leave it.
@@ -79,3 +82,4 @@ If the run is interrupted, resume from the first incomplete step after inspectin
 - `release.config.json`, `.github/workflows/release.yml`
 - `scripts/`: `release-lib.mjs`, `release-notes-markdown.mjs`, `check-changelog.mjs`, `extract-release-notes.mjs`, `check-version-consistency.mjs`, `release-prepare.mjs`, `verify-release-draft.mjs`, `list-open-drafts.mjs`, `wait-for-run.mjs` (identical in every project; do not edit per project)
 - `/update-changelog` (step 2): it must follow the Asking rule too.
+- `/project-strategy` (step 2, only when `STRATEGY.md` exists): it must follow the Asking rule too.

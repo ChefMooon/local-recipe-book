@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // CANONICAL: validate (and optionally print) the CHANGELOG entry for a release version.
-// Usage: node scripts/check-changelog.mjs --version 1.2.3 [--print] [--json] [--file CHANGELOG.md] [--config release.config.json]
-// Exit codes: 0 valid, 1 violations, 2 missing entry or bad usage, 3 entry exists but is marked "Unreleased" (set the date, do not regenerate). Violations print as CHANGELOG.md:<line>: <message>.
+// Usage: node scripts/check-changelog.mjs --version 1.2.3 [--print] [--json] [--top] [--file CHANGELOG.md] [--config release.config.json]
+// Exit codes: 0 valid, 1 violations, 2 missing entry or bad usage, 3 entry exists but is marked "Unreleased" (set the date, do not regenerate). With --top the entry must also be the topmost versioned entry (an [Unreleased] heading above it is allowed); otherwise exit 1. Violations print as CHANGELOG.md:<line>: <message>.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -47,12 +47,28 @@ export function validateV0(body, lineOffset = 0) {
   return violations;
 }
 
-export function checkChangelog({ changelogText, version, format = "release-notes-md-v1", file = "CHANGELOG.md" }) {
+// The first "## [x.y.z]" heading that is not [Unreleased]; null when there is none.
+export function topVersion(changelogText) {
+  for (const line of String(changelogText).replace(/^\uFEFF/, "").split(/\r\n|\r|\n/)) {
+    const m = /^## \[([^\]]+)\]/.exec(line);
+    if (m && !/^unreleased$/i.test(m[1])) return m[1];
+  }
+  return null;
+}
+
+export function checkChangelog({ changelogText, version, format = "release-notes-md-v1", file = "CHANGELOG.md", requireTop = false }) {
   let section;
   try {
     section = findVersionSection(changelogText, version);
   } catch (error) {
     return { ok: false, missing: true, unreleased: error.code === "UNRELEASED", headingLine: error.headingLine, violations: [], messages: [error.message], body: "" };
+  }
+  if (requireTop) {
+    const top = topVersion(changelogText);
+    if (top !== version) {
+      const message = `${file}:${section.headingLine}: the entry for [${version}] is not the top entry (top entry is [${top}]).`;
+      return { ok: false, missing: false, violations: [{ line: section.headingLine, message: "not the top entry" }], messages: [message], body: section.body.trim(), date: section.date, section };
+    }
   }
   const offset = section.bodyStartLine - 1;
   const violations = format === "release-notes-md-v0" ? validateV0(section.body, offset) : parseReleaseNotes(section.body, { lineOffset: offset }).violations;
@@ -62,7 +78,7 @@ export function checkChangelog({ changelogText, version, format = "release-notes
 function main() {
   let args;
   try {
-    args = parseArgs(process.argv.slice(2), { flags: ["print", "json"], values: ["version", "file", "config"] });
+    args = parseArgs(process.argv.slice(2), { flags: ["print", "json", "top"], values: ["version", "file", "config"] });
     if (!args.version) throw new Error("--version is required.");
   } catch (error) {
     console.error(error.message);
@@ -81,7 +97,7 @@ function main() {
   const format = config?.changelog.format ?? "release-notes-md-v1";
   const { version } = normalizeTag(args.version);
   const text = fs.readFileSync(path.resolve(process.cwd(), file), "utf8");
-  const result = checkChangelog({ changelogText: text, version, format, file });
+  const result = checkChangelog({ changelogText: text, version, format, file, requireTop: Boolean(args.top) });
   if (args.json) {
     console.log(JSON.stringify({ ok: result.ok, missing: result.missing, unreleased: Boolean(result.unreleased), format, messages: result.messages, violations: result.violations }));
   } else if (!result.ok) {
