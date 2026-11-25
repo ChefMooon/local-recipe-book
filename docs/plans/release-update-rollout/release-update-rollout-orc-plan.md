@@ -1,13 +1,13 @@
 ---
 name: release-update-rollout
 type: orc-plan
-status: IMPLEMENTING
+status: COMPLETED
 source_brainstorm: none
 planner: claude/captain-holt (written directly, not via /orc-plan)
 implementer: codex gpt-6.1-terra/medium
 dispatch: ctx_ed055b48cd26
 created: 2026-11-17
-phases: 5/9
+phases: 9/9
 size: L
 files: 30
 plan_time: n/a
@@ -182,4 +182,5 @@ CHECKS: lint pass, build pass, test:release-scripts 85 pass, focused artifact te
 DEVIATIONS: exact hyphenated asset names (approved); historical archive references retained. OPEN: full app suite must be run.
 Coordinator check: git status shows the claimed files, no unexpected paths.
 cost: stage=implement harness=codex model=gpt-6.1-terra/medium (as requested) time=~41m usage=+27% session (59->86, approximate, includes other sessions)
-<!-- run-log-end -->
+
+
