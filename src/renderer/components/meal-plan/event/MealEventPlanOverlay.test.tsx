@@ -121,7 +121,7 @@ function renderOverlay(
       </QueryClientProvider>
     </MemoryRouter>
   );
-  return { ...result, onClose, opener };
+  return { ...result, onClose, opener, client };
 }
 
 const ticked = new Set<string>();
@@ -181,11 +181,10 @@ describe("MealEventPlanOverlay", () => {
   it("wraps Tab at the ends of the overlay", async () => {
     renderOverlay();
     await screen.findByText("Christmas Dinner");
-    const close = screen.getByRole("button", { name: "Close event plan" });
     fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).not.toBe(close);
+    expect(document.activeElement).toBe(screen.getAllByRole("textbox", { name: "New step" })[1]);
     fireEvent.keyDown(window, { key: "Tab" });
-    expect(document.activeElement).toBe(close);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Notes" }));
   });
 
   it("ticks a step: sends PATCH done:true and updates the UI optimistically", async () => {
@@ -552,5 +551,351 @@ describe("MealEventPlanOverlay", () => {
     );
     fireEvent.click(checkbox);
     expect(await screen.findByText("Couldn't save. Try again.")).toBeTruthy();
+  });
+
+  it("shows an accessible Notes indicator for existing notes and reads multiline text", async () => {
+    mocks.fetchJson.mockImplementation(async (_path: string, init?: { method?: string }) => {
+      const graph = makeGraph();
+      graph.event.notes = "First line\nSecond line";
+      return init?.method === "PATCH" ? { data: {} } : { data: graph };
+    });
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    const trigger = screen.getByRole("button", { name: "Notes, has notes" });
+    expect(trigger.textContent).toContain("Notes");
+    fireEvent.click(trigger);
+    const textarea = await screen.findByRole("textbox", { name: "Notes" });
+    expect((textarea as HTMLTextAreaElement).value).toBe("First line\nSecond line");
+    expect(document.activeElement).toBe(textarea);
+  });
+
+  it("saves multiline notes once on blur and does not patch unchanged content", async () => {
+    let savedNotes: string | null = null;
+    mocks.fetchJson.mockImplementation(async (_path: string, init?: { method?: string; body?: string }) => {
+      if (init?.method === "PATCH") {
+        savedNotes = JSON.parse(init.body ?? "{}").notes;
+        return { data: {} };
+      }
+      const graph = makeGraph();
+      graph.event.notes = savedNotes;
+      return { data: graph };
+    });
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+    const textarea = await screen.findByRole("textbox", { name: "Notes" });
+    const patchCount = () => mocks.fetchJson.mock.calls.filter(([, init]) => init?.method === "PATCH").length;
+    const before = patchCount();
+    fireEvent.change(textarea, { target: { value: "Bring herbs\nKeep chilled " } });
+    fireEvent.blur(textarea, { relatedTarget: screen.getByRole("button", { name: "Close event plan" }) });
+    await waitFor(() => expect(patchCount()).toBe(before + 1));
+    const call = mocks.fetchJson.mock.calls.find(([, init]) => init?.method === "PATCH");
+    expect(JSON.parse(call![1]?.body ?? "{}")).toEqual({ notes: "Bring herbs\nKeep chilled " });
+    fireEvent.click(screen.getByRole("button", { name: "Notes, has notes" }));
+    fireEvent.blur(await screen.findByRole("textbox", { name: "Notes" }));
+    await waitFor(() => expect(patchCount()).toBe(before + 1));
+  });
+
+  it("normalizes whitespace-only notes to null", async () => {
+    mocks.fetchJson.mockImplementation(async (_path: string, init?: { method?: string; body?: string }) => {
+      if (init?.method === "PATCH") return { data: {} };
+      const graph = makeGraph();
+      graph.event.notes = "Keep me";
+      return { data: graph };
+    });
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    fireEvent.click(screen.getByRole("button", { name: "Notes, has notes" }));
+    const textarea = await screen.findByRole("textbox", { name: "Notes" });
+    fireEvent.change(textarea, { target: { value: " \n  " } });
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    await waitFor(() => expect(mocks.fetchJson).toHaveBeenCalledWith(
+      expect.any(String), expect.objectContaining({ method: "PATCH", body: JSON.stringify({ notes: null }) })
+    ));
+  });
+
+  it("closes only the notes popover on Escape and restores trigger focus", async () => {
+    const { onClose } = renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    const trigger = screen.getByRole("button", { name: "Notes" });
+    fireEvent.click(trigger);
+    await screen.findByRole("textbox", { name: "Notes" });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: "Notes" })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("keeps outside Tab focus and closes the notes panel", async () => {
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+    const textarea = await screen.findByRole("textbox", { name: "Notes" });
+    const close = screen.getByRole("button", { name: "Close event plan" });
+    fireEvent.keyDown(textarea, { key: "Tab" });
+    expect(screen.queryByRole("textbox", { name: "Notes" })).toBeNull();
+    expect(document.activeElement).toBe(close);
+  });
+
+  it("closes and saves on an outside pointer without moving focus", async () => {
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+    const textarea = await screen.findByRole("textbox", { name: "Notes" });
+    fireEvent.change(textarea, { target: { value: "Outside save" } });
+    const close = screen.getByRole("button", { name: "Close event plan" });
+    fireEvent.pointerDown(close);
+    expect(screen.queryByRole("textbox", { name: "Notes" })).toBeNull();
+    close.focus();
+    expect(document.activeElement).toBe(close);
+    await waitFor(() => expect(mocks.fetchJson.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(true));
+  });
+
+  it("allows offline reading but prevents notes editing and PATCH", async () => {
+    mocks.fetchJson.mockImplementation(async () => {
+      const graph = makeGraph();
+      graph.event.notes = "Offline notes";
+      return { data: graph };
+    });
+    renderOverlay({ writesDisabled: true });
+    await screen.findByText("Christmas Dinner");
+    fireEvent.click(screen.getByRole("button", { name: "Notes, has notes" }));
+    const textarea = await screen.findByRole("textbox", { name: "Notes" });
+    expect((textarea as HTMLTextAreaElement).readOnly).toBe(true);
+    expect((textarea as HTMLTextAreaElement).value).toBe("Offline notes");
+    expect(mocks.fetchJson.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
+  });
+
+  it("opens the notes panel and focuses the hint when close is requested with over-limit notes", async () => {
+    const tooLong = "x".repeat(2001);
+    mocks.fetchJson.mockImplementation(async (_path: string, init?: { method?: string }) => {
+      const graph = makeGraph();
+      graph.event.notes = tooLong;
+      return init?.method === "PATCH" ? { data: {} } : { data: graph };
+    });
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    fireEvent.click(screen.getByRole("button", { name: "Notes, has notes" }));
+    const textarea = await screen.findByRole("textbox", { name: "Notes" }) as HTMLTextAreaElement;
+    expect(textarea.value).toBe(tooLong);
+    expect(textarea.maxLength).toBe(2000);
+    expect(screen.getByText("Shorten notes to 2,000 characters before saving.")).toBeTruthy();
+    expect(textarea.getAttribute("aria-describedby")).toContain("event-notes-hint");
+    fireEvent.change(textarea, { target: { value: "y".repeat(2200) } });
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    fireEvent.keyDown(window, { key: "Escape" });
+    const focusedEditor = screen.getByRole("textbox", { name: "Notes" });
+    expect(document.activeElement).toBe(focusedEditor);
+    expect(screen.getByText("Shorten notes to 2,000 characters before saving.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close event plan" }));
+    const stillOpenEditor = screen.getByRole("textbox", { name: "Notes" });
+    expect(document.activeElement).toBe(stillOpenEditor);
+    expect(mocks.fetchJson.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
+  });
+
+  it("announces Saving while a notes PATCH is pending", async () => {
+    let resolveSave!: (value: { data: object }) => void;
+    mocks.fetchJson.mockImplementation(async (_path: string, init?: { method?: string }) => {
+      if (init?.method === "PATCH") return await new Promise((resolve) => { resolveSave = resolve; });
+      return { data: makeGraph() };
+    });
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+    const textarea = await screen.findByRole("textbox", { name: "Notes" });
+    fireEvent.change(textarea, { target: { value: "Pending save" } });
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    expect(await screen.findByRole("status")).toHaveTextContent("Saving...");
+    resolveSave({ data: {} });
+    await waitFor(() => expect(screen.queryByText("Saving...")).toBeNull());
+  });
+
+  it("announces save failure, retains the draft and retries when dismissed again", async () => {
+    let failed = false;
+    let resolveRetry!: (value: { data: object }) => void;
+    mocks.fetchJson.mockImplementation(async (_path: string, init?: { method?: string }) => {
+      if (init?.method === "PATCH" && !failed) {
+        failed = true;
+        throw new Error("offline");
+      }
+      if (init?.method === "PATCH") return await new Promise((resolve) => { resolveRetry = resolve; });
+      return { data: makeGraph() };
+    });
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+    let textarea = await screen.findByRole("textbox", { name: "Notes" });
+    fireEvent.change(textarea, { target: { value: "Retry this" } });
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    expect(await screen.findByText("Couldn't save notes. Close and reopen to retry.")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Notes" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Notes, has notes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Notes, has notes" }));
+    textarea = await screen.findByRole("textbox", { name: "Notes" });
+    await waitFor(() => expect(mocks.fetchJson.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(2));
+    expect((textarea as HTMLTextAreaElement).value).toBe("Retry this");
+    fireEvent.change(textarea, { target: { value: "x".repeat(2001) } });
+    const describedBy = textarea.getAttribute("aria-describedby")?.split(" ") ?? [];
+    expect(describedBy).toContain("event-notes-error");
+    expect(describedBy).toContain("event-notes-hint");
+    resolveRetry({ data: {} });
+    await waitFor(() => expect((textarea as HTMLTextAreaElement).value).toBe("x".repeat(2001)));
+  });
+
+  it("keeps outside Tab focus when a dismissed notes save fails", async () => {
+    mocks.fetchJson.mockImplementation(async (_path: string, init?: { method?: string }) => {
+      if (init?.method === "PATCH") throw new Error("offline");
+      return { data: makeGraph() };
+    });
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+    const textarea = await screen.findByRole("textbox", { name: "Notes" });
+    fireEvent.change(textarea, { target: { value: "Keep focus" } });
+    fireEvent.keyDown(textarea, { key: "Tab" });
+    const close = screen.getByRole("button", { name: "Close event plan" });
+    expect(document.activeElement).toBe(close);
+    expect(await screen.findByText("Couldn't save notes. Close and reopen to retry.")).toBeTruthy();
+    expect(document.activeElement).toBe(close);
+    expect(screen.queryByRole("textbox", { name: "Notes" })).toBeNull();
+  });
+
+  it("starts saving the latest draft before the parent close callback", async () => {
+    const { onClose } = renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+    const textarea = await screen.findByRole("textbox", { name: "Notes" });
+    fireEvent.change(textarea, { target: { value: "Save on close" } });
+    fireEvent.click(screen.getByRole("button", { name: "Close event plan" }));
+    await waitFor(() => expect(mocks.fetchJson.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(true));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("serializes successive drafts and keeps the newer draft through refetch", async () => {
+    let resolveFirst!: (value: { data: object }) => void;
+    let resolveSecond!: (value: { data: object }) => void;
+    mocks.fetchJson.mockImplementation(async (_path: string, init?: { method?: string; body?: string }) => {
+      if (init?.method === "PATCH") {
+        const patchCount = mocks.fetchJson.mock.calls.filter(([, callInit]) => callInit?.method === "PATCH").length;
+        if (patchCount === 1) return await new Promise((resolve) => { resolveFirst = resolve; });
+        return await new Promise((resolve) => { resolveSecond = resolve; });
+      }
+      return { data: makeGraph() };
+    });
+    renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+    let textarea = await screen.findByRole("textbox", { name: "Notes" });
+    fireEvent.change(textarea, { target: { value: "First draft" } });
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    await waitFor(() => expect(mocks.fetchJson.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Notes, has notes" }));
+    textarea = await screen.findByRole("textbox", { name: "Notes" });
+    fireEvent.change(textarea, { target: { value: "Newer draft" } });
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    expect(mocks.fetchJson.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(1);
+    resolveFirst({ data: {} });
+    await waitFor(() => expect(mocks.fetchJson.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(2));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Saving..."));
+    const bodies = mocks.fetchJson.mock.calls.filter(([, init]) => init?.method === "PATCH").map(([, init]) => JSON.parse(init?.body ?? "{}"));
+    expect(bodies).toEqual([{ notes: "First draft" }, { notes: "Newer draft" }]);
+    resolveSecond({ data: {} });
+    await waitFor(() => expect(screen.queryByText("Saving...")).toBeNull());
+  });
+
+  it("awaits the compensating revert before parent close, even when the first save fails", async () => {
+    let rejectFirst!: (error: Error) => void;
+    mocks.fetchJson.mockImplementation(async (_path: string, init?: { method?: string; body?: string }) => {
+      if (init?.method === "PATCH") {
+        const patchCount = mocks.fetchJson.mock.calls.filter(([, callInit]) => callInit?.method === "PATCH").length;
+        if (patchCount === 1) return await new Promise((_resolve, reject) => { rejectFirst = reject; });
+        return { data: {} };
+      }
+      return { data: makeGraph() };
+    });
+    const { onClose } = renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+    let textarea = await screen.findByRole("textbox", { name: "Notes" });
+    fireEvent.change(textarea, { target: { value: "First attempt" } });
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    await waitFor(() => expect(mocks.fetchJson.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Notes, has notes" }));
+    textarea = await screen.findByRole("textbox", { name: "Notes" });
+    fireEvent.change(textarea, { target: { value: "" } });
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Close event plan" }));
+    expect(onClose).not.toHaveBeenCalled();
+    rejectFirst(new Error("offline"));
+    expect(await screen.findByText("Couldn't save notes. Close and reopen to retry.")).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+    await screen.findByRole("textbox", { name: "Notes" });
+    await waitFor(() => expect(mocks.fetchJson.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(2));
+    const bodies = mocks.fetchJson.mock.calls.filter(([, init]) => init?.method === "PATCH").map(([, init]) => JSON.parse(init?.body ?? "{}"));
+    expect(bodies).toEqual([{ notes: "First attempt" }, { notes: null }]);
+    fireEvent.click(screen.getByRole("button", { name: "Close event plan" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("applies a later graph refetch after a confirmed local write", async () => {
+    let graphReads = 0;
+    mocks.fetchJson.mockImplementation(async (_path: string, init?: { method?: string }) => {
+      if (init?.method === "PATCH") return { data: {} };
+      const graph = makeGraph();
+      graphReads += 1;
+      graph.event.notes = graphReads === 1 ? null : "Stale server note";
+      return { data: graph };
+    });
+    const { client } = renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+    const textarea = await screen.findByRole("textbox", { name: "Notes" });
+    fireEvent.change(textarea, { target: { value: "Confirmed locally" } });
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    await waitFor(() => expect(mocks.fetchJson.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(true));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Notes, has notes" })).toBeTruthy());
+    await waitFor(() => expect(graphReads).toBeGreaterThan(1));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await client.invalidateQueries({ queryKey: ["meal-events", "graph", "e1"] });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await client.invalidateQueries({ queryKey: ["meal-events", "graph", "e1"] });
+    fireEvent.click(screen.getByRole("button", { name: "Notes, has notes" }));
+    const reopened = await screen.findByRole("textbox", { name: "Notes" });
+    expect((reopened as HTMLTextAreaElement).value).toBe("Stale server note");
+  });
+
+  it("does not let a refetch already in flight overwrite a newer saved draft", async () => {
+    let resolveOldRefetch!: (value: { data: MealEventGraph }) => void;
+    let resolveSave!: (value: { data: object }) => void;
+    let graphReads = 0;
+    mocks.fetchJson.mockImplementation(async (_path: string, init?: { method?: string }) => {
+      if (init?.method === "PATCH") return await new Promise((resolve) => { resolveSave = resolve; });
+      graphReads += 1;
+      if (graphReads === 2) return await new Promise((resolve) => { resolveOldRefetch = resolve; });
+      const graph = makeGraph();
+      if (graphReads > 2) graph.event.notes = "Newer saved draft";
+      return { data: graph };
+    });
+    const { client } = renderOverlay();
+    await screen.findByText("Christmas Dinner");
+    void client.invalidateQueries({ queryKey: ["meal-events", "graph", "e1"] });
+    await waitFor(() => expect(graphReads).toBe(2));
+    fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+    const textarea = await screen.findByRole("textbox", { name: "Notes" });
+    fireEvent.change(textarea, { target: { value: "Newer saved draft" } });
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    await waitFor(() => expect(mocks.fetchJson.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(true));
+    const staleGraph = makeGraph();
+    staleGraph.event.notes = "Older refetch";
+    resolveSave({ data: {} });
+    await waitFor(() => expect(graphReads).toBeGreaterThan(2));
+    resolveOldRefetch({ data: staleGraph });
+    await waitFor(() => expect(mocks.fetchJson.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Notes, has notes" }));
+    const reopened = await screen.findByRole("textbox", { name: "Notes" }) as HTMLTextAreaElement;
+    expect(reopened.value).toBe("Newer saved draft");
   });
 });

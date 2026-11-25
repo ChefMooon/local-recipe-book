@@ -11,6 +11,7 @@ import {
   UpdateMealEventItemSchema,
   UpdateMealEventLayoutSchema,
   UpdateMealEventSchema,
+  MEAL_EVENT_NOTES_MAX,
 } from "./meal-event-schemas";
 
 const base = { date: "2026-12-25", mealType: "dinner", name: "Feast" };
@@ -27,7 +28,13 @@ describe("meal event schemas", () => {
 
   it("validates updateEvent", () => {
     expect(UpdateMealEventSchema.safeParse({ name: "A", notes: null }).success).toBe(true);
+    expect(UpdateMealEventSchema.safeParse({}).success).toBe(true);
+    const notes = `  ${"a".repeat(MEAL_EVENT_NOTES_MAX - 4)}\n `;
+    expect(notes).toHaveLength(MEAL_EVENT_NOTES_MAX);
+    expect(UpdateMealEventSchema.parse({ notes }).notes).toBe(notes);
+    expect(UpdateMealEventSchema.safeParse({ notes: `${notes}x` }).success).toBe(false);
     expect(UpdateMealEventSchema.safeParse({ name: "" }).success).toBe(false);
+    expect(UpdateMealEventSchema.safeParse({ name: "x".repeat(81) }).success).toBe(false);
     expect(UpdateMealEventSchema.safeParse({ foo: 1 }).success).toBe(false);
   });
 

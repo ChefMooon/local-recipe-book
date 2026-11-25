@@ -11,6 +11,7 @@ import { useNavigate, useSearchParams } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { VisualIcon } from "@/components/ui/icon";
 import {
   Tooltip,
@@ -39,7 +40,10 @@ import {
   useUpdateMealEventLayout,
 } from "@/lib/meal-events-api";
 import { useIsPhone, useMediaQuery } from "@/lib/use-media-query";
-import { MEAL_EVENT_NAME_MAX } from "@shared/schemas/meal-event-schemas";
+import {
+  MEAL_EVENT_NAME_MAX,
+  MEAL_EVENT_NOTES_MAX,
+} from "@shared/schemas/meal-event-schemas";
 import {
   autoLayout,
   getEventProgress,
@@ -157,6 +161,7 @@ export function MealEventPlanOverlay({
   onClose,
 }: MealEventPlanOverlayProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const mountedRef = useRef(true);
   const canvasRef = useRef<EventCanvasHandle | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -168,6 +173,27 @@ export function MealEventPlanOverlay({
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
   const renameDone = useRef(false);
+  const notesTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const notesPanelRef = useRef<HTMLDivElement | null>(null);
+  const notesTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [notesPosition, setNotesPosition] = useState<{ top: number; left: number; maxHeight: number } | null>(null);
+  const [notesDraft, setNotesDraft] = useState("");
+  const notesDraftRef = useRef("");
+  const confirmedNotesRef = useRef<string | null>(null);
+  const notesInitializedRef = useRef(false);
+  const notesConfirmedAtRef = useRef(0);
+  const notesIgnoreInFlightRefetchRef = useRef(false);
+  const notesDataUpdatedAtRef = useRef(0);
+  const notesIsFetchingRef = useRef(false);
+  const [notesSaving, setNotesSaving] = useState(false);
+  const notesSaveRef = useRef<Promise<void> | null>(null);
+  const notesRetryRef = useRef(false);
+  const [notesSaveFailed, setNotesSaveFailed] = useState(false);
+  const notesFailedRef = useRef(false);
+  const parentClosePendingRef = useRef(false);
+  const notesOpenRef = useRef(false);
+  notesOpenRef.current = notesOpen;
   const compact = useMediaQuery(COMPACT_TOOLBAR_QUERY);
   const phone = useIsPhone();
   const navigate = useNavigate();
@@ -180,6 +206,8 @@ export function MealEventPlanOverlay({
   const view: PlanView = chosenView ?? (phone ? "list" : "canvas");
 
   const query = useMealEventGraph(eventId, { live: true });
+  notesDataUpdatedAtRef.current = query.dataUpdatedAt;
+  notesIsFetchingRef.current = query.isFetching;
   const tick = useTickItem();
   const tickDish = useTickDish();
   const layout = useUpdateMealEventLayout();
@@ -197,6 +225,7 @@ export function MealEventPlanOverlay({
   // Focus, scroll lock and focus restore. Focus moves to the dialog container so
   // the Close button does not show a focus ring or tooltip on open; the opener gets it back.
   useEffect(() => {
+    mountedRef.current = true;
     const opener =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -206,6 +235,7 @@ export function MealEventPlanOverlay({
     body.style.overflow = "hidden";
     rootRef.current?.focus();
     return () => {
+      mountedRef.current = false;
       body.style.overflow = previousOverflow;
       if (opener?.isConnected) opener.focus();
     };
@@ -218,7 +248,7 @@ export function MealEventPlanOverlay({
       if (event.defaultPrevented) return;
       if (event.key === "Escape") {
         event.preventDefault();
-        onCloseRef.current();
+        requestCloseRef.current();
         return;
       }
       if (event.key !== "Tab") return;
@@ -269,6 +299,7 @@ export function MealEventPlanOverlay({
     : null;
 
   const handleEditStatus = useCallback((status: EditStatus) => {
+    if (!mountedRef.current) return;
     if (status === "start") {
       setPendingEdits((count) => count + 1);
       setEditFailed(false);
@@ -284,6 +315,186 @@ export function MealEventPlanOverlay({
   writesDisabledRef.current = writesDisabled;
   const markDishDoneMutateAsync = markDishDone.mutateAsync;
   const tickDishMutateAsync = tickDish.mutateAsync;
+  const updateEventMutateAsync = updateEvent.mutateAsync;
+
+  const setNotes = (value: string) => {
+    notesDraftRef.current = value;
+    setNotesDraft(value);
+    notesFailedRef.current = false;
+  };
+
+  const saveNotes = useCallback(() => {
+    if (notesSaveRef.current) return notesSaveRef.current;
+    const current = notesDraftRef.current.trim() ? notesDraftRef.current : null;
+    if (!notesRetryRef.current && current === confirmedNotesRef.current) return Promise.resolve();
+    if (writesDisabledRef.current) return Promise.resolve();
+    const saveStartedAt = query.dataUpdatedAt;
+    notesIgnoreInFlightRefetchRef.current = notesIgnoreInFlightRefetchRef.current || query.isFetching;
+    const saveLoop = async () => {
+      while (true) {
+        const raw = notesDraftRef.current;
+        const next = raw.trim() ? raw : null;
+        if ((next === confirmedNotesRef.current && !notesRetryRef.current) || (next !== null && next.length > MEAL_EVENT_NOTES_MAX)) return;
+        handleEditStatus("start");
+        notesFailedRef.current = false;
+        try {
+          await updateEventMutateAsync({ eventId, input: { notes: next } });
+          confirmedNotesRef.current = next;
+          notesConfirmedAtRef.current = Date.now();
+          if (!notesIsFetchingRef.current || (
+            notesDataUpdatedAtRef.current > saveStartedAt &&
+            graphRef.current?.event.notes === next
+          )) {
+            notesIgnoreInFlightRefetchRef.current = false;
+          }
+          notesRetryRef.current = false;
+          setNotesSaveFailed(false);
+          handleEditStatus("done");
+        } catch {
+          handleEditStatus("error");
+          if (mountedRef.current) setNotesSaveFailed(true);
+          notesFailedRef.current = true;
+          notesRetryRef.current = true;
+          return;
+        }
+        const latest = notesDraftRef.current.trim() ? notesDraftRef.current : null;
+        if (latest === confirmedNotesRef.current) return;
+      }
+    };
+    if (mountedRef.current) setNotesSaving(true);
+    const request = saveLoop().finally(() => {
+      notesSaveRef.current = null;
+      if (mountedRef.current) setNotesSaving(false);
+      const latest = notesDraftRef.current.trim() ? notesDraftRef.current : null;
+      const eligible = latest === null || latest.length <= MEAL_EVENT_NOTES_MAX;
+      if (mountedRef.current) setNotesSaving(false);
+      if ((latest !== confirmedNotesRef.current || notesRetryRef.current) && eligible && !writesDisabledRef.current && !notesFailedRef.current) void saveNotes();
+    });
+    notesSaveRef.current = request;
+    return request;
+  }, [eventId, handleEditStatus, query.dataUpdatedAt, query.isFetching, updateEventMutateAsync]);
+
+  const closeNotes = useCallback((restoreFocus = false) => {
+    const current = notesDraftRef.current.trim() ? notesDraftRef.current : null;
+    if (writesDisabledRef.current && current !== confirmedNotesRef.current) {
+      setNotesSaveFailed(true);
+      return;
+    }
+    setNotesOpen(false);
+    setNotesPosition(null);
+    void saveNotes();
+    if (restoreFocus) notesTriggerRef.current?.focus();
+  }, [saveNotes]);
+
+  const requestClose = useCallback(() => {
+    if (parentClosePendingRef.current) return;
+    const raw = notesDraftRef.current;
+    const next = raw.trim() ? raw : null;
+    const dirty = next !== confirmedNotesRef.current;
+    const hasPendingSave = notesSaveRef.current !== null || notesRetryRef.current;
+    if (dirty && next !== null && next.length > MEAL_EVENT_NOTES_MAX) {
+      const rect = notesTriggerRef.current?.getBoundingClientRect();
+      if (rect) setNotesPosition({ top: Math.max(8, rect.bottom + 4), left: Math.max(8, rect.left), maxHeight: Math.max(120, window.innerHeight - 16) });
+      setNotesOpen(true);
+      notesTextareaRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (dirty && writesDisabledRef.current) {
+      setNotesSaveFailed(true);
+      if (!notesPosition) {
+        const rect = notesTriggerRef.current?.getBoundingClientRect();
+        if (rect) setNotesPosition({ top: Math.max(8, rect.bottom + 4), left: Math.max(8, rect.left), maxHeight: Math.max(120, window.innerHeight - 16) });
+      }
+      setNotesOpen(true);
+      return;
+    }
+    if (notesOpenRef.current || dirty) {
+      setNotesOpen(false);
+      setNotesPosition(null);
+    }
+    if (dirty || hasPendingSave) {
+      parentClosePendingRef.current = true;
+      void saveNotes().then(() => {
+        parentClosePendingRef.current = false;
+        if (!notesFailedRef.current) onCloseRef.current();
+      });
+      return;
+    }
+    onCloseRef.current();
+  }, [notesPosition, saveNotes]);
+  const requestCloseRef = useRef(requestClose);
+  requestCloseRef.current = requestClose;
+
+  useEffect(() => {
+    if (!graph) return;
+    const serverNotes = graph.event.notes;
+    if (!notesInitializedRef.current) {
+      notesInitializedRef.current = true;
+      confirmedNotesRef.current = serverNotes;
+      notesDraftRef.current = serverNotes ?? "";
+      setNotesDraft(serverNotes ?? "");
+    } else if (query.dataUpdatedAt > notesConfirmedAtRef.current) {
+      if (notesIgnoreInFlightRefetchRef.current) {
+        notesIgnoreInFlightRefetchRef.current = false;
+        return;
+      }
+      if (notesSaveRef.current || notesOpenRef.current || notesSaveFailed) return;
+      const wasUnchanged = notesDraftRef.current === (confirmedNotesRef.current ?? "");
+      if (wasUnchanged) {
+        confirmedNotesRef.current = serverNotes;
+        notesDraftRef.current = serverNotes ?? "";
+        setNotesDraft(serverNotes ?? "");
+      }
+      notesConfirmedAtRef.current = query.dataUpdatedAt;
+    } else if (notesIgnoreInFlightRefetchRef.current) {
+      // A refetch with an equal timestamp cannot be proven newer than the save.
+      // Consume it so it does not cause the next genuinely newer refresh to be ignored.
+      notesIgnoreInFlightRefetchRef.current = false;
+    }
+  }, [graph, notesSaveFailed, query.dataUpdatedAt]);
+
+  useEffect(() => {
+    if (!notesOpen) return;
+    const trigger = notesTriggerRef.current;
+    const panel = notesPanelRef.current;
+    if (!trigger || !panel) return;
+    const rect = trigger.getBoundingClientRect();
+    const width = Math.min(272, window.innerWidth - 16);
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    const maxHeight = Math.max(120, window.innerHeight - 16);
+    const measuredHeight = Math.min(panel.scrollHeight, maxHeight);
+    let top = rect.bottom + 4;
+    if (top + measuredHeight > window.innerHeight - 8) {
+      const above = rect.top - measuredHeight - 4;
+      top = above >= 8 ? above : Math.max(8, window.innerHeight - measuredHeight - 8);
+    }
+    setNotesPosition({ top, left, maxHeight });
+    notesTextareaRef.current?.focus({ preventScroll: true });
+  }, [notesOpen]);
+
+  useEffect(() => {
+    if (!notesOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeNotes(true);
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (notesPanelRef.current?.contains(target) || notesTriggerRef.current?.contains(target)) return;
+      closeNotes(false);
+    };
+    const onResize = () => closeNotes(false);
+    window.addEventListener("keydown", onKeyDown, true);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [closeNotes, notesOpen]);
 
   const handleMarkAllDone = useCallback(
     (dish: MealEventDishView) => {
@@ -354,7 +565,7 @@ export function MealEventPlanOverlay({
       () => {
         setConfirmBusy(false);
         setConfirm(null);
-        if (current.kind === "delete") onCloseRef.current();
+        if (current.kind === "delete") requestCloseRef.current();
       },
       () => {
         setConfirmBusy(false);
@@ -576,6 +787,112 @@ export function MealEventPlanOverlay({
               {graph?.event.name ?? (notFound ? "Event" : "Loading...")}
             </h2>
           </div>
+          {graph ? (
+            <div className={planStyles.notesControl}>
+              <Button
+                aria-controls="event-notes-panel"
+                aria-expanded={notesOpen}
+                aria-label={notesDraft.trim() ? "Notes, has notes" : "Notes"}
+                className={planStyles.notesTrigger}
+                onClick={() => {
+                  if (notesOpen) closeNotes(true);
+                  else {
+                    const retryNotes = notesSaveFailed;
+                    const current = graph.event.notes ?? "";
+                    if (!notesInitializedRef.current) {
+                      notesInitializedRef.current = true;
+                      confirmedNotesRef.current = graph.event.notes;
+                      setNotes(current);
+                    }
+                    const rect = notesTriggerRef.current?.getBoundingClientRect();
+                    if (rect) {
+                      const width = Math.min(272, window.innerWidth - 16);
+                      setNotesPosition({
+                        top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 120)),
+                        left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+                        maxHeight: Math.max(120, window.innerHeight - 16),
+                      });
+                    }
+                    setNotesOpen(true);
+                    if (retryNotes) {
+                      notesFailedRef.current = false;
+                      void saveNotes();
+                    }
+                  }
+                }}
+                ref={notesTriggerRef}
+                type="button"
+                variant="outline"
+              >
+                Notes
+                {notesDraft.trim() ? <span aria-hidden="true" className={planStyles.notesDot} /> : null}
+              </Button>
+              {notesOpen && notesPosition
+                ? createPortal(
+                    <div
+                      aria-labelledby="event-notes-label"
+                      className={planStyles.notesPanel}
+                      id="event-notes-panel"
+                      onBlur={(event) => {
+                        const next = event.relatedTarget as Node | null;
+                        if (next && (notesPanelRef.current?.contains(next) || notesTriggerRef.current?.contains(next))) return;
+                        closeNotes(false);
+                      }}
+                      onClick={(event) => event.stopPropagation()}
+                      ref={notesPanelRef}
+                      role="group"
+                      style={{ top: notesPosition.top, left: notesPosition.left, width: Math.min(272, window.innerWidth - 16), maxHeight: notesPosition.maxHeight }}
+                    >
+                      <label className={planStyles.notesLabel} htmlFor="event-notes-textarea" id="event-notes-label">Notes</label>
+                      <Textarea
+                        aria-describedby={[
+                          notesDraft.length > MEAL_EVENT_NOTES_MAX ? "event-notes-hint" : "",
+                          notesSaveFailed ? "event-notes-error" : "",
+                        ].filter(Boolean).join(" ") || undefined}
+                        className={planStyles.notesTextarea}
+                        maxLength={MEAL_EVENT_NOTES_MAX}
+                        onChange={(event) => setNotes(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key !== "Tab") return;
+                          event.preventDefault();
+                          const root = rootRef.current;
+                          const trigger = notesTriggerRef.current;
+                          if (!root || !trigger) return;
+                          const focusable = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+                            .filter((element) => !notesPanelRef.current?.contains(element));
+                          const triggerIndex = focusable.indexOf(trigger);
+                          const nextIndex = triggerIndex + (event.shiftKey ? -1 : 1);
+                          const target = focusable[nextIndex] ?? focusable[event.shiftKey ? focusable.length - 1 : 0];
+                          closeNotes(false);
+                          target?.focus();
+                        }}
+                        readOnly={writesDisabled}
+                        ref={notesTextareaRef}
+                        value={notesDraft}
+                        id="event-notes-textarea"
+                      />
+                      <span aria-live="polite" className={planStyles.notesStatus} role="status">
+                        {notesSaving ? "Saving..." : ""}
+                      </span>
+                      {notesDraft.length > MEAL_EVENT_NOTES_MAX ? (
+                        <p className={planStyles.notesHint} id="event-notes-hint">Shorten notes to 2,000 characters before saving.</p>
+                      ) : null}
+                      {notesSaveFailed ? (
+                        <p className={planStyles.notesError} id="event-notes-error" role="alert">
+                          {writesDisabled ? "Reconnect to save these notes." : "Couldn't save notes. Close and reopen to retry."}
+                        </p>
+                      ) : null}
+                    </div>,
+                    rootRef.current ?? document.body
+                  )
+                : null}
+            </div>
+          ) : null}
+          {notesSaveFailed && !notesOpen ? (
+            <p className={`${planStyles.notesError} ${planStyles.notesErrorAlert}`} id="event-notes-error" role="alert">
+              Couldn&apos;t save notes. Close and reopen to retry.
+            </p>
+          ) : null}
           <div
             aria-live="polite"
             className={`${planStyles.progress} ${
@@ -611,7 +928,7 @@ export function MealEventPlanOverlay({
               <Button
                 aria-label="Close event plan"
                 className={`${planStyles.toolbarButton} ${planStyles.closeButton}`}
-                onClick={onClose}
+                onClick={requestClose}
                 size="icon"
                 type="button"
                 variant="ghost"

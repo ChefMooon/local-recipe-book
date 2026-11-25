@@ -87,6 +87,127 @@
   min-width: 0;
 }
 
+.notesControl {
+  position: relative;
+  flex: none;
+}
+
+.notesTrigger {
+  min-height: 32px;
+  gap: 0.4rem;
+  padding: 0.25rem 0.6rem;
+  border-color: var(--border);
+  color: var(--foreground);
+}
+
+.notesTrigger:focus-visible,
+.notesTextarea:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .notesTrigger:hover {
+    background: var(--muted);
+  }
+}
+
+.notesDot {
+  width: 0.45rem;
+  height: 0.45rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--primary);
+  outline: 1px solid var(--card);
+}
+
+.notesPanel {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.75rem;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card-elevated);
+  color: var(--foreground);
+  box-shadow: var(--shadow-lg);
+}
+
+.notesLabel {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.notesTextarea {
+  min-height: 7rem;
+  max-height: min(45vh, 20rem);
+  resize: vertical;
+  border-color: var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  line-height: 1.4;
+}
+
+.notesTextarea:read-only {
+  opacity: 0.78;
+}
+
+.notesStatus {
+  min-height: 1rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.notesHint,
+.notesError {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.notesHint {
+  color: var(--muted-foreground);
+}
+
+.notesError {
+  color: var(--destructive);
+}
+
+.notesErrorAlert {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--destructive);
+  border-radius: var(--radius);
+  background: var(--card-elevated);
+  font-weight: 600;
+}
+
+@media (forced-colors: active) {
+  .notesTrigger,
+  .notesPanel,
+  .notesTextarea {
+    border-color: CanvasText;
+  }
+
+  .notesErrorAlert {
+    border-color: CanvasText;
+    color: CanvasText;
+  }
+
+  .notesDot {
+    background: Highlight;
+    outline-color: Canvas;
+  }
+
+  .notesTrigger:focus-visible,
+  .notesTextarea:focus-visible {
+    outline-color: Highlight;
+  }
+}
+
 .eyebrow {
   margin: 0;
   color: var(--accent);

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const MEAL_EVENT_NAME_MAX = 80;
+export const MEAL_EVENT_NOTES_MAX = 2000;
 
 const id = z.string().min(1);
 const name = z.string().trim().min(1).max(MEAL_EVENT_NAME_MAX);
@@ -22,7 +23,7 @@ export const CreateMealEventSchema = z
 export const UpdateMealEventSchema = z
   .object({
     name: name.optional(),
-    notes: z.string().nullable().optional(),
+    notes: z.string().max(MEAL_EVENT_NOTES_MAX).nullable().optional(),
   })
   .strict();
 

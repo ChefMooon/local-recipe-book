@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 
 - Event canvas dish checklists can be collapsed per card or all at once, with collapse choices saved locally for each event.
 - Long event canvas steps are clamped to two lines with inline More and Less controls.
+- Event plans now support plain-text notes that save automatically when you leave the editor.
 
 ## [1.3.2] - 2026-09-22
 
