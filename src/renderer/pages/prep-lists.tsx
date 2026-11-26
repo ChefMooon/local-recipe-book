@@ -1341,18 +1341,20 @@ export default function PrepListsPage() {
                     >
                       <DotsSixVertical aria-hidden="true" size={18} />
                     </span>
-                    <input
-                      aria-label={`Mark ${item.name} complete`}
-                      checked={item.checked}
-                      className={styles.itemCheck}
-                      disabled={writesLocked}
-                      onChange={(event) =>
-                        void patchItem(selectedList.id, item.id, {
-                          checked: event.target.checked,
-                        })
-                      }
-                      type="checkbox"
-                    />
+                    <label className={styles.itemCheckTarget}>
+                      <input
+                        aria-label={`Mark ${item.name} complete`}
+                        checked={item.checked}
+                        className={styles.itemCheck}
+                        disabled={writesLocked}
+                        onChange={(event) =>
+                          void patchItem(selectedList.id, item.id, {
+                            checked: event.target.checked,
+                          })
+                        }
+                        type="checkbox"
+                      />
+                    </label>
                     <BufferedInput
                       allowEmpty={false}
                       aria-label="Prep item name"

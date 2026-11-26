@@ -44,14 +44,14 @@ export function MealTypeChart({ data }: Props) {
           <XAxis
             allowDecimals={false}
             axisLine={false}
-            tick={{ fontSize: 10, fill: "var(--chart-muted)" }}
+            tick={{ fontSize: 14, fill: "var(--chart-muted)" }}
             tickLine={false}
             type="number"
           />
           <YAxis
             axisLine={false}
             dataKey="mealType"
-            tick={{ fontSize: 10, fill: "var(--chart-axis)" }}
+            tick={{ fontSize: 14, fill: "var(--chart-axis)" }}
             tickLine={false}
             type="category"
             width={60}
@@ -60,7 +60,7 @@ export function MealTypeChart({ data }: Props) {
             contentStyle={{
               borderRadius: 8,
               border: "1px solid var(--chart-grid)",
-              fontSize: 12,
+              fontSize: 14,
               background: "var(--chart-tooltip)",
               color: "var(--foreground)",
             }}

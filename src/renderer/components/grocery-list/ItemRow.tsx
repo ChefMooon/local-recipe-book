@@ -77,14 +77,16 @@ export function ItemRow({
         <span className={styles.dragHandle} title="Drag to reorder">
           <DotsSixVertical aria-hidden="true" size={18} />
         </span>
-        <input
-          aria-label={`Mark ${item.name} as collected`}
-          checked={item.checked}
-          disabled={readOnly}
-          className={styles.itemCheck}
-          onChange={(event) => { if (!readOnly) onUpdate({ checked: event.target.checked }); }}
-          type="checkbox"
-        />
+        <label className={styles.itemCheckTarget}>
+          <input
+            aria-label={`Mark ${item.name} as collected`}
+            checked={item.checked}
+            disabled={readOnly}
+            className={styles.itemCheck}
+            onChange={(event) => { if (!readOnly) onUpdate({ checked: event.target.checked }); }}
+            type="checkbox"
+          />
+        </label>
         <BufferedInput
           allowEmpty={false}
           aria-label="Item name"

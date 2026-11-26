@@ -10,6 +10,7 @@ import {
 import { Gear, List, Minus, Square, SquaresFour, X } from "@phosphor-icons/react";
 
 import { getPlatform } from "@/lib/platform";
+import { APP_SHELL_MOBILE_MEDIA_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 import { preloadMealPlanRoute } from "@/lib/meal-plan-route";
 
@@ -96,16 +97,10 @@ const navigationItems = [
 export function AppShell({ children }: PropsWithChildren) {
   const location = useLocation();
   const pathname = location.pathname;
-  const getInitialIsNarrow = () => {
-    if (typeof window === "undefined") {
-      return false;
-    }
-
-    return window.innerWidth <= 980;
-  };
   const [menuOpen, setMenuOpen] = useState(false);
-  const [isNarrowLayout, setIsNarrowLayout] = useState(getInitialIsNarrow);
   const [isMaximized, setIsMaximized] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const isNarrowLayout = useMediaQuery(APP_SHELL_MOBILE_MEDIA_QUERY);
   const platform = getPlatform();
   const isElectron = platform.runtime === "electron";
   const isMac = isElectron && /Mac|iPhone|iPad|iPod/.test(navigator.platform);
@@ -117,17 +112,26 @@ export function AppShell({ children }: PropsWithChildren) {
   }, [pathname]);
 
   useEffect(() => {
-    const syncNarrowLayout = () => {
-      setIsNarrowLayout(window.innerWidth <= 980);
+    if (!isNarrowLayout) {
+      setMenuOpen(false);
+    }
+  }, [isNarrowLayout]);
+
+  useEffect(() => {
+    if (!menuOpen) {
+      return;
+    }
+
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
     };
 
-    syncNarrowLayout();
-    window.addEventListener("resize", syncNarrowLayout);
-
-    return () => {
-      window.removeEventListener("resize", syncNarrowLayout);
-    };
-  }, []);
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [menuOpen]);
 
   useEffect(() => {
     if (!isElectron || !platform.isWindowMaximized) {
@@ -164,7 +168,7 @@ export function AppShell({ children }: PropsWithChildren) {
   };
 
   return (
-    <div className={styles.shell}>
+    <div className={styles.shell} data-qa="app-shell">
         <header className={cn(styles.header, isMac && styles.headerMac)}>
           <Link className={cn(styles.logo, styles.noDrag)} to="/">
             Local Recipe Book
@@ -191,8 +195,11 @@ export function AppShell({ children }: PropsWithChildren) {
 
           <div className={cn(styles.navRight, styles.noDrag)}>
             <button
-              aria-label="Open navigation"
+              aria-label={menuOpen ? "Close navigation" : "Open navigation"}
+              aria-controls="mobile-navigation"
+              aria-expanded={menuOpen}
               className={styles.hamburger}
+              ref={menuButtonRef}
               onClick={() => setMenuOpen((open) => !open)}
               type="button"
             >
@@ -278,7 +285,13 @@ export function AppShell({ children }: PropsWithChildren) {
           </div>
         </header>
 
-        <div className={cn(styles.mobileMenu, menuOpen && styles.mobileMenuOpen)}>
+        <nav
+          aria-label="Mobile navigation"
+          className={cn(styles.mobileMenu, menuOpen && styles.mobileMenuOpen)}
+          data-qa="mobile-menu"
+          data-open={menuOpen}
+          id="mobile-navigation"
+        >
           {navigationItems.map((item) => {
             const className = cn(
               styles.mobileNavLink,
@@ -304,7 +317,7 @@ export function AppShell({ children }: PropsWithChildren) {
           >
             Settings
           </Link>
-        </div>
+        </nav>
 
         <div className={styles.contentScroller}>
           <main className={styles.page}>{children}</main>

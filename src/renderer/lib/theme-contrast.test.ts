@@ -1,4 +1,10 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+
+const pageHeaderCss = readFileSync(
+  new URL("../components/ui/PageHeader.module.css", import.meta.url),
+  "utf8"
+);
 
 function relativeLuminance(hexColor: string) {
   const channels = [1, 3, 5].map((index) => {
@@ -46,6 +52,16 @@ describe("dark theme contrast tokens", () => {
 describe("light theme tooltip contrast tokens", () => {
   it("keeps tooltip text legible on the elevated surface", () => {
     expect(contrastRatio("#2c2416", "#fffdf8")).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("PageHeader eyebrow contrast", () => {
+  it("uses the muted foreground token and keeps eyebrow text AA-readable in both themes", () => {
+    expect(pageHeaderCss).toMatch(
+      /\.eyebrow\s*\{[^}]*color:\s*var\(--muted-foreground\)/s
+    );
+    expect(contrastRatio("#7a6a58", "#f5f0e8")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio("#edf4ee", "#0d1410")).toBeGreaterThanOrEqual(4.5);
   });
 });
 

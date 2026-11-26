@@ -18,9 +18,15 @@
 
 .monthCell {
   color: var(--text-muted);
-  font-size: 0.58rem;
+  font-size: 0.875rem;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.monthCell abbr {
+  font-size: inherit;
+  text-decoration: none;
+  cursor: default;
 }
 
 .grid {
@@ -36,7 +42,7 @@
   justify-content: flex-end;
   padding-right: 2px;
   color: var(--text-muted);
-  font-size: 0.55rem;
+  font-size: 0.875rem;
   font-weight: 700;
 }
 
@@ -63,7 +69,7 @@
 
 .legendLabel {
   color: var(--text-muted);
-  font-size: 0.58rem;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 

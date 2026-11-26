@@ -304,7 +304,7 @@ export function RecipeDetail({
       <header className="recipe-print-hero rounded-[18px] border border-[rgba(59,94,69,0.1)] bg-white p-5 shadow-card md:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
-            <p className="mb-1 text-[0.72rem] font-extrabold uppercase tracking-[0.12em] text-orange">
+            <p className="mb-1 text-sm font-extrabold uppercase tracking-[0.12em] text-orange">
               Recipe Library
             </p>
             <div className="flex flex-wrap items-center gap-2">
@@ -314,7 +314,7 @@ export function RecipeDetail({
               <button
                 aria-label={`${recipe.favourite ? "Remove from" : "Add to"} favourites`}
                 disabled={writesLocked}
-                className={`print-hidden inline-flex items-center gap-1 rounded-full border px-2 py-1 text-sm transition-colors ${recipe.favourite ? "border-orange/30 bg-orange/10 text-orange" : "border-cream-dark bg-cream text-text-muted hover:border-orange/40 hover:text-orange"}`}
+                className={`print-hidden inline-flex min-h-10 items-center gap-1 rounded-full border px-2 py-1 text-sm transition-colors ${recipe.favourite ? "border-orange/30 bg-orange/10 text-orange" : "border-cream-dark bg-cream text-text-muted hover:border-orange/40 hover:text-orange"}`}
                 onClick={() => void handleToggleFavourite(!recipe.favourite)}
                 type="button"
               >
@@ -338,11 +338,12 @@ export function RecipeDetail({
             )}
           </div>
           <div className="print-hidden mt-1 flex w-full flex-wrap gap-2 md:w-auto md:shrink-0">
-            <Button asChild size="sm" type="button" variant="outline">
+            <Button asChild className="min-h-10" size="sm" type="button" variant="outline">
               <Link to="/recipes">Back to Recipes</Link>
             </Button>
             <Button
               disabled={writesLocked}
+              className="min-h-10"
               onClick={() => setShowEditModal(true)}
               size="sm"
               type="button"
@@ -352,6 +353,7 @@ export function RecipeDetail({
             </Button>
             <Button
               disabled={isCreatingDuplicate || writesLocked}
+              className="min-h-10"
               onClick={() => void handleDuplicate()}
               size="sm"
               type="button"
@@ -361,6 +363,7 @@ export function RecipeDetail({
             </Button>
             <Button
               disabled={isDeleting || writesLocked}
+              className="min-h-10"
               onClick={onDeleteRequest}
               size="sm"
               type="button"
@@ -370,19 +373,19 @@ export function RecipeDetail({
             </Button>
           </div>
         </div>
-        <div className="recipe-print-meta mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.78rem] font-semibold text-text-muted">
+        <div className="recipe-print-meta mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold text-text-muted">
           <SourceBadge
             origin={recipe.origin}
             sourceLabel={recipe.sourceLabel}
             sourceUrl={recipe.sourceUrl}
           />
           {recipe.difficulty ? (
-            <span className="rounded-chip border border-cream-dark bg-cream px-2 py-0.5 text-[0.72rem] font-bold uppercase tracking-[0.06em]">
+            <span className="rounded-chip border border-cream-dark bg-cream px-2 py-0.5 text-sm font-bold uppercase tracking-[0.06em]">
               {recipe.difficulty}
             </span>
           ) : null}
           {cuisineLabel ? (
-            <span className="rounded-chip border border-green/15 bg-green-pale px-2 py-0.5 text-[0.72rem] font-bold uppercase tracking-[0.06em] text-green">
+            <span className="rounded-chip border border-green/15 bg-green-pale px-2 py-0.5 text-sm font-bold uppercase tracking-[0.06em] text-green">
               {cuisineLabel}
             </span>
           ) : null}
@@ -394,7 +397,7 @@ export function RecipeDetail({
           ) : null}
           <span>&#9733; {recipe.rating ?? "-"}</span>
           <button
-            className="rounded-chip border border-cream-dark bg-cream px-2 py-0.5 text-[0.72rem] font-bold uppercase tracking-[0.06em] text-text transition-colors hover:border-green-light hover:text-green"
+            className="inline-flex min-h-10 items-center rounded-chip border border-cream-dark bg-cream px-2 py-0.5 text-sm font-bold uppercase tracking-[0.06em] text-text transition-colors hover:border-green-light hover:text-green"
             onClick={() => setShowMadeHistoryModal(true)}
             type="button"
           >
@@ -403,7 +406,7 @@ export function RecipeDetail({
           </button>
           {sourceRecipe ? (
             <Link
-              className="rounded-chip border border-green/20 bg-green-pale px-2 py-0.5 text-[0.72rem] font-bold uppercase tracking-[0.06em] text-green transition-colors hover:border-green/35"
+              className="inline-flex min-h-10 items-center rounded-chip border border-green/20 bg-green-pale px-2 py-0.5 text-sm font-bold uppercase tracking-[0.06em] text-green transition-colors hover:border-green/35"
               title={sourceRecipe.title}
               to={`/recipes/${sourceRecipe.id}`}
             >
@@ -411,12 +414,12 @@ export function RecipeDetail({
             </Link>
           ) : null}
           {isIterationsLoading ? (
-            <span className="rounded-chip border border-cream-dark bg-cream px-2 py-0.5 text-[0.72rem] font-bold uppercase tracking-[0.06em] text-text-muted">
+            <span className="rounded-chip border border-cream-dark bg-cream px-2 py-0.5 text-sm font-bold uppercase tracking-[0.06em] text-text-muted">
               Derived ...
             </span>
           ) : singleDerivedRecipe ? (
             <Link
-              className="rounded-chip border border-green/20 bg-green-pale px-2 py-0.5 text-[0.72rem] font-bold uppercase tracking-[0.06em] text-green transition-colors hover:border-green/35"
+              className="inline-flex min-h-10 items-center rounded-chip border border-green/20 bg-green-pale px-2 py-0.5 text-sm font-bold uppercase tracking-[0.06em] text-green transition-colors hover:border-green/35"
               title={singleDerivedRecipe.title}
               to={`/recipes/${singleDerivedRecipe.id}`}
             >
@@ -424,7 +427,7 @@ export function RecipeDetail({
             </Link>
           ) : derivedCount > 1 ? (
             <button
-              className="rounded-chip border border-green/20 bg-green-pale px-2 py-0.5 text-[0.72rem] font-bold uppercase tracking-[0.06em] text-green transition-colors hover:border-green/35"
+              className="inline-flex min-h-10 items-center rounded-chip border border-green/20 bg-green-pale px-2 py-0.5 text-sm font-bold uppercase tracking-[0.06em] text-green transition-colors hover:border-green/35"
               onClick={() => setShowDerivedRecipesModal(true)}
               type="button"
             >
@@ -441,7 +444,7 @@ export function RecipeDetail({
         {(["basic", "detailed", "cooking"] as const).map((mode) => (
           <button
             key={mode}
-            className={`rounded-[10px] border px-3 py-1.5 text-[0.82rem] font-bold capitalize transition-colors ${
+            className={`min-h-10 rounded-[10px] border px-3 py-2 text-sm font-bold capitalize transition-colors ${
               view === mode
                 ? "border-green bg-green text-white"
                 : "border-cream-dark bg-cream text-text-muted hover:border-green-light hover:text-green"
@@ -456,7 +459,7 @@ export function RecipeDetail({
           </button>
         ))}
         <button
-          className="rounded-[10px] border border-cream-dark bg-cream px-3 py-1.5 text-[0.82rem] font-bold text-text-muted transition-colors hover:border-green-light hover:text-green"
+          className="min-h-10 rounded-[10px] border border-cream-dark bg-cream px-3 py-2 text-sm font-bold text-text-muted transition-colors hover:border-green-light hover:text-green"
           onClick={() => setShowRecipeExportModal(true)}
           type="button"
         >
@@ -475,7 +478,7 @@ export function RecipeDetail({
       </div>
 
       <section className="recipe-print-section rounded-[18px] border border-[rgba(59,94,69,0.1)] bg-white p-5 shadow-card md:p-6">
-        <p className="text-[0.72rem] font-extrabold uppercase tracking-[0.12em] text-text-muted">
+        <p className="text-sm font-extrabold uppercase tracking-[0.12em] text-text-muted">
           Ingredients
         </p>
         <div className="recipe-print-groups mt-2 space-y-3">
@@ -490,7 +493,7 @@ export function RecipeDetail({
           ).map(([groupName, groupIngredients]) => (
             <div key={groupName || "ungrouped"}>
               {groupName ? (
-                <h4 className="mb-1 text-xs font-bold uppercase tracking-[0.08em] text-text-muted">
+                <h4 className="mb-1 text-sm font-bold uppercase tracking-[0.08em] text-text-muted">
                   {groupName}
                 </h4>
               ) : null}
@@ -528,11 +531,11 @@ export function RecipeDetail({
       ) : null}
 
       <section className="recipe-print-section rounded-[18px] border border-[rgba(59,94,69,0.1)] bg-white p-5 shadow-card md:p-6">
-        <p className="text-[0.72rem] font-extrabold uppercase tracking-[0.12em] text-text-muted">
+        <p className="text-sm font-extrabold uppercase tracking-[0.12em] text-text-muted">
           {view === "detailed" ? "Annotated Instructions" : "Instructions"}
         </p>
         {view === "detailed" ? (
-          <p className="print-hidden mt-2 text-[0.8rem] leading-relaxed text-text-muted">
+          <p className="print-hidden mt-2 text-sm leading-relaxed text-text-muted">
             Matching ingredients show scaled amounts inline when the step text
             directly references them.
           </p>
@@ -553,7 +556,7 @@ export function RecipeDetail({
                     return (
                       <span key={`${part.ingredientId}-${partIndex}`}>
                         {part.text}
-                        <span className="ml-1 rounded-full bg-green/10 px-1.5 py-0.5 text-[0.76rem] font-semibold text-green">
+                        <span className="ml-1 rounded-full bg-green/10 px-1.5 py-0.5 text-sm font-semibold text-green">
                           {part.amountText}
                         </span>
                       </span>
@@ -569,7 +572,7 @@ export function RecipeDetail({
 
       {recipe.cookNotes ? (
         <section className="recipe-print-section rounded-[18px] border border-[rgba(59,94,69,0.1)] bg-white p-5 shadow-card md:p-6">
-          <p className="text-[0.72rem] font-extrabold uppercase tracking-[0.12em] text-text-muted">
+          <p className="text-sm font-extrabold uppercase tracking-[0.12em] text-text-muted">
             Cook Notes
           </p>
           <p className="mt-2 whitespace-pre-line text-[0.92rem] leading-relaxed text-text">

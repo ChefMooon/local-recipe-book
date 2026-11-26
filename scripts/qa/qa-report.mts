@@ -13,7 +13,10 @@ export type FindingKind =
   | "error-state"
   | "theme-mismatch"
   | "offline-banner-missing"
-  | "offline-content-empty";
+  | "offline-content-empty"
+  | "touch-target-small"
+  | "text-clipped"
+  | "text-too-small";
 
 export const FINDING_KINDS: readonly FindingKind[] = [
   "console-error",
@@ -27,6 +30,9 @@ export const FINDING_KINDS: readonly FindingKind[] = [
   "theme-mismatch",
   "offline-banner-missing",
   "offline-content-empty",
+  "touch-target-small",
+  "text-clipped",
+  "text-too-small",
 ];
 
 export type ShotStatus = "OK" | "FIND" | "FAIL" | "skip" | "--";
@@ -39,6 +45,7 @@ export interface Finding {
   message?: string;
   /** Offending selectors (overflow, error-state, ...). */
   selectors?: string[];
+  severity?: "warning";
 }
 
 export interface ShotResult {
@@ -183,7 +190,7 @@ export function computeVerdict(results: ShotResult[], harness: HarnessState = {}
         (r.status === "skip" && r.expectedSkip === false && r.mode === "seeded"),
     );
   if (failed) return { verdict: "FAILED", exitCode: 1 };
-  if (results.some((r) => r.status === "FIND" || r.findings.length > 0)) {
+  if (results.some((r) => r.status === "FIND" || r.findings.some((f) => f.severity !== "warning"))) {
     return { verdict: "FINDINGS", exitCode: 2 };
   }
   return { verdict: "CLEAN", exitCode: 0 };
@@ -266,7 +273,8 @@ export function formatSummary(run: QaRun): string {
   for (const kind of FINDING_KINDS) {
     const list = byKind.get(kind);
     if (!list) continue;
-    lines.push(`  ${kind} (${list.length})`);
+    const warningOnly = list.every(({ finding }) => finding.severity === "warning");
+    lines.push(`  ${kind} (${list.length})${warningOnly ? " [warning]" : ""}`);
     for (const { shot, finding } of list) {
       lines.push(`    ${shot.key}${shot.screenshot ? `  ${shot.screenshot}` : ""}`);
       if (finding.message) lines.push(`      ${finding.message}`);

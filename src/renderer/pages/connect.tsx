@@ -325,7 +325,7 @@ export default function ConnectPage() {
           <label className="block">
             <span className="text-sm font-semibold text-text">Server address</span>
             <input
-              className="mt-1 w-full rounded-md border border-cream-dark px-3 py-2 text-sm outline-none focus:border-green"
+              className="mt-1 min-h-10 w-full rounded-md border border-cream-dark px-3 py-2 text-sm outline-none focus:border-green"
               onChange={(event) => setHost(event.target.value)}
               onPaste={(event) => {
                 const pasted = event.clipboardData.getData("text").trim();
@@ -345,7 +345,7 @@ export default function ConnectPage() {
           <label className="block">
             <span className="text-sm font-semibold text-text">Port</span>
             <input
-              className="mt-1 w-full rounded-md border border-cream-dark px-3 py-2 text-sm outline-none focus:border-green"
+              className="mt-1 min-h-10 w-full rounded-md border border-cream-dark px-3 py-2 text-sm outline-none focus:border-green"
               disabled={isFullUrl(host)}
               inputMode="numeric"
               onChange={(event) => setPort(event.target.value.replace(/\D/g, "").slice(0, 5))}
@@ -379,7 +379,7 @@ export default function ConnectPage() {
                 />
               </div>
             </label>
-            <p className="mt-2 text-xs text-text-muted">
+            <p className="mt-2 text-sm text-text-muted">
               Open the current pairing code on the desktop app or in your connected browser.
             </p>
             <Button
@@ -397,7 +397,7 @@ export default function ConnectPage() {
             <span className="text-sm font-semibold text-text">Token</span>
             <div className="relative mt-1">
               <input
-                className="w-full rounded-md border border-cream-dark px-3 py-2 pr-10 text-sm outline-none focus:border-green"
+                className="min-h-10 w-full rounded-md border border-cream-dark px-3 py-2 pr-10 text-sm outline-none focus:border-green"
                 onChange={(event) => setToken(event.target.value)}
                 type={showToken ? "text" : "password"}
                 value={token}
@@ -438,7 +438,7 @@ export default function ConnectPage() {
                   <Button onClick={() => void handleCopyIssuedPairingCode()} type="button" variant="outline">
                     Copy code
                   </Button>
-                  <span className="text-xs text-text-muted">
+                  <span className="text-sm text-text-muted">
                     Expires {new Date(issuedPairingExpiry ?? "").toLocaleTimeString()}
                   </span>
                 </div>

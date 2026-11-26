@@ -21,7 +21,7 @@
   display: block;
   margin-bottom: 0.3rem;
   color: var(--text);
-  font-size: 0.78rem;
+  font-size: 0.875rem;
   font-weight: 700;
 }
 
@@ -35,7 +35,7 @@
 
 .sortLabel {
   color: var(--text-muted);
-  font-size: 0.68rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -50,7 +50,7 @@
   padding: 0.5rem 0.7rem;
   color: var(--text);
   font: inherit;
-  font-size: 0.78rem;
+  font-size: 0.875rem;
   outline: none;
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
@@ -132,7 +132,7 @@
   flex-direction: column;
   gap: 0.35rem;
   color: var(--text);
-  font-size: 0.78rem;
+  font-size: 0.875rem;
   font-weight: 700;
 }
 
@@ -152,7 +152,7 @@
   background: var(--cream);
   padding: 0.5rem 0.7rem;
   color: var(--text);
-  font-size: 0.82rem;
+  font-size: 0.875rem;
   font-weight: 650;
 }
 
@@ -173,7 +173,7 @@
 
 .activeHint {
   color: var(--text-muted);
-  font-size: 0.78rem;
+  font-size: 0.875rem;
 }
 
 @media (max-width: 760px) {

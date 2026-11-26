@@ -26,6 +26,7 @@
 
 .logo {
   display: inline-flex;
+  min-height: var(--touch-target-min);
   align-items: center;
   gap: 0.5rem;
   color: var(--header-foreground);
@@ -191,12 +192,17 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  width: 38px;
-  height: 38px;
+  width: var(--touch-target-min);
+  height: var(--touch-target-min);
   border: none;
   border-radius: 8px;
   background: var(--header-control-background);
   cursor: pointer;
+}
+
+.hamburger:focus-visible {
+  outline: 2px solid var(--header-active-border);
+  outline-offset: 2px;
 }
 
 .mobileMenu {
@@ -212,10 +218,6 @@
   background: var(--header-background);
   border-bottom: 3px solid var(--accent);
   box-shadow: var(--shadow-lg);
-}
-
-.mobileMenuOpen {
-  display: flex;
 }
 
 .mobileNavLink {
@@ -282,6 +284,14 @@
     display: inline-flex;
   }
 
+  .mobileMenuOpen {
+    display: flex;
+  }
+
+  .settingsButton {
+    display: none;
+  }
+
   .page {
     padding: 1.25rem 1rem calc(3rem + env(safe-area-inset-bottom, 0px));
   }
@@ -304,20 +314,6 @@
   .navLink {
     padding: 0.4rem 0.8rem;
     font-size: 0.85rem;
-  }
-}
-
-@media (max-width: 980px) {
-  .navDesktop {
-    display: none;
-  }
-
-  .hamburger {
-    display: inline-flex;
-  }
-
-  .settingsButton {
-    display: none;
   }
 }
 

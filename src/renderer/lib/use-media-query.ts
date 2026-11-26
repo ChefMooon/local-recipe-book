@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
 
 export const PHONE_MEDIA_QUERY = "(max-width: 600px)";
+export const APP_SHELL_MOBILE_MEDIA_QUERY = "(max-width: 768px)";
 
 function getMatch(query: string): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+  if (
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function"
+  ) {
     return false;
   }
   return window.matchMedia(query).matches;
@@ -14,7 +18,10 @@ export function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => getMatch(query));
 
   useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    if (
+      typeof window === "undefined" ||
+      typeof window.matchMedia !== "function"
+    ) {
       return;
     }
     const list = window.matchMedia(query);

@@ -13,8 +13,8 @@
 
 .eyebrow {
   margin: 0 0 0.35rem;
-  color: var(--accent);
-  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.12em;
   line-height: 1.2;

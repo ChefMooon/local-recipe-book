@@ -16,7 +16,7 @@
 }
 
 .eyebrow {
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -71,7 +71,8 @@
 }
 
 .viewBtn {
-  font-size: 0.8rem;
+  min-height: var(--touch-target-min);
+  font-size: 0.875rem;
   font-weight: 700;
   padding: 0.35rem 0.85rem;
   border-radius: 7px;
@@ -105,7 +106,8 @@
 }
 
 .undoRedoBtn {
-  font-size: 0.76rem;
+  min-height: var(--touch-target-min);
+  font-size: 0.875rem;
   font-weight: 700;
   padding: 0.28rem 0.68rem;
   border-radius: 7px;
@@ -128,7 +130,9 @@
 }
 
 .btnToday {
-  font-size: 0.8rem;
+  min-height: var(--touch-target-min);
+  box-sizing: border-box;
+  font-size: 0.875rem;
   font-weight: 700;
   padding: 0.4rem 0.9rem;
   border-radius: 8px;
@@ -273,8 +277,8 @@
 }
 
 .mealBankAddButton {
-  width: 1.9rem;
-  height: 1.9rem;
+  width: var(--touch-target-compact);
+  height: var(--touch-target-compact);
   border-radius: 999px;
   border: 1px solid rgba(59, 94, 69, 0.32);
   background: var(--white);
@@ -544,7 +548,7 @@
 }
 
 .legendTitle {
-  font-size: 0.78rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -552,7 +556,7 @@
 }
 
 .legendHint {
-  font-size: 0.78rem;
+  font-size: 0.875rem;
   color: var(--text-muted);
 }
 
@@ -571,7 +575,7 @@
 }
 
 .legendText {
-  font-size: 0.7rem;
+  font-size: 0.875rem;
   font-weight: 700;
   color: var(--text-muted);
   text-transform: uppercase;
@@ -677,7 +681,7 @@
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   font-weight: 800;
   transition: background 0.15s, color 0.15s;
 }
@@ -952,7 +956,7 @@
   justify-content: center;
   width: 100%;
   height: 100%;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 700;
   color: var(--text-muted);
   background: none;
@@ -988,7 +992,9 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  font-size: 0.82rem;
+  min-height: var(--touch-target-min);
+  box-sizing: border-box;
+  font-size: 0.875rem;
   font-weight: 700;
   background: var(--green);
   color: var(--white);
@@ -1023,7 +1029,7 @@
 }
 
 .dayNav .periodNavLabel {
-  min-height: 32px;
+  min-height: var(--touch-target-compact);
 }
 
 .dayNav .dayNavTitle,
@@ -1191,7 +1197,7 @@
   padding: 0.9rem 0.85rem;
   border-right: 1px solid var(--week-grid-border);
   border-bottom: 1px solid var(--week-grid-border);
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1253,7 +1259,7 @@
 .weekTypeLabel {
   min-width: 0;
   color: var(--text);
-  font-size: 0.7rem;
+  font-size: 0.875rem;
   font-weight: 850;
   letter-spacing: 0.04em;
   line-height: 1.25;
@@ -1361,7 +1367,7 @@
 
 .weekSlotStack.weekSlotStackSingle .slotAddMoreBtn {
   align-self: stretch;
-  min-height: 100%;
+  min-height: var(--touch-target-min);
   display: flex;
   align-items: flex-start;
   justify-content: flex-start;
@@ -1509,8 +1515,10 @@
   position: absolute;
   right: 0.42rem;
   bottom: 0.42rem;
-  width: 1.55rem;
-  height: 1.55rem;
+  width: var(--touch-target-compact);
+  height: var(--touch-target-compact);
+  min-width: var(--touch-target-compact);
+  min-height: var(--touch-target-compact);
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -1544,7 +1552,7 @@
 .weekMealNotes {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-size: 0.68rem;
+  font-size: 0.875rem;
   color: var(--text-muted);
   line-height: 1.35;
 }
@@ -1570,7 +1578,7 @@
 }
 
 .weekColWeekday {
-  font-size: 0.68rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1611,7 +1619,7 @@
   border-radius: 999px;
   background: color-mix(in srgb, var(--profile-accent, var(--secondary)) 14%, var(--card));
   color: var(--text);
-  font-size: 0.62rem;
+  font-size: 0.875rem;
   font-weight: 850;
   letter-spacing: 0.05em;
   line-height: 1.2;
@@ -1689,7 +1697,7 @@
 .weekChipName {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   font-weight: 700;
   color: var(--text);
   line-height: 1.3;
@@ -1796,8 +1804,10 @@
   }
 
   .weekMealActionBtn {
-    width: 1.75rem;
-    height: 1.75rem;
+    width: var(--touch-target-compact);
+    height: var(--touch-target-compact);
+    min-width: var(--touch-target-compact);
+    min-height: var(--touch-target-compact);
   }
 
   .trashZone {
@@ -1836,7 +1846,7 @@
   }
 
   .weekMealNotes {
-    font-size: 0.64rem;
+    font-size: 0.875rem;
   }
 }
 
@@ -1852,7 +1862,7 @@
   }
 
   .weekTypeLabel {
-    font-size: 0.64rem;
+    font-size: 0.875rem;
   }
 
   .weekDayHeader {
@@ -1860,7 +1870,7 @@
   }
 
   .weekColWeekday {
-    font-size: 0.62rem;
+    font-size: 0.875rem;
   }
 
   .weekColNum {
@@ -1878,9 +1888,13 @@
 
   .weekMealActionBtn {
     right: 0.28rem;
-    width: 1.42rem;
-    height: 1.42rem;
+    width: var(--touch-target-compact);
+    height: var(--touch-target-compact);
+    min-width: var(--touch-target-compact);
+    min-height: var(--touch-target-compact);
   }
+
+  .slotAddMoreBtn { min-height: var(--touch-target-min); }
 
   .periodNavCurrentButton {
     min-width: 5.9rem;
@@ -2799,7 +2813,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 2.5rem;
+  min-height: var(--touch-target-min);
   white-space: nowrap;
   text-align: center;
   line-height: 1.15;
@@ -3722,7 +3736,7 @@
 
 .slotAddMoreBtn {
   width: 100%;
-  min-height: 36px;
+  min-height: var(--touch-target-min);
   border: 1.5px dashed var(--cream-dark);
   border-radius: 10px;
   background: transparent;
@@ -3732,7 +3746,7 @@
   justify-content: flex-start;
   text-align: left;
   padding: 0 0.75rem;
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   font-weight: 700;
   cursor: pointer;
   transition: border-color 0.16s, background 0.16s, box-shadow 0.16s, color 0.16s;
@@ -3751,13 +3765,13 @@
 }
 
 .dayTimeline .slotAddMoreBtn {
-  min-height: 36px;
+  min-height: var(--touch-target-min);
   padding: 0 0.75rem;
   border-radius: 8px;
 }
 
 .weekSlotStack .slotAddMoreBtn {
-  min-height: 38px;
+  min-height: var(--touch-target-min);
   padding: 0 0.65rem;
   border-radius: 10px;
 }
@@ -3844,7 +3858,7 @@
 .dropIntentPrimaryBtn,
 .dropIntentGhostBtn {
   border-radius: 9px;
-  min-height: 32px;
+  min-height: var(--touch-target-compact);
   font-size: 0.78rem;
   font-weight: 700;
   cursor: pointer;
@@ -4051,8 +4065,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2rem;
-  height: 2rem;
+  width: var(--touch-target-compact);
+  height: var(--touch-target-compact);
   padding: 0;
   font-size: 0.74rem;
   font-weight: 900;
@@ -4093,7 +4107,7 @@
   }
 
   .weekChipName {
-    font-size: 0.65rem;
+    font-size: 0.875rem;
   }
 
   .weekChipType {
@@ -4210,7 +4224,7 @@
 
   .slotManageBtn,
   .slotAddMoreBtn {
-    font-size: 0.7rem;
+    font-size: 0.875rem;
   }
 
   .trashZone {

@@ -149,13 +149,13 @@ These are configured in `tailwind.config.ts` as `font-serif` and `font-sans`. CS
 | Page title         | Georgia   | 2rem (or clamp on Settings) | 700     | Used in all audited pages    |
 | Section/card title | Georgia   | 1rem to 1.35rem             | 700     | Card and module headings     |
 | KPI number         | Georgia   | 2rem to 3rem+               | 700     | Stats and progress emphasis  |
-| Eyebrow label      | system-ui | 0.72rem to 0.78rem          | 700-800 | Uppercase + tracked          |
+| Eyebrow label      | system-ui | 0.875rem minimum            | 700-800 | Uppercase + tracked          |
 | Body text          | system-ui | 0.88rem to 0.98rem          | 500-600 | Descriptions and helper copy |
 | Metadata           | system-ui | 0.65rem to 0.78rem          | 600-700 | Dates, badges, legends       |
 
 ### Text styling conventions
 
-- Eyebrows: uppercase, letter-spacing 0.12em, accent color.
+- Eyebrows: uppercase, letter-spacing 0.12em, at least 0.875rem, and use a semantic text token that reaches 4.5:1 contrast on the surface. Use the accent token only where its contrast meets that threshold.
 - Long-form helper copy uses muted text color.
 - Display titles use serif and tight line-height (about 1.05 to 1.2).
 
@@ -214,10 +214,15 @@ Shared by Meal Plan, Grocery Lists, and Settings:
 
 ### Breakpoints in active use
 
-- 900px: calendar controls and board adjustments
-- 768px: nav collapse and settings grid collapse
-- 600px: persona grid reduction
-- 480px: compact spacing refinements
+- 768px: AppShell navigation collapse, settings-grid collapse, and mobile page
+  frame. The AppShell JavaScript query and its CSS navigation rules share this
+  cutoff; keep `APP_SHELL_MOBILE_MEDIA_QUERY` and
+  `app-shell.module.css` aligned.
+- 900px: calendar controls and board adjustments.
+- 600px: persona grid reduction.
+- 480px: compact spacing refinements.
+
+These are component-specific breakpoints, not alternate AppShell cutoffs.
 
 ## UI components
 
@@ -383,8 +388,8 @@ Phosphor is the standard for UI icons, not a replacement for every visual mark:
   route-specific pages.
 - Sweep routes in the established browser QA order: `/connect`, `/`,
   `/meal-plan`, `/recipes`, `/recipes/:recipeId`, `/grocery-list`,
-  `/grocery-list/shop/:id`, `/prep-lists`, `/prep-lists/prep/:id`, `/stats`,
-  and `/settings`.
+  `/grocery-list/shop/:id`, `/prep-lists`, `/prep-lists/prep/:id`, `/pantry`,
+  `/stats`, and `/settings`.
 - Do not place React component values in domain data modules merely to render
   filter icons. Store semantic icon keys and map them to Phosphor components at
   the renderer boundary.
@@ -482,4 +487,9 @@ Implementation rules:
 | ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | 1.2     | 2026-08-13 | Documented the Phosphor icon migration target, accessibility contract, and deliberate visual exceptions                              |
 | 1.1     | 2026-08-12 | Added the dark-mode and custom-theme option logic, including `system`/`light`/`dark` resolution and the semantic token profile model |
-| 1.0     | 2026-03-17 | Initial design system grounded in Home, Meal Plan, Grocery Lists, Stats, and Settings implementation                                  |
+| 1.0     | 2026-03-17 | Initial design system grounded in Home, Meal Plan, Grocery Lists, Stats, and Settings implementation                                 |
+
+
+### Touch target tokens
+
+Use `--touch-target-min` for standard 40px interactive targets and `--touch-target-compact` for compact 32px targets. Both are defined in `src/renderer/globals.css`.

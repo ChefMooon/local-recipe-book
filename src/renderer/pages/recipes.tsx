@@ -439,7 +439,7 @@ export default function RecipesPage() {
           <div className="flex w-full flex-col items-start gap-2 sm:w-auto sm:items-end">
             <div className="flex flex-wrap gap-2 sm:justify-end">
             <Button
-              className="rounded-[10px] border-[1.5px] border-cream-dark bg-white text-[0.82rem] font-bold text-text-muted shadow-sm hover:border-green hover:bg-white hover:text-green"
+              className="min-h-10 rounded-[10px] border-[1.5px] border-cream-dark bg-white text-sm font-bold text-text-muted shadow-sm hover:border-green hover:bg-white hover:text-green"
               disabled={writesLocked}
               onClick={() => { if (writesLocked) return; setShowIngest(true); }}
               size="sm"
@@ -448,7 +448,7 @@ export default function RecipesPage() {
             >
               Import from URL
             </Button>
-            <label aria-disabled={writesLocked} className={`inline-flex h-9 items-center justify-center rounded-[10px] border-[1.5px] border-cream-dark bg-white px-3 text-[0.82rem] font-bold text-text-muted shadow-sm transition-all ${writesLocked ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:border-green hover:bg-white hover:text-green"}`}>
+            <label aria-disabled={writesLocked} className={`inline-flex min-h-10 items-center justify-center rounded-[10px] border-[1.5px] border-cream-dark bg-white px-3 text-sm font-bold text-text-muted shadow-sm transition-all ${writesLocked ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:border-green hover:bg-white hover:text-green"}`}>
               Import JSON
               <input
                 className="hidden"
@@ -473,6 +473,7 @@ export default function RecipesPage() {
                 setShowAddModal(true);
               }}
               size="sm"
+              className="min-h-10"
               type="button"
               variant="default"
             >
@@ -482,6 +483,7 @@ export default function RecipesPage() {
               disabled={writesLocked || recipesQuery.isLoading}
               onClick={() => setShowExportModal(true)}
               size="sm"
+              className="min-h-10"
               type="button"
               variant="accent"
             >

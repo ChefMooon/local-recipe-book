@@ -71,6 +71,13 @@ Existing event surfaces use a `16px` card radius, `12px` connect-radio radius, `
 
 ## Layout & Responsive Breakpoints
 
+The shared AppShell collapses its desktop navigation at **768px and below**.
+Its JavaScript media query is `APP_SHELL_MOBILE_MEDIA_QUERY` in
+`src/renderer/lib/use-media-query.ts`; the matching CSS rules are in
+`src/renderer/components/layout/app-shell.module.css` and are guarded by a
+CSS/JavaScript parity test. Keep this shared-shell threshold distinct from the
+event-canvas breakpoints below.
+
 - Desktop toolbar: `>= 1024px`.
 - Compact toolbar: `601–1023px`; the query is `(max-width: 1023px)` in `MealEventPlanOverlay.tsx`.
 - Phone layout: `<= 600px`; the query is `(max-width: 600px)` in `src/renderer/lib/use-media-query.ts`.

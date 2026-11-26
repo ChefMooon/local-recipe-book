@@ -45,25 +45,27 @@ export function RecipeCard({
 
   return (
     <article
-      className={`rounded-card flex h-[168px] flex-col overflow-hidden border border-cream-dark bg-white px-3 pb-1.5 pt-2.5 shadow-sm transition-all sm:h-[180px] sm:px-4 sm:pb-2 sm:pt-3 ${selected ? "ring-2 ring-green ring-offset-2" : ""}`}
+      className={`rounded-card flex min-h-48 flex-col border border-cream-dark bg-white px-3 pb-2 pt-2.5 shadow-sm transition-all sm:px-4 sm:pt-3 ${selected ? "ring-2 ring-green ring-offset-2" : ""}`}
     >
       <div className="mb-1 flex items-center justify-between gap-2">
         {onToggleSelect ? (
-          <input
-            aria-label={`Select ${recipe.title}`}
-            checked={Boolean(selected)}
-            className="h-4 w-4 flex-shrink-0 rounded border-cream-dark text-green focus:ring-green"
-            onChange={() => onToggleSelect(recipe.id)}
-            type="checkbox"
-          />
+          <label className="flex min-h-10 min-w-10 flex-shrink-0 cursor-pointer items-center justify-center">
+            <input
+              aria-label={`Select ${recipe.title}`}
+              checked={Boolean(selected)}
+              className="h-4 w-4 rounded border-cream-dark text-green focus:ring-green"
+              onChange={() => onToggleSelect(recipe.id)}
+              type="checkbox"
+            />
+          </label>
         ) : null}
         <Link
-          className="line-clamp-2 flex-1 text-base font-semibold leading-tight text-text sm:text-lg"
+          className="flex min-h-10 flex-1 items-center text-base font-semibold leading-tight text-text sm:text-lg"
           to={`/recipes/${recipe.id}`}
         >
           {recipe.title}
         </Link>
-        <div className="flex flex-shrink-0 items-center gap-1.5">
+        <div className="flex flex-shrink-0 items-center gap-2">
           {onToggleFavourite ? (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -132,11 +134,11 @@ export function RecipeCard({
         sourceLabel={recipe.sourceLabel}
         sourceUrl={recipe.sourceUrl}
       />
-      <p className="mt-1.5 line-clamp-2 text-[13px] leading-snug text-text-muted sm:mt-2 sm:text-sm">
+      <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-text-muted sm:mt-2">
         {recipe.description || "No description"}
       </p>
       {showMeta ? (
-        <div className="mt-auto flex max-h-[3rem] flex-wrap gap-x-2.5 gap-y-0.5 overflow-hidden pt-1.5 text-[11px] font-medium sm:max-h-[3.25rem] sm:text-xs">
+        <div className="mt-auto flex flex-wrap gap-x-2.5 gap-y-1.5 pt-1.5 text-sm font-medium">
           {cuisineLabel ? (
             <span className="rounded-full bg-green-pale px-2 py-1 text-green">
               {cuisineLabel}

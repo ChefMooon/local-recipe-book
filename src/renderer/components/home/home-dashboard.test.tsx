@@ -164,7 +164,7 @@ describe("HomeDashboard upcoming meals", () => {
         return queryState({ trackedItems: 0, lowStock: 0, empty: 0, expiringSoon: 0, expired: 0 });
       }
 
-      if (queryKey[1] === "grocery-list") {
+      if (queryKey[0] === "grocery-list") {
         return queryState(null);
       }
 
@@ -189,6 +189,12 @@ describe("HomeDashboard upcoming meals", () => {
     );
 
     const dinnerHeading = await screen.findByText("Dinner");
+    expect(screen.getByText("No grocery list yet")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Create List" })).toHaveAttribute(
+      "href",
+      "/grocery-list"
+    );
+    expect(screen.queryByText("0% complete")).toBeNull();
     const dinnerGroup = dinnerHeading.parentElement;
 
     expect(dinnerGroup).not.toBeNull();

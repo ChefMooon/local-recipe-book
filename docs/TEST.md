@@ -8,8 +8,8 @@ It is a practical coverage map, not a line-by-line percentage report.
 ## Current Snapshot
 
 - Test runner: Vitest
-- Last full run: passing
-- Result: 174 test files, 1205 tests passed
+- Last full run: 2026-11-25, passing
+- Result: 204 test files, 1684 tests passed
 
 Command used:
 
@@ -23,10 +23,10 @@ Checks and their current state:
 | --- | --- | --- |
 | Build | `npm run build` | Runs in CI |
 | Lint | `npm run lint` | Runs in CI |
-| Test | `npm run test` | Runs in CI; 174 files, 1205 tests passing |
-| Typecheck | `npm run typecheck` | Local only; not in CI. Baseline: web 72 errors, node 51 errors, exit 1 |
+| Test | `npm run test` | Runs in CI; 204 files, 1684 tests passing (2026-11-25) |
+| Typecheck | `npm run typecheck` | Local only; not in CI. Web and node checks passed (2026-11-25) |
 
-- `npm run typecheck` runs `typecheck:web` (`tsconfig.web.json`) and `typecheck:node` (`tsconfig.node.json`) through `scripts/run-typecheck.mjs`. It fails until the baseline errors are fixed, so it is not a CI gate.
+- `npm run typecheck` runs `typecheck:web` (`tsconfig.web.json`) and `typecheck:node` (`tsconfig.node.json`) through `scripts/run-typecheck.mjs`. It is not a CI gate.
 - CI (`.github/workflows/ci.yml`) runs `npm run build`, `npm run lint` and `npm run test` on pull requests to `main`. It does not run typecheck or the page QA harness.
 
 ## Coverage Metrics Availability
@@ -97,6 +97,8 @@ Because of that, this document reports qualitative coverage by feature area.
 ## Page QA (`npm run qa:pages`)
 
 A local, manual page-level harness. It drives the global `playwright-cli` through a real browser against an isolated Hono API server on a temporary SQLite database, captures each route at several viewport sizes, and writes a verdict-first report. It is dependency-free (no Playwright package in the repo) and is not run by Vitest or CI.
+
+The page probe also emits warning findings for visible controls smaller than 40px (32px for icon-only compact controls), clipped text, and text below 14px. Warnings appear in the report but do not change the shot status or run verdict. These checks are limited to visible elements inside `main` or the app shell; hidden content is ignored, and inline text links are exempt from target-size checks. Review them alongside the screenshot because the probe cannot determine whether a compact target is appropriate for its context.
 
 Requirements:
 

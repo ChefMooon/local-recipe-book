@@ -521,7 +521,7 @@ async function runMatrixShot(
       }
       screenshot = posix(rel);
     }
-    return { ...base, status: findings.length > 0 ? "FIND" : "OK", findings, screenshot };
+    return { ...base, status: findings.some((finding) => finding.severity !== "warning") ? "FIND" : "OK", findings, screenshot };
   } finally {
     if (offline) {
       try {

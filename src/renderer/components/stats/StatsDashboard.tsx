@@ -59,7 +59,7 @@ type Props = {
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-3 text-[0.72rem] font-extrabold uppercase tracking-[0.12em] text-text-muted after:h-px after:flex-1 after:bg-[var(--chart-grid)] after:content-['']">
+    <div className="flex items-center gap-3 text-[0.875rem] font-extrabold uppercase tracking-[0.12em] text-text-muted after:h-px after:flex-1 after:bg-[var(--chart-grid)] after:content-['']">
       {children}
     </div>
   );
@@ -152,13 +152,13 @@ export function StatsDashboard({ stats, pantryPeriod = "30", onPantryPeriodChang
               <label className="text-sm font-semibold text-text-muted">Analysis period<select aria-label="Pantry analysis period" className="ml-2 rounded border border-border bg-card px-2 py-1 text-text" onChange={(event) => onPantryPeriodChange?.(event.target.value as "30" | "90" | "365" | "all")} value={pantryPeriod}><option value="30">30 days</option><option value="90">90 days</option><option value="365">365 days</option><option value="all">All available</option></select></label>
             </div>
             <div className="mt-5 grid gap-3 sm:grid-cols-5">
-              {[["Tracked", stats.pantry.summary.trackedItems], ["Low stock", stats.pantry.summary.lowStock], ["Empty", stats.pantry.summary.empty], ["Expiring", stats.pantry.summary.expiringSoon], ["Expired", stats.pantry.summary.expired]].map(([label, value]) => <div className="rounded border border-border bg-muted p-3" key={label as string}><span className="block text-xs font-semibold uppercase text-text-muted">{label}</span><strong className="mt-1 block font-serif text-2xl">{value}</strong></div>)}
+              {[["Tracked", stats.pantry.summary.trackedItems], ["Low stock", stats.pantry.summary.lowStock], ["Empty", stats.pantry.summary.empty], ["Expiring", stats.pantry.summary.expiringSoon], ["Expired", stats.pantry.summary.expired]].map(([label, value]) => <div className="rounded border border-border bg-muted p-3" key={label as string}><span className="block text-sm font-semibold uppercase text-text-muted">{label}</span><strong className="mt-1 block font-serif text-2xl">{value}</strong></div>)}
             </div>
             <div className="mt-5 grid gap-5 lg:grid-cols-2">
               <div><h3 className="font-semibold">Weekly depletion</h3>{stats.pantry.analysis.weeklyTrend.length ? <ul className="mt-2 space-y-2">{stats.pantry.analysis.weeklyTrend.slice(-8).map((entry) => <li className="flex justify-between text-sm" key={entry.weekLabel}><span>{entry.weekLabel}</span><strong>{entry.consumedQuantity}</strong></li>)}</ul> : <p className="mt-2 text-sm text-text-muted">No consumption events in this period.</p>}</div>
               <div><h3 className="font-semibold">Most used items</h3>{stats.pantry.analysis.topConsumed.length ? <ol className="mt-2 space-y-2">{stats.pantry.analysis.topConsumed.map((entry) => <li className="flex justify-between text-sm" key={entry.itemId}><span>{entry.itemName}</span><strong>{entry.quantity}</strong></li>)}</ol> : <p className="mt-2 text-sm text-text-muted">No ranked consumption data yet.</p>}</div>
             </div>
-            <p className="mt-4 text-xs text-text-muted" role="status">Data quality: {stats.pantry.analysis.dataQuality}. {stats.pantry.analysis.eventCount} inventory events included.</p>
+            <p className="mt-4 text-sm text-text-muted" role="status">Data quality: {stats.pantry.analysis.dataQuality}. {stats.pantry.analysis.eventCount} inventory events included.</p>
           </section>
         </>
       ) : null}

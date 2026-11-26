@@ -29,7 +29,7 @@ export function SourceBadge({
   sourceUrl,
   compact = false,
 }: SourceBadgeProps) {
-  const containerClasses = compact ? "flex items-center gap-1.5 text-[11px]" : "flex items-center gap-2 text-xs";
+  const containerClasses = compact ? "flex items-center gap-1.5 text-sm" : "flex items-center gap-2 text-sm";
   const badgeClasses = compact
     ? "rounded-full px-2 py-0.5 font-medium"
     : "rounded-full px-2 py-1 font-medium";

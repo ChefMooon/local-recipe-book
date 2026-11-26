@@ -61,7 +61,7 @@ function renderRecipeCard(recipe: RecipePayload) {
 }
 
 describe("RecipeCard layout", () => {
-  it("uses fixed card sizing and clamps description to 2 lines", () => {
+  it("lets long descriptions and metadata fit a content-sized card", () => {
     const { container } = renderRecipeCard({
       ...baseRecipe,
       description:
@@ -70,8 +70,8 @@ describe("RecipeCard layout", () => {
 
     const article = container.querySelector("article");
     expect(article).not.toBeNull();
-    expect(article).toHaveClass("h-[168px]");
-    expect(article).toHaveClass("sm:h-[180px]");
+    expect(article).toHaveClass("min-h-48");
+    expect(article).not.toHaveClass("overflow-hidden");
 
     const description = screen.getByText(/A long recipe description/i);
     expect(description).toHaveClass("line-clamp-2");
@@ -94,7 +94,7 @@ describe("RecipeCard layout", () => {
     expect(article?.querySelector("div.mt-auto")).toBeNull();
   });
 
-  it("shows metadata chips in a capped two-row section when metadata is present", () => {
+  it("shows readable metadata chips without clipping the metadata row", () => {
     const { container } = renderRecipeCard(baseRecipe);
 
     const article = container.querySelector("article");
@@ -102,11 +102,32 @@ describe("RecipeCard layout", () => {
     const articleQueries = within(article as HTMLElement);
 
     expect(metaSection).not.toBeNull();
-    expect(metaSection).toHaveClass("max-h-[3rem]");
-    expect(metaSection).toHaveClass("overflow-hidden");
-    expect(articleQueries.getByText("Manual")).toHaveClass("py-0.5");
+    expect(metaSection).not.toHaveClass("overflow-hidden");
+    expect(metaSection).toHaveClass("text-sm");
+    expect(articleQueries.getByText("Manual").parentElement).toHaveClass("text-sm");
     expect(articleQueries.getByText(/Prep/i)).toBeInTheDocument();
     expect(articleQueries.getByText(/Cook/i)).toBeInTheDocument();
+  });
+
+  it("keeps full recipe titles visible and selection input inside a 40px label target", () => {
+    const longTitle = "A Recipe Title That Is Long Enough to Wrap Across More Than Two Lines";
+    const onToggleSelect = vi.fn();
+    const { container } = render(
+      <MemoryRouter>
+        <RecipeCard onToggleSelect={onToggleSelect} recipe={{ ...baseRecipe, title: longTitle }} />
+      </MemoryRouter>
+    );
+
+    const titleLink = screen.getByRole("link", { name: longTitle });
+    expect(titleLink).toHaveClass("min-h-10");
+    expect(titleLink).not.toHaveClass("line-clamp-2");
+
+    const selection = screen.getByRole("checkbox", { name: `Select ${longTitle}` });
+    const selectionTarget = selection.closest("label");
+    expect(selectionTarget).toHaveClass("min-h-10", "min-w-10");
+    fireEvent.click(selectionTarget as HTMLElement);
+    expect(onToggleSelect).toHaveBeenCalledWith(baseRecipe.id);
+    expect(container.querySelector("article")).not.toHaveClass("overflow-hidden");
   });
 });
 

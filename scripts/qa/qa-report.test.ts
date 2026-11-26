@@ -70,6 +70,21 @@ describe("computeVerdict", () => {
     expect(computeVerdict([r], {})).toEqual({ verdict: "FINDINGS", exitCode: 2 });
   });
 
+  it("keeps warning-only shots at OK and a warning-only run CLEAN", () => {
+    const r = shot("a", "phone", "OK", {
+      findings: [
+        { kind: "touch-target-small", severity: "warning" },
+        { kind: "text-clipped", severity: "warning" },
+        { kind: "text-too-small", severity: "warning" },
+      ],
+    });
+    expect(r.status).toBe("OK");
+    expect(computeVerdict([r], {})).toEqual({ verdict: "CLEAN", exitCode: 0 });
+    expect(computeVerdict([
+      { ...r, findings: [...r.findings, { kind: "redirect" }] },
+    ], {})).toEqual({ verdict: "FINDINGS", exitCode: 2 });
+  });
+
   it("is FAILED/1 for FAIL, unexpected seeded skip, and harness flags", () => {
     expect(computeVerdict([shot("a", "phone", "FAIL")], {}).exitCode).toBe(1);
     expect(computeVerdict([shot("a", "phone", "skip", { expectedSkip: false })], {}).verdict).toBe(
@@ -136,6 +151,23 @@ describe("formatSummary", () => {
     expect(clean).toContain("build: n/a (--dev)");
     expect(clean).toContain("git: abc1234\n");
     expect(formatSummary(makeRun([], { build: { kind: "reused" } }))).toContain("build: reused");
+  });
+
+  it("lists ergonomics warnings in the findings summary", () => {
+    const text = formatSummary(makeRun([
+      shot("grocery-list", "phone", "OK", {
+        findings: [
+          { kind: "touch-target-small", message: "button.add is 36x38px", selectors: ["button.add"], severity: "warning" },
+          { kind: "text-clipped", message: "h2.title clips overflowing text", selectors: ["h2.title"], severity: "warning" },
+          { kind: "text-too-small", message: "span.muted uses 12px text", selectors: ["span.muted"], severity: "warning" },
+        ],
+      }),
+    ]));
+    expect(text).toContain("VERDICT: CLEAN");
+    expect(text).toContain("touch-target-small (1) [warning]");
+    expect(text).toContain("text-clipped (1) [warning]");
+    expect(text).toContain("text-too-small (1) [warning]");
+    expect(text).toContain("      - h2.title");
   });
 
   it("lists harness failures", () => {

@@ -49,6 +49,7 @@ export function isSnapshotQueryKey(queryKey: readonly unknown[]): boolean {
 
 function cloneWithoutPhotos<T>(value: T): T {
   if (Array.isArray(value)) return value.map(cloneWithoutPhotos) as T;
+  if (value instanceof Date) return new Date(value.getTime()) as T;
   if (value && typeof value === "object") {
     const clone: Record<string, unknown> = {};
     for (const [key, child] of Object.entries(value)) {

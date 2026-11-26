@@ -66,6 +66,15 @@ export interface Offender {
   rect: { left: number; right: number; top: number; bottom: number };
 }
 
+export interface ErgonomicsOffender {
+  desc: string;
+  selector: string;
+  width?: number;
+  height?: number;
+  fontSize?: number;
+  minimum?: number;
+}
+
 export interface ProbeResult {
   finalUrl: string;
   theme: string | null;
@@ -83,6 +92,11 @@ export interface ProbeResult {
     innerWidth: number;
     offenders: Offender[];
   };
+  ergonomics: {
+    touchTargetSmall: ErgonomicsOffender[];
+    textClipped: ErgonomicsOffender[];
+    textTooSmall: ErgonomicsOffender[];
+  };
 }
 
 export type FindingKind =
@@ -96,11 +110,16 @@ export type FindingKind =
   | "error-state"
   | "theme-mismatch"
   | "offline-banner-missing"
-  | "offline-content-empty";
+  | "offline-content-empty"
+  | "touch-target-small"
+  | "text-clipped"
+  | "text-too-small";
 
 export interface Finding {
   kind: FindingKind;
   message: string;
+  selectors?: string[];
+  severity?: "warning";
 }
 
 /** Console messages matching any of these are dropped. Comment each entry. */
@@ -200,7 +219,7 @@ const PROBE_TEMPLATE = String.raw`async page => {
       await page.getByRole("button", { name: "Go to next week" }).click({ timeout: 8000 });
     } else if (cfg.action === "open-nav") {
       await page.getByRole("button", { name: "Open navigation" }).click({ timeout: 8000 });
-      await page.waitForFunction(() => !!document.querySelector('[class*="mobileMenuOpen"]'), null, { timeout: 5000 }).catch(() => notes.push("mobile menu did not open"));
+      await page.waitForFunction(() => !!document.querySelector('[data-qa="mobile-menu"][data-open="true"]'), null, { timeout: 5000 }).catch(() => notes.push("mobile menu did not open"));
     }
   } catch (err) {
     notReady = "action " + cfg.action + " failed: " + String((err && err.message) || err).split("\n")[0];
@@ -285,8 +304,7 @@ const PROBE_TEMPLATE = String.raw`async page => {
     const iw = window.innerWidth;
     const inClosedMenu = el => {
       for (let n = el; n; n = n.parentElement) {
-        const c = typeof n.className === "string" ? n.className : "";
-        if (c.includes("mobileMenu") && !c.includes("mobileMenuOpen")) return true;
+        if (n.getAttribute("data-qa") === "mobile-menu" && n.getAttribute("data-open") !== "true") return true;
       }
       return false;
     };
@@ -302,6 +320,46 @@ const PROBE_TEMPLATE = String.raw`async page => {
       const text = (el.innerText || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40);
       return el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (cls ? "." + cls : "") + (text ? ' "' + text + '"' : "");
     };
+    const roots = [...new Set([main, document.querySelector('[data-qa="app-shell"]')].filter(Boolean))];
+    const inScope = el => roots.some(root => root === el || root.contains(el));
+    const isHidden = el => {
+      for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+        const style = getComputedStyle(n);
+        if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse" || (style.opacity !== "" && Number(style.opacity) === 0) || n.hasAttribute("hidden") || n.hasAttribute("inert") || n.getAttribute("aria-hidden") === "true") return true;
+        if (n.getAttribute("data-qa") === "mobile-menu" && n.getAttribute("data-open") !== "true") return true;
+      }
+      return false;
+    };
+    const selectorOf = el => el.id ? "#" + el.id : el.tagName.toLowerCase() + (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/).join(".") : "");
+    const touchTargetSmall = [];
+    const textClipped = [];
+    const textTooSmall = [];
+    const interactive = "button,a,input,select,textarea,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch]";
+    for (const el of document.querySelectorAll(interactive)) {
+      if (touchTargetSmall.length >= 8) break;
+      if (!inScope(el) || isHidden(el)) continue;
+      const style = getComputedStyle(el);
+      const isInlineLink = el.tagName === "A" && !el.hasAttribute("role") && style.display === "inline";
+      if (isInlineLink) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const hasVisibleText = (el.innerText || "").trim().length > 0;
+      const compactControl = !hasVisibleText && ["BUTTON", "A"].includes(el.tagName) || ["checkbox", "radio", "switch"].includes(el.getAttribute("role"));
+      const minimum = compactControl ? 32 : 40;
+      if (r.width < minimum || r.height < minimum) touchTargetSmall.push({ desc: describe(el), selector: selectorOf(el), width: Math.round(r.width), height: Math.round(r.height), minimum });
+    }
+    for (const el of document.querySelectorAll("main *, [data-qa='app-shell'] *")) {
+      if (!inScope(el) || isHidden(el)) continue;
+      const text = (el.innerText || el.textContent || "").trim();
+      if (!text) continue;
+      const style = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const clipped = (style.overflowX === "hidden" || style.overflowX === "clip" || style.overflowY === "hidden" || style.overflowY === "clip" || style.textOverflow === "ellipsis") && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
+      if (clipped && textClipped.length < 8) textClipped.push({ desc: describe(el), selector: selectorOf(el), width: Math.round(r.width), height: Math.round(r.height) });
+      const fontSize = Number.parseFloat(style.fontSize);
+      if (fontSize < 14 && textTooSmall.length < 8) textTooSmall.push({ desc: describe(el), selector: selectorOf(el), fontSize });
+    }
     const offenders = [];
     for (const el of document.querySelectorAll("body *")) {
       if (offenders.length >= 8) break;
@@ -327,6 +385,7 @@ const PROBE_TEMPLATE = String.raw`async page => {
         innerWidth: iw,
         offenders,
       },
+      ergonomics: { touchTargetSmall, textClipped, textTooSmall },
     };
   }, { tallCap: cfg.tallCap == null ? 20000 : cfg.tallCap });
 
@@ -441,6 +500,15 @@ export function classifyShot(
   }
   for (const text of probe.pageErrors ?? []) {
     findings.push({ kind: "page-error", message: text.slice(0, 300) });
+  }
+  for (const o of probe.ergonomics?.touchTargetSmall ?? []) {
+    findings.push({ kind: "touch-target-small", message: `${o.desc} is ${o.width}x${o.height}px (minimum ${o.minimum}px)`, selectors: [o.selector], severity: "warning" });
+  }
+  for (const o of probe.ergonomics?.textClipped ?? []) {
+    findings.push({ kind: "text-clipped", message: `${o.desc} clips overflowing text`, selectors: [o.selector], severity: "warning" });
+  }
+  for (const o of probe.ergonomics?.textTooSmall ?? []) {
+    findings.push({ kind: "text-too-small", message: `${o.desc} uses ${o.fontSize}px text (minimum 14px)`, selectors: [o.selector], severity: "warning" });
   }
   const sc = probe.overflow?.scroller;
   if (sc) {

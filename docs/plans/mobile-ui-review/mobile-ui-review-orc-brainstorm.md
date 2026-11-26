@@ -1,10 +1,10 @@
 ---
 name: Mobile UI Review
 type: brainstorm
-status: DRAFT
+status: PLANNED
 ready_for_planning: no
 created: 2026-11-23
-plans: []
+plans: [docs/plans/mobile-ui-review/mobile-ui-review-orc-plan.md]
 ---
 # Brainstorm Scope: Mobile UI Review
 

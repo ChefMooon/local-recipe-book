@@ -1,9 +1,16 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 
+import { APP_SHELL_MOBILE_MEDIA_QUERY } from "@/lib/use-media-query";
 import { AppShell } from "./app-shell";
 import styles from "./app-shell.module.css";
 
@@ -13,6 +20,7 @@ const platformMocks = vi.hoisted(() => ({
 const preloadMocks = vi.hoisted(() => ({
   preloadMealPlanRoute: vi.fn(() => Promise.resolve()),
 }));
+const mediaQueryListeners = new Set<(event: MediaQueryListEvent) => void>();
 
 vi.mock("@/lib/platform", () => ({
   getPlatform: () => ({ runtime: platformMocks.runtime }),
@@ -28,6 +36,11 @@ const setViewportWidth = (width: number) => {
     writable: true,
     value: width,
   });
+  mediaQueryListeners.forEach((listener) =>
+    listener({
+      matches: width <= Number(APP_SHELL_MOBILE_MEDIA_QUERY.match(/\d+/)?.[0]),
+    } as MediaQueryListEvent)
+  );
   window.dispatchEvent(new Event("resize"));
 };
 
@@ -35,6 +48,48 @@ describe("AppShell", () => {
   beforeEach(() => {
     platformMocks.runtime = "browser";
     vi.clearAllMocks();
+    mediaQueryListeners.clear();
+    window.matchMedia = vi.fn((query: string) => ({
+      matches:
+        query === APP_SHELL_MOBILE_MEDIA_QUERY &&
+        window.innerWidth <=
+          Number(APP_SHELL_MOBILE_MEDIA_QUERY.match(/\d+/)?.[0]),
+      media: query,
+      onchange: null,
+      addEventListener: (
+        _type: string,
+        listener: EventListenerOrEventListenerObject
+      ) => {
+        mediaQueryListeners.add(
+          listener as (event: MediaQueryListEvent) => void
+        );
+      },
+      addListener: (listener: Parameters<MediaQueryList["addListener"]>[0]) => {
+        if (listener) {
+          mediaQueryListeners.add(
+            listener as (event: MediaQueryListEvent) => void
+          );
+        }
+      },
+      removeEventListener: (
+        _type: string,
+        listener: EventListenerOrEventListenerObject
+      ) => {
+        mediaQueryListeners.delete(
+          listener as (event: MediaQueryListEvent) => void
+        );
+      },
+      removeListener: (
+        listener: Parameters<MediaQueryList["removeListener"]>[0]
+      ) => {
+        if (listener) {
+          mediaQueryListeners.delete(
+            listener as (event: MediaQueryListEvent) => void
+          );
+        }
+      },
+      dispatchEvent: () => true,
+    })) as typeof window.matchMedia;
 
     setViewportWidth(1280);
 
@@ -58,7 +113,9 @@ describe("AppShell", () => {
     );
 
     expect(screen.getByRole("banner")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Local Recipe Book" })).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Local Recipe Book" })
+    ).toBeTruthy();
   });
 
   it("shows header settings button on wide layouts", () => {
@@ -73,11 +130,14 @@ describe("AppShell", () => {
     const settingsLink = document.querySelector(`.${styles.settingsButton}`);
     expect(settingsLink).not.toBeNull();
     expect(settingsLink).toBeTruthy();
-    expect(settingsLink?.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(settingsLink?.querySelector("svg")).toHaveAttribute(
+      "aria-hidden",
+      "true"
+    );
   });
 
   it("hides header settings on narrow layouts and keeps settings in hamburger menu", () => {
-    setViewportWidth(900);
+    setViewportWidth(768);
 
     render(
       <MemoryRouter initialEntries={["/"]}>
@@ -96,11 +156,13 @@ describe("AppShell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
 
     expect(menu?.classList.contains(styles.mobileMenuOpen)).toBe(true);
-    expect(within(menu as HTMLElement).getByRole("link", { name: "Settings" })).toBeTruthy();
+    expect(
+      within(menu as HTMLElement).getByRole("link", { name: "Settings" })
+    ).toBeTruthy();
   });
 
   it("closes the mobile menu after navigating", () => {
-    setViewportWidth(900);
+    setViewportWidth(768);
 
     render(
       <MemoryRouter initialEntries={["/"]}>
@@ -115,10 +177,37 @@ describe("AppShell", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
     expect(menu?.classList.contains(styles.mobileMenuOpen)).toBe(true);
+    expect(
+      screen.getByRole("button", { name: "Close navigation" })
+    ).toHaveAttribute("aria-expanded", "true");
 
-    fireEvent.click(within(menu as HTMLElement).getByRole("link", { name: "Meal Plan" }));
+    fireEvent.click(
+      within(menu as HTMLElement).getByRole("link", { name: "Meal Plan" })
+    );
 
     expect(menu?.classList.contains(styles.mobileMenuOpen)).toBe(false);
+  });
+
+  it("closes the mobile navigation on Escape and returns focus to its trigger", () => {
+    setViewportWidth(390);
+
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <AppShell>
+          <div>content</div>
+        </AppShell>
+      </MemoryRouter>
+    );
+
+    const trigger = screen.getByRole("button", { name: "Open navigation" });
+    fireEvent.click(trigger);
+    const menu = screen.getByRole("navigation", { name: "Mobile navigation" });
+    fireEvent.focus(within(menu).getByRole("link", { name: "Home" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(menu.classList.contains(styles.mobileMenuOpen)).toBe(false);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(document.activeElement).toBe(trigger);
   });
 
   it("preloads Meal Plan immediately on focus without awaiting navigation", () => {
@@ -149,7 +238,9 @@ describe("AppShell", () => {
         </MemoryRouter>
       );
 
-      const mealPlanLink = screen.getAllByRole("link", { name: "Meal Plan" })[0];
+      const mealPlanLink = screen.getAllByRole("link", {
+        name: "Meal Plan",
+      })[0];
       fireEvent.pointerEnter(mealPlanLink, { pointerType: "touch" });
       expect(preloadMocks.preloadMealPlanRoute).not.toHaveBeenCalled();
 
@@ -210,7 +301,7 @@ describe("AppShell", () => {
 
   it("keeps custom window controls in narrow desktop electron layout with hamburger", () => {
     platformMocks.runtime = "electron";
-    setViewportWidth(900);
+    setViewportWidth(768);
 
     render(
       <MemoryRouter initialEntries={["/"]}>
@@ -220,15 +311,21 @@ describe("AppShell", () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByRole("button", { name: "Open navigation" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Minimize window" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Maximize window" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Open navigation" })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Minimize window" })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Maximize window" })
+    ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Close window" })).toBeTruthy();
   });
 
   it("does not render custom window controls in browser runtime", () => {
     platformMocks.runtime = "browser";
-    setViewportWidth(900);
+    setViewportWidth(768);
 
     render(
       <MemoryRouter initialEntries={["/"]}>
@@ -238,8 +335,12 @@ describe("AppShell", () => {
       </MemoryRouter>
     );
 
-    expect(screen.queryByRole("button", { name: "Minimize window" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Maximize window" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Minimize window" })
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Maximize window" })
+    ).toBeNull();
     expect(screen.queryByRole("button", { name: "Close window" })).toBeNull();
   });
 });

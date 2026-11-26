@@ -31,7 +31,7 @@ export function ServingsScaler(props: ServingsScalerProps) {
           <TooltipContent>Decrease servings</TooltipContent>
         </Tooltip>
         <input
-          className="w-16 rounded-[8px] border border-cream-dark bg-cream px-2 py-1 text-center font-semibold text-text outline-none transition-colors focus:border-green focus:ring-2 focus:ring-green/20"
+          className="h-10 w-16 rounded-[8px] border border-cream-dark bg-cream px-2 py-1 text-center font-semibold text-text outline-none transition-colors focus:border-green focus:ring-2 focus:ring-green/20"
           min={1}
           onChange={(event) =>
             props.onServingsChange(Math.max(1, Number(event.target.value) || 1))
@@ -47,7 +47,7 @@ export function ServingsScaler(props: ServingsScalerProps) {
           </TooltipTrigger>
           <TooltipContent>Increase servings</TooltipContent>
         </Tooltip>
-        <span className="text-[0.78rem] font-semibold text-text-muted">base: {props.baseServings}</span>
+        <span className="text-sm font-semibold text-text-muted">base: {props.baseServings}</span>
       </div>
       <UnitToggle onChange={props.onUnitModeChange} value={props.unitMode} />
     </div>

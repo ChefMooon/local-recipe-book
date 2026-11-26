@@ -113,7 +113,7 @@ export function RecipeSearchFilterCard({
           </select>
           <Button
             aria-label={`Sort ${sortOrder === "asc" ? "ascending" : "descending"}. Toggle order`}
-            className="h-10 min-w-[64px] px-2 text-xs"
+            className="h-10 min-w-[64px] px-2 text-sm"
             onClick={onSortOrderToggle}
             size="sm"
             type="button"

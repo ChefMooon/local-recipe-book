@@ -11,7 +11,7 @@ export function UnitToggle({ value, onChange }: UnitToggleProps) {
       {(["cup", "grams"] as const).map((mode) => (
         <button
           key={mode}
-          className={`rounded-[8px] px-3 py-1 text-[0.78rem] font-bold transition-colors ${
+          className={`min-h-10 rounded-[8px] px-3 py-2 text-sm font-bold transition-colors ${
             value === mode
               ? "bg-green text-white"
               : "text-text-muted hover:bg-green-pale hover:text-green"

@@ -29,9 +29,11 @@ export function ActivityHeatmap({ weeks, monthStarts }: Props) {
   } | null>(null);
 
   const monthLabels = useMemo(() => {
-    const entries = Object.entries(monthStarts);
-    return entries.reduce<Record<number, string>>((acc, [month, index]) => {
-      acc[index] = month;
+    const entries = Object.entries(monthStarts).sort((left, right) => left[1] - right[1]);
+    return entries.reduce<Record<number, { label: string; fullName: string }>>((acc, [month, index], entryIndex) => {
+      const nextIndex = entries[entryIndex + 1]?.[1];
+      const crowded = nextIndex !== undefined && nextIndex - index <= 2;
+      acc[index] = { label: crowded ? month.slice(0, 1) : month, fullName: month };
       return acc;
     }, {});
   }, [monthStarts]);
@@ -43,7 +45,11 @@ export function ActivityHeatmap({ weeks, monthStarts }: Props) {
           <div />
           {weeks.map((_, weekIndex) => (
             <div className={styles.monthCell} key={weekIndex}>
-              {monthLabels[weekIndex] ?? ""}
+              {monthLabels[weekIndex] ? (
+                <abbr title={monthLabels[weekIndex].fullName}>
+                  {monthLabels[weekIndex].label}
+                </abbr>
+              ) : null}
             </div>
           ))}
         </div>

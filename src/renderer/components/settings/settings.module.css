@@ -44,7 +44,7 @@
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--card);
-  font-size: 0.87rem;
+  font-size: 0.875rem;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -73,6 +73,7 @@
   align-items: center;
   gap: 0.9rem;
   width: 100%;
+  min-height: var(--touch-target-min);
   padding: 0;
   border: 0;
   background: transparent;
@@ -85,7 +86,7 @@
 }
 
 .sectionLabel {
-  font-size: 0.76rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -261,7 +262,7 @@
 .fieldHint {
   margin: -0.1rem 0 0;
   color: var(--text-muted);
-  font-size: 0.82rem;
+  font-size: 0.875rem;
   line-height: 1.45;
 }
 
@@ -664,24 +665,37 @@
 
 .switch {
   position: relative;
-  width: 36px;
-  height: 20px;
+  width: 48px;
+  height: var(--touch-target-compact);
   border: 0;
   border-radius: 999px;
-  background: var(--border);
+  background: transparent;
   cursor: pointer;
   flex-shrink: 0;
   transition: background 0.15s ease;
 }
 
+.switch::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  transition: background 0.15s ease;
+}
+
 .switchChecked {
+  background: transparent;
+}
+
+.switchChecked::before {
   background: var(--green);
 }
 
 .switchThumb {
   position: absolute;
-  top: 2px;
-  left: 2px;
+  top: 8px;
+  left: 8px;
   width: 16px;
   height: 16px;
   border-radius: 999px;
@@ -690,7 +704,7 @@
 }
 
 .switchChecked .switchThumb {
-  left: 18px;
+  left: 24px;
 }
 
 .regionWrap {
@@ -1616,7 +1630,7 @@
 
 .settingsSearch label {
   color: var(--text-muted);
-  font-size: 0.76rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;

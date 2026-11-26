@@ -9,6 +9,8 @@
 
 :root {
   --app-titlebar-height: 64px;
+  --touch-target-min: 40px;
+  --touch-target-compact: 32px;
   --app-safe-area-top: env(safe-area-inset-top, 0px);
   --app-header-height: calc(var(--app-titlebar-height) + var(--app-safe-area-top));
   --green: #3b5e45;

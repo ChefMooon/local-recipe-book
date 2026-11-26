@@ -20,7 +20,7 @@ export function TopIngredientsList({ ingredients }: Props) {
         <div className="flex flex-wrap gap-2">
           {ingredients.map((item) => (
             <span
-              className="rounded-full px-3 py-1 text-xs font-semibold text-white"
+              className="rounded-full px-3 py-1 text-sm font-semibold text-white"
               key={item.ingredient}
               style={{
                 background: `rgba(59, 94, 69, ${getOpacity(item.count)})`,
@@ -28,7 +28,7 @@ export function TopIngredientsList({ ingredients }: Props) {
               title={`×${item.count}`}
             >
               {item.ingredient}
-              <span className="ml-1.5 opacity-75">×{item.count}</span>
+              <span className="ml-1.5 text-sm opacity-75">×{item.count}</span>
             </span>
           ))}
         </div>

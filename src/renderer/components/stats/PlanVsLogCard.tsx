@@ -14,7 +14,7 @@ export function PlanVsLogCard({
       <h2 className="font-serif text-lg font-bold text-text">
         Planning Rhythm (30 days)
       </h2>
-      <p className="mt-1 text-xs font-medium text-text-muted">
+      <p className="mt-1 text-sm font-medium text-text-muted">
         Meal activity drawn directly from your recent calendar entries
       </p>
 
@@ -23,7 +23,7 @@ export function PlanVsLogCard({
           <p className="font-serif text-4xl font-bold text-green">
             {avgMealsPerActiveDay.toFixed(1)}
           </p>
-          <p className="text-xs font-medium text-text-muted">meals per active day</p>
+          <p className="text-sm font-medium text-text-muted">meals per active day</p>
         </div>
         <div className="flex flex-col gap-1 text-sm font-medium text-text-muted">
           <span>{totalMeals} meals</span>

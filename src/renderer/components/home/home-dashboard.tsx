@@ -673,7 +673,7 @@ export function HomeDashboard() {
                         variant="outline"
                       >
                         <Link to="/grocery-list">
-                          <span>Full List</span>
+                          <span>{groceryList ? "Full List" : "Create List"}</span>
                           <ArrowRight aria-hidden="true" size={16} weight="regular" />
                         </Link>
                       </Button>
@@ -682,7 +682,10 @@ export function HomeDashboard() {
                     <div className={styles.grocerySummary}>
                       <div>
                         <div className={styles.groceryListName}>
-                          {groceryList?.name ?? "Loading this week's list"}
+                          {groceryList?.name ??
+                            (groceryListQuery.isLoading
+                              ? "Loading this week's list"
+                              : "No grocery list yet")}
                         </div>
                         <div className={styles.groceryMeta}>
                           {groceryList
@@ -692,12 +695,15 @@ export function HomeDashboard() {
                                 month: "short",
                                 day: "numeric",
                               })} · ${groceryList.totalItems} items`
-                            : "Fetching current list"}
+                            : groceryListQuery.isLoading
+                              ? "Fetching current list"
+                              : "Create a list to keep ingredients organized"}
                         </div>
                       </div>
 
-                      <div>
-                        <div className={styles.groceryStatRow}>
+                      {groceryList ? (
+                        <div>
+                          <div className={styles.groceryStatRow}>
                           <div>
                             <span className={styles.groceryStatBig}>
                               {groceryList?.checkedCount ?? 0}
@@ -732,6 +738,7 @@ export function HomeDashboard() {
                           {groceryList?.completionPercentage ?? 0}% complete
                         </div>
                       </div>
+                      ) : null}
                     </div>
                   </div>
                 ) : null}

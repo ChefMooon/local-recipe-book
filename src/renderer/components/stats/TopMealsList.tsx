@@ -16,7 +16,7 @@ export function TopMealsList({ meals }: Props) {
         <ol className="flex flex-col gap-3">
           {meals.map((meal, index) => (
             <li className="flex items-center gap-3" key={meal.mealName}>
-              <span className="w-5 text-right text-xs font-bold text-text-muted">
+              <span className="w-5 text-right text-sm font-bold text-text-muted">
                 {index + 1}
               </span>
               <div className="flex-1">
@@ -24,7 +24,7 @@ export function TopMealsList({ meals }: Props) {
                   <span className="text-sm font-semibold text-text">
                     {meal.mealName}
                   </span>
-                  <span className="text-xs font-bold text-green">
+                  <span className="text-sm font-bold text-green">
                     ×{meal.count}
                   </span>
                 </div>

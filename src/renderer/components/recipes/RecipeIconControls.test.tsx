@@ -52,9 +52,15 @@ describe("recipe icon controls", () => {
 
     const decreaseButton = screen.getByRole("button", { name: "Decrease servings" });
     const increaseButton = screen.getByRole("button", { name: "Increase servings" });
+    const servingInput = screen.getByRole("spinbutton");
+    const cupButton = screen.getByRole("button", { name: "Cup" });
+    const gramsButton = screen.getByRole("button", { name: "Grams" });
 
     expect(decreaseButton).toHaveClass("h-8", "w-8");
     expect(increaseButton).toHaveClass("h-8", "w-8");
+    expect(servingInput).toHaveClass("h-10");
+    expect(cupButton).toHaveClass("min-h-10", "text-sm");
+    expect(gramsButton).toHaveClass("min-h-10", "text-sm");
     expect(decreaseButton.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(increaseButton.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
 

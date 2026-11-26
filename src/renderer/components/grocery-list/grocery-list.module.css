@@ -34,7 +34,8 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  font-size: 0.82rem;
+  min-height: var(--touch-target-min);
+  font-size: 0.875rem;
   font-weight: 700;
   background: var(--orange);
   color: var(--white);
@@ -59,7 +60,7 @@
 }
 
 .sectionLabel {
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -86,7 +87,8 @@
 }
 
 .filterTab {
-  font-size: 0.75rem;
+  min-height: var(--touch-target-min);
+  font-size: 0.875rem;
   font-weight: 700;
   padding: 0.3rem 0.75rem;
   border-radius: 99px;
@@ -205,6 +207,8 @@
   cursor: pointer;
   font-size: 0.9rem;
   opacity: 0.6;
+  min-width: var(--touch-target-compact);
+  min-height: var(--touch-target-compact);
   padding: 2px;
 }
 
@@ -224,12 +228,12 @@
 .quickCardDate,
 .quickCardMeta,
 .quickCardPct {
-  font-size: 0.7rem;
+  font-size: 0.875rem;
   color: var(--text-muted);
 }
 
 .quickCardMeta {
-  font-size: 0.68rem;
+  font-size: 0.875rem;
 }
 
 .quickCardProgress {
@@ -248,12 +252,12 @@
 
 .quickCardPct {
   margin-top: 0.15rem;
-  font-size: 0.65rem;
+  font-size: 0.875rem;
   font-weight: 700;
 }
 
 .quickEmpty {
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   color: var(--text-muted);
   padding: 1rem 0;
   font-style: italic;
@@ -284,7 +288,7 @@
 }
 
 .sidebarTitle {
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -292,7 +296,7 @@
 }
 
 .sidebarCount {
-  font-size: 0.7rem;
+  font-size: 0.875rem;
   font-weight: 700;
   color: var(--text-muted);
   background: var(--cream-dark);
@@ -332,6 +336,7 @@
 .listRowSelect {
   flex: 1;
   min-width: 0;
+  min-height: var(--touch-target-min);
   padding: 0;
   border: none;
   background: transparent;
@@ -341,7 +346,7 @@
 }
 
 .listRowName {
-  font-size: 0.82rem;
+  font-size: 0.875rem;
   font-weight: 700;
   color: var(--text);
   white-space: nowrap;
@@ -350,7 +355,7 @@
 }
 
 .listRowMeta {
-  font-size: 0.68rem;
+  font-size: 0.875rem;
   color: var(--text-muted);
 }
 
@@ -359,8 +364,8 @@
   border: none;
   cursor: pointer;
   font-size: 0.75rem;
-  min-width: 32px;
-  min-height: 32px;
+  min-width: var(--touch-target-compact);
+  min-height: var(--touch-target-compact);
   padding: 2px;
   opacity: 0.5;
   flex-shrink: 0;
@@ -372,7 +377,7 @@
 }
 
 .listRowPct {
-  font-size: 0.68rem;
+  font-size: 0.875rem;
   font-weight: 700;
   color: var(--green);
   flex-shrink: 0;
@@ -451,6 +456,7 @@
   align-items: center;
   gap: 0.35rem;
   min-width: 0;
+  min-height: var(--touch-target-min);
   padding: 0;
   border: none;
   background: transparent;
@@ -465,7 +471,7 @@
   align-items: center;
   gap: 0.35rem;
   min-width: 0;
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   font-weight: 700;
   color: var(--text-muted);
   background: var(--cream);
@@ -478,7 +484,7 @@
 
 .editorMetaChipLabel {
   flex-shrink: 0;
-  font-size: 0.64rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -503,7 +509,7 @@
 .btnAddItem {
   box-sizing: border-box;
   min-height: 42px;
-  font-size: 0.78rem;
+  font-size: 0.875rem;
   font-weight: 700;
   background: var(--green);
   color: #fffdf8;
@@ -568,7 +574,7 @@
 }
 
 .progressLabel {
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   font-weight: 700;
   color: var(--text-muted);
   white-space: nowrap;
@@ -589,7 +595,7 @@
 }
 
 .listNotesLabel {
-  font-size: 0.68rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -691,13 +697,25 @@
 .itemCheck {
   width: 16px;
   height: 16px;
+  margin: 0;
   cursor: pointer;
   accent-color: var(--green);
   flex-shrink: 0;
 }
 
+.itemCheckTarget {
+  display: inline-grid;
+  flex: 0 0 var(--touch-target-min);
+  width: var(--touch-target-min);
+  height: var(--touch-target-min);
+  place-items: center;
+  cursor: pointer;
+}
+
 .itemNameInput {
-  font-size: 0.85rem;
+  box-sizing: border-box;
+  min-height: var(--touch-target-min);
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--text);
   border: none;
@@ -732,7 +750,9 @@
 }
 
 .itemQtyInput {
-  font-size: 0.75rem;
+  box-sizing: border-box;
+  min-height: var(--touch-target-min);
+  font-size: 0.875rem;
   width: 48px;
   padding: 0.2rem 0.35rem;
   border: 1.5px solid var(--cream-dark);
@@ -742,7 +762,9 @@
 }
 
 .itemUnitSelect {
-  font-size: 0.72rem;
+  box-sizing: border-box;
+  min-height: var(--touch-target-min);
+  font-size: 0.875rem;
   padding: 0.2rem 0.25rem;
   border: 1.5px solid var(--cream-dark);
   border-left: none;
@@ -753,7 +775,9 @@
 }
 
 .itemCatSelect {
-  font-size: 0.7rem;
+  box-sizing: border-box;
+  min-height: var(--touch-target-min);
+  font-size: 0.875rem;
   padding: 0.2rem 0.35rem;
   border: 1.5px solid var(--cream-dark);
   border-radius: 6px;
@@ -766,11 +790,13 @@
 .sortSelect {
   min-width: 85px;
   width: 85px;
+  min-height: var(--touch-target-min);
 }
 
 .groupSelect {
   min-width: 128px;
   width: 128px;
+  min-height: var(--touch-target-min);
 }
 
 .selectStack {
@@ -788,7 +814,7 @@
 }
 
 .compactSelectLabel {
-  font-size: 0.68rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -879,8 +905,8 @@
   border: none;
   cursor: pointer;
   color: var(--text-muted);
-  min-width: 32px;
-  min-height: 32px;
+  min-width: var(--touch-target-compact);
+  min-height: var(--touch-target-compact);
   padding: 2px 5px;
   border-radius: 4px;
   line-height: 1;
@@ -936,7 +962,7 @@
 }
 
 .itemExtraLabel {
-  font-size: 0.62rem;
+  font-size: 0.875rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -944,7 +970,9 @@
 }
 
 .itemExtraInput {
-  font-size: 0.78rem;
+  box-sizing: border-box;
+  min-height: var(--touch-target-min);
+  font-size: 0.875rem;
   padding: 0.3rem 0.6rem;
   border: 1.5px solid var(--cream-dark);
   border-radius: 7px;
@@ -1132,7 +1160,7 @@
 
 .btnGhost {
   min-height: 2.5rem;
-  font-size: 0.82rem;
+  font-size: 0.875rem;
   font-weight: 700;
   background: var(--card);
   border: 1.5px solid var(--cream-dark);
@@ -1197,6 +1225,13 @@
   .prepEditorHeader .editorNameInput {
     min-height: 3.25rem;
     white-space: pre-wrap;
+  }
+
+  .editorName {
+    display: block;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   .prepEditorHeader .editorHeaderActions {
@@ -1281,5 +1316,27 @@
   .groupSelect {
     min-width: 0;
     width: 100%;
+  }
+
+  .editorAddRow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .editorAddRow .itemCatSelect {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    min-height: var(--touch-target-min);
+  }
+
+  .editorAddInput {
+    min-width: 0;
+    min-height: var(--touch-target-min);
+  }
+
+  .btnAddItem {
+    min-height: var(--touch-target-min);
   }
 }

@@ -45,21 +45,21 @@ export function CuisineChart({ data }: Props) {
             axisLine={false}
             dataKey="cuisine"
             interval={0}
-            tick={{ fontSize: 10, fill: "var(--chart-axis)" }}
+            tick={{ fontSize: 14, fill: "var(--chart-axis)" }}
             tickLine={false}
             textAnchor="end"
           />
           <YAxis
             allowDecimals={false}
             axisLine={false}
-            tick={{ fontSize: 10, fill: "var(--chart-muted)" }}
+            tick={{ fontSize: 14, fill: "var(--chart-muted)" }}
             tickLine={false}
           />
           <Tooltip
             contentStyle={{
               borderRadius: 8,
               border: "1px solid var(--chart-grid)",
-              fontSize: 12,
+              fontSize: 14,
               background: "var(--chart-tooltip)",
               color: "var(--foreground)",
             }}

@@ -10,6 +10,15 @@ All notable changes to this project will be documented in this file.
 - Long event canvas steps are clamped to two lines with inline More and Less controls.
 - Event plans now support plain-text notes that save automatically when you leave the editor.
 
+### Changed
+
+- Improved mobile empty-home, dashboard, meal-plan, stats, settings, and connect readability and control sizing; preserved horizontal scrolling for dense heatmap cells.
+- Improved mobile grocery, prep-list, and pantry layouts so long names, controls, and list forms fit the viewport.
+- Improved recipe browsing and detail layouts with readable metadata, larger touch targets, and full long-title wrapping.
+- Increased shared page-header eyebrow size and contrast for mobile readability.
+- Consolidated AppShell mobile navigation at the shared 768px breakpoint and
+  improved its keyboard close and focus-return behavior.
+
 ## [1.3.2] - 2026-09-22
 
 ### Fixed

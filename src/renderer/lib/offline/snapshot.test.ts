@@ -48,6 +48,9 @@ describe("offline snapshots", () => {
       nested: [{ photoUrl: "data:image/png;base64,nested-url", photoDataUrl: "data:image/png;base64,nested", title: "data: Soup" }],
     };
     source.setQueryData(["recipes", "all"], [live]);
+    source.setQueryData(["meals", "week", "2026-11-23", "2026-11-30"], [
+      { id: "meal-1", date: new Date("2026-11-25T12:00:00.000Z"), name: "Soup" },
+    ]);
     source.setQueryData(["pantry", "all"], ["not saved"]);
     source.setQueryData(["grocery-lists"], ["lists"]);
     source.getQueryCache().build(source, { queryKey: ["prep-lists"] });
@@ -65,6 +68,7 @@ describe("offline snapshots", () => {
     const stored = await storage.get<{ state: { queries: Array<{ queryKey: unknown[]; state: { data: unknown } }> } }>("snapshot:scope-a");
     expect(stored?.state.queries.map((query) => query.queryKey)).toEqual([
       ["recipes", "all"],
+      ["meals", "week", "2026-11-23", "2026-11-30"],
       ["grocery-lists"],
     ]);
     expect(stored?.state.queries.find((query) => query.queryKey[0] === "recipes")?.state.data).toEqual([
@@ -75,6 +79,9 @@ describe("offline snapshots", () => {
         nested: [{ photoUrl: null, photoDataUrl: null, title: "data: Soup" }],
       },
     ]);
+    const storedMeals = stored?.state.queries.find((query) => query.queryKey[0] === "meals")?.state.data as Array<{ date: Date }>;
+    expect(storedMeals[0]?.date).toBeInstanceOf(Date);
+    expect(storedMeals[0]?.date.getFullYear()).toBe(2026);
 
     const restoredClient = new QueryClient();
     expect(await restoreSnapshot(storage, "scope-b", restoredClient)).toEqual({ restored: false, lastSyncedAt: null });
@@ -82,6 +89,14 @@ describe("offline snapshots", () => {
     expect(restoredClient.getQueryData(["recipes", "all"])).toEqual(
       stored?.state.queries.find((query) => query.queryKey[0] === "recipes")?.state.data,
     );
+    const restoredMeals = restoredClient.getQueryData<Array<{ date: Date }>>([
+      "meals",
+      "week",
+      "2026-11-23",
+      "2026-11-30",
+    ]);
+    expect(restoredMeals?.[0]?.date).toBeInstanceOf(Date);
+    expect(restoredMeals?.[0]?.date.getFullYear()).toBe(2026);
   });
 
   it("deletes unsupported snapshots and clears all records", async () => {

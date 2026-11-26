@@ -38,14 +38,14 @@ export function WeeklyTrendChart({ data }: Props) {
           />
           <XAxis
             dataKey="weekLabel"
-            tick={{ fontSize: 10, fill: "var(--chart-muted)" }}
+            tick={{ fontSize: 14, fill: "var(--chart-muted)" }}
             tickLine={false}
             axisLine={false}
             interval={2}
           />
           <YAxis
             allowDecimals={false}
-            tick={{ fontSize: 10, fill: "var(--chart-muted)" }}
+            tick={{ fontSize: 14, fill: "var(--chart-muted)" }}
             tickLine={false}
             axisLine={false}
           />
@@ -53,7 +53,7 @@ export function WeeklyTrendChart({ data }: Props) {
             contentStyle={{
               borderRadius: 8,
               border: "1px solid var(--chart-grid)",
-              fontSize: 12,
+              fontSize: 14,
               background: "var(--chart-tooltip)",
               color: "var(--foreground)",
             }}

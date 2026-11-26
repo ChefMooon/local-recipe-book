@@ -248,7 +248,7 @@
   gap: 0.75rem;
   margin: 1.25rem 0 0.8rem;
   color: var(--text-muted);
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -316,7 +316,7 @@
 
 .upcomingGroupWeekday {
   color: var(--foreground);
-  font-size: 0.76rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -324,7 +324,7 @@
 
 .upcomingGroupDate {
   color: var(--muted-foreground);
-  font-size: 0.68rem;
+  font-size: 0.875rem;
   font-weight: 700;
 }
 
@@ -342,7 +342,7 @@
 .upcomingMealTypeTitle {
   margin-bottom: 0.3rem;
   color: var(--muted-foreground);
-  font-size: 0.62rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -375,7 +375,7 @@
 }
 
 .upcomingMealName {
-  font-size: 0.82rem;
+  font-size: 0.875rem;
   font-weight: 700;
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -426,7 +426,7 @@
 
 .upcomingEmptyMessage {
   color: var(--text-muted);
-  font-size: 0.84rem;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -456,13 +456,13 @@
 }
 
 .cardActionButton {
-  min-height: 2rem;
+  min-height: var(--touch-target-min);
   padding-inline: 0.8rem;
   border-radius: 10px;
   border-color: rgba(59, 94, 69, 0.22);
   background: var(--white);
   box-shadow: none;
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.02em;
   line-height: 1;
@@ -482,7 +482,8 @@
 }
 
 .heatmapWrap {
-  width: fit-content;
+  width: 100%;
+  overflow-x: auto;
 }
 
 .heatmapMonthRow {
@@ -494,7 +495,7 @@
 
 .monthCell {
   color: var(--text-muted);
-  font-size: 0.58rem;
+  font-size: 0.875rem;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -512,7 +513,7 @@
   justify-content: flex-end;
   padding-right: 2px;
   color: var(--text-muted);
-  font-size: 0.55rem;
+  font-size: 0.875rem;
   font-weight: 700;
 }
 
@@ -539,7 +540,7 @@
 
 .legendLabel {
   color: var(--text-muted);
-  font-size: 0.58rem;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -566,7 +567,7 @@
 .groceryMeta {
   margin-top: 0.15rem;
   color: var(--text-muted);
-  font-size: 0.73rem;
+  font-size: 0.875rem;
   font-weight: 500;
 }
 
@@ -588,13 +589,13 @@
 .groceryStatLabel {
   margin-left: 0.35rem;
   color: var(--text-muted);
-  font-size: 0.78rem;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
 .groceryPct {
   color: var(--text-muted);
-  font-size: 0.78rem;
+  font-size: 0.875rem;
   font-weight: 700;
 }
 
