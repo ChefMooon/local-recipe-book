@@ -113,7 +113,9 @@ describe("ModalShell", () => {
     );
 
     const dialog = screen.getByRole("dialog", { name: "Wide dialog" });
-    expect(dialog).toHaveStyle({ width: "min(1100px, calc(100vw - 2rem))" });
+    expect(dialog).toHaveStyle({
+      width: "min(100%, min(1100px, calc(100vw - 2rem)))",
+    });
     expect(screen.queryByRole("button", { name: "Hidden action" })).not.toBeInTheDocument();
   });
 });

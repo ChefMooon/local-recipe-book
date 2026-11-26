@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -232,5 +232,52 @@ describe("HomeDashboard upcoming meals", () => {
     expect(mealTypeGroups?.textContent?.indexOf("Lunch")).toBeLessThan(
       mealTypeGroups?.textContent?.indexOf("Dinner") ?? -1
     );
+  });
+
+  it("shows inspected meal activity day details on keyboard focus and tap", async () => {
+    useQueryMock.mockImplementation(({ queryKey }: { queryKey: string[] }) => {
+      if (queryKey[0] === "pantry") {
+        return queryState(null);
+      }
+
+      if (queryKey[0] === "grocery-list") {
+        return queryState(null);
+      }
+
+      if (queryKey[1] === "heatmap") {
+        return queryState({
+          weeks: [
+            [
+              { date: "2026-08-10", meals: 3, isFuture: false },
+              { date: "2026-08-11", meals: 0, isFuture: true },
+            ],
+          ],
+          monthStarts: { Aug: 0 },
+        });
+      }
+
+      return queryState({ days: 7, from: "2026-08-10", to: "2026-08-16", meals: [] });
+    });
+
+    render(
+      <MemoryRouter>
+        <HomeDashboard />
+      </MemoryRouter>
+    );
+
+    const cell = await screen.findByRole("button", {
+      name: "Aug 10, 2026: 3 meals",
+    });
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe("");
+
+    fireEvent.focus(cell);
+    expect(status.textContent).toBe("Aug 10, 2026 — 3 meals");
+
+    fireEvent.blur(cell);
+    expect(status.textContent).toBe("");
+
+    fireEvent.click(cell);
+    expect(status.textContent).toBe("Aug 10, 2026 — 3 meals");
   });
 });

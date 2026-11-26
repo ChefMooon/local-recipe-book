@@ -205,17 +205,19 @@
   width: min(calc(var(--meal-bank-panel-width) + var(--meal-bank-handle-size)), calc(100vw - 1rem));
   max-height: var(--meal-bank-side-max-height);
 }
-.mealBankRight { right: 0; flex-direction: row; }
-.mealBankLeft { left: 0; flex-direction: row-reverse; }
+.mealBankRight { right: 0; padding-right: env(safe-area-inset-right, 0px); flex-direction: row; }
+.mealBankLeft { left: 0; padding-left: env(safe-area-inset-left, 0px); flex-direction: row-reverse; }
 .mealBankBottom {
+  --meal-bank-handle-size: var(--touch-target-min);
   left: 0; right: 0; bottom: 0; margin-inline: auto;
   flex-direction: column; align-items: stretch;
   width: min(34rem, calc(100vw - 2.5rem));
   height: var(--meal-bank-bottom-height);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
-.mealBankCollapsed.mealBankRight { transform: translate3d(calc(100% - var(--meal-bank-handle-size)), 0, 0); }
-.mealBankCollapsed.mealBankLeft { transform: translate3d(calc(-100% + var(--meal-bank-handle-size)), 0, 0); }
-.mealBankCollapsed.mealBankBottom { transform: translate3d(0, calc(100% - var(--meal-bank-handle-size)), 0); }
+.mealBankCollapsed.mealBankRight { transform: translate3d(calc(100% - var(--meal-bank-handle-size) - env(safe-area-inset-right, 0px)), 0, 0); }
+.mealBankCollapsed.mealBankLeft { transform: translate3d(calc(-100% + var(--meal-bank-handle-size) + env(safe-area-inset-left, 0px)), 0, 0); }
+.mealBankCollapsed.mealBankBottom { transform: translate3d(0, calc(100% - var(--meal-bank-handle-size) - env(safe-area-inset-bottom, 0px)), 0); }
 
 .mealBankHandle {
   pointer-events: auto; position: relative; z-index: 2; flex: 0 0 auto;
@@ -242,6 +244,7 @@
 .mealBankAnimated.mealBankCollapsed .mealBankPanel { transition: opacity var(--meal-bank-fade-duration) ease, visibility 0s linear var(--meal-bank-slide-duration); }
 .mealBankPanelHeader { flex: 0 0 auto; padding: 0.8rem 0.9rem 0.6rem; }
 .mealBankPanelBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 0.9rem 0.9rem; }
+.mealBankBottom .mealBankPanelBody { padding-bottom: max(0.9rem, env(safe-area-inset-bottom, 0px)); }
 .mealBankDropActive .mealBankPanel { outline: 3px solid rgba(59, 94, 69, 0.22); outline-offset: -3px; box-shadow: 0 18px 42px rgba(59, 94, 69, 0.2); }
 .mealBankDragTarget .mealBankHandle { transform: scale(1.12); border-color: var(--green); box-shadow: 0 0 0 3px rgba(59, 94, 69, 0.18), var(--shadow); }
 .mealBankDropActive .mealBankHandle { border-color: var(--green); box-shadow: 0 0 0 3px rgba(59, 94, 69, 0.22), var(--shadow); }
@@ -321,13 +324,15 @@
 
 .mealBankAddMenuItem {
   width: 100%;
+  min-height: var(--touch-target-min);
   border: none;
   border-radius: 8px;
   background: transparent;
   color: var(--text);
   cursor: pointer;
-  display: block;
-  font-size: 0.77rem;
+  display: flex;
+  align-items: center;
+  font-size: 0.875rem;
   font-weight: 700;
   padding: 0.42rem 0.55rem;
   text-align: left;
@@ -417,8 +422,10 @@
 }
 
 .mealBankActionBtn {
-  width: 30px;
-  height: 30px;
+  width: var(--touch-target-compact);
+  height: var(--touch-target-compact);
+  min-width: var(--touch-target-compact);
+  min-height: var(--touch-target-compact);
   flex: 0 0 auto;
   display: grid;
   place-items: center;
@@ -456,14 +463,30 @@
 }
 
 .mealBankScheduleButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: var(--touch-target-compact);
   border-radius: 999px;
-  border: 1px solid var(--cream-dark);
+  border: 1px solid color-mix(in srgb, var(--meal-type-color, var(--border)) 55%, var(--border));
   background: var(--card);
-  color: var(--text-muted);
+  color: var(--text);
   cursor: pointer;
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 800;
-  padding: 0.28rem 0.55rem;
+  padding: 0.28rem 0.6rem;
+}
+
+.mealBankScheduleButton:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.mealBankScheduleDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2442,7 +2465,6 @@
   animation: slideUp 0.2s ease;
   display: flex;
   flex-direction: column;
-  max-height: 90vh;
 }
 
 @keyframes slideUp {
@@ -2613,6 +2635,7 @@
   color: var(--text-muted);
   cursor: pointer;
   display: flex;
+  min-height: var(--touch-target-min);
   font-size: 0.72rem;
   font-weight: 800;
   justify-content: space-between;
@@ -2624,6 +2647,11 @@
 
 .photoSectionToggle:hover {
   border-color: var(--text-muted);
+}
+
+.photoSectionToggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 .photoSectionToggleHint {
@@ -2666,6 +2694,7 @@
 .photoInputRow {
   align-items: center;
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
@@ -2688,6 +2717,7 @@
   border-radius: 8px;
   color: var(--text);
   cursor: pointer;
+  min-height: var(--touch-target-min);
   font-size: 0.88rem;
   font-weight: 600;
   padding: 0.4rem 0.75rem;
@@ -2700,7 +2730,8 @@
 
 .photoFilePickerButton:focus-visible {
   border-color: var(--green);
-  outline: none;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 .photoFilePickerButton:disabled {
@@ -2873,9 +2904,9 @@
 .btnDelete {
   font-size: 0.78rem;
   font-weight: 700;
-  background: color-mix(in srgb, var(--orange) 12%, var(--card));
-  color: var(--orange);
-  border: 1.5px solid color-mix(in srgb, var(--orange) 40%, var(--border));
+  background: color-mix(in srgb, var(--destructive) 12%, var(--card));
+  color: var(--destructive);
+  border: 1.5px solid color-mix(in srgb, var(--destructive) 40%, var(--border));
   border-radius: 8px;
   padding: 0.34rem 0.72rem;
   cursor: pointer;
@@ -2883,9 +2914,9 @@
 }
 
 .btnDelete:hover {
-  background: color-mix(in srgb, var(--orange) 20%, var(--card));
-  border-color: var(--orange-light);
-  color: var(--orange);
+  background: color-mix(in srgb, var(--destructive) 20%, var(--card));
+  border-color: var(--destructive);
+  color: var(--destructive);
 }
 
 .btnDelete:disabled,
@@ -2951,9 +2982,9 @@
 .confirmationError {
   margin: 0;
   font-size: 0.8rem;
-  color: var(--orange);
-  background: color-mix(in srgb, var(--orange) 12%, var(--card));
-  border: 1px solid color-mix(in srgb, var(--orange) 35%, var(--border));
+  color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 12%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--destructive) 35%, var(--border));
   border-radius: 8px;
   padding: 0.42rem 0.55rem;
 }
@@ -2979,7 +3010,6 @@
 
 .duplicatePanel {
   width: min(760px, 100%);
-  max-height: min(92vh, 760px);
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 20px;
@@ -2987,7 +3017,6 @@
   display: flex;
   flex-direction: column;
   gap: 0.7rem;
-  padding: 0.9rem;
 }
 
 .duplicateHeader {
@@ -3024,9 +3053,9 @@
 .duplicateError {
   margin: 0;
   font-size: 0.8rem;
-  color: var(--orange);
-  background: color-mix(in srgb, var(--orange) 12%, var(--card));
-  border: 1px solid color-mix(in srgb, var(--orange) 35%, var(--border));
+  color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 12%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--destructive) 35%, var(--border));
   border-radius: 8px;
   padding: 0.42rem 0.55rem;
 }
@@ -3143,14 +3172,14 @@
   justify-content: flex-start;
   gap: 0.35rem;
   width: 100%;
-  min-height: 1.8rem;
+  min-height: var(--touch-target-min);
   border: 1px solid color-mix(in srgb, var(--meal-type-color, var(--primary)) 48%, var(--border));
   border-radius: 9px;
   padding: 0.3rem 0.55rem;
   color: color-mix(in srgb, var(--meal-type-color, var(--primary)) 76%, var(--text));
   background: color-mix(in srgb, var(--meal-type-color, var(--primary)) 9%, var(--card));
   cursor: pointer;
-  font-size: 0.62rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   line-height: 1.2;
@@ -3170,7 +3199,8 @@
 .duplicateDayType:focus-visible {
   border-color: var(--meal-type-color, var(--primary));
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--meal-type-color, var(--primary)) 24%, transparent);
-  outline: none;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 .duplicateDayTypeMarker {
@@ -3293,11 +3323,11 @@
   box-shadow: 0 18px 48px rgba(44, 36, 22, 0.24);
   display: flex;
   flex-direction: column;
-  max-height: 90vh;
+  max-height: 90dvh;
 }
 
 .recipeSearchModalPanelBrowse {
-  height: min(620px, 90vh);
+  height: min(620px, 90dvh);
 }
 
 .recipeSearchModalHeader {
@@ -3378,7 +3408,7 @@
 }
 
 .recipeSearchCheckbox:hover {
-  border-color: #d8cdb8;
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
   color: var(--text);
 }
 
@@ -3485,7 +3515,7 @@
 
 .recipeSearchListBtn:hover:not(:disabled) {
   background: var(--cream);
-  border-color: #ccbda1;
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
 }
 
 .recipeSearchListBtnDisabled {
@@ -3609,6 +3639,9 @@
   z-index: 500;
   width: max-content;
   min-width: 176px;
+  max-width: calc(100vw - 1.5rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  max-height: calc(100dvh - 1.5rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
   padding: 0.35rem;
   display: flex;
   flex-direction: column;
@@ -3621,7 +3654,7 @@
 }
 
 .slotActionMenuItem {
-  min-height: 36px;
+  min-height: var(--touch-target-min);
   display: flex;
   align-items: center;
   gap: 0.55rem;
@@ -3630,7 +3663,7 @@
   padding: 0 0.65rem;
   background: transparent;
   color: var(--text);
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   font-weight: 700;
   text-align: left;
   white-space: nowrap;
@@ -3844,7 +3877,7 @@
 
 .dropIntentTitle {
   margin: 0;
-  font-size: 0.76rem;
+  font-size: 0.875rem;
   font-weight: 700;
   color: var(--text-muted);
 }
@@ -3858,11 +3891,17 @@
 .dropIntentPrimaryBtn,
 .dropIntentGhostBtn {
   border-radius: 9px;
-  min-height: var(--touch-target-compact);
-  font-size: 0.78rem;
+  min-height: var(--touch-target-min);
+  font-size: 0.875rem;
   font-weight: 700;
   cursor: pointer;
   transition: border-color 0.14s, background 0.14s, color 0.14s;
+}
+
+.dropIntentPrimaryBtn:focus-visible,
+.dropIntentGhostBtn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 .dropIntentPrimaryBtn {
@@ -3899,15 +3938,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
-  background: rgba(44, 36, 22, 0.56);
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  background: var(--overlay);
   backdrop-filter: blur(3px);
   animation: fadeIn 0.16s ease;
 }
 
 .slotManagerPanel {
   width: min(720px, 100%);
-  max-height: min(88vh, 760px);
+  max-height: min(88dvh, 760px);
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 20px;
@@ -4020,8 +4059,8 @@
 }
 
 .slotManagerDragHandle {
-  width: 2.35rem;
-  height: 2.35rem;
+  width: var(--touch-target-min);
+  height: var(--touch-target-min);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -4072,13 +4111,19 @@
   font-weight: 900;
 }
 
+.slotManagerRow > .btnGhost,
+.slotManagerRow > .btnDelete {
+  min-height: var(--touch-target-min);
+  font-size: 0.875rem;
+}
+
 .slotManagerError {
   margin: 0 1.25rem;
   padding: 0.65rem 0.8rem;
   border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--orange) 35%, var(--border));
-  background: color-mix(in srgb, var(--orange) 12%, var(--card));
-  color: var(--orange);
+  border: 1px solid color-mix(in srgb, var(--destructive) 35%, var(--border));
+  background: color-mix(in srgb, var(--destructive) 12%, var(--card));
+  color: var(--destructive);
   font-size: 0.81rem;
   font-weight: 700;
 }
@@ -4130,7 +4175,6 @@
 
   .modalPanel {
     border-radius: 14px;
-    max-height: 90vh;
     max-width: 520px;
   }
 
@@ -4204,7 +4248,7 @@
 
   .slotManagerPanel {
     width: 100%;
-    max-height: 92vh;
+    max-height: 92dvh;
     border-radius: 16px;
   }
 
@@ -4231,6 +4275,69 @@
     width: calc(100vw - 1.5rem);
     left: 0.75rem;
     bottom: 0.75rem;
+  }
+
+  .mealBank {
+    --meal-bank-handle-size: var(--touch-target-min);
+  }
+
+  .mealBankScheduleButton {
+    min-height: var(--touch-target-min);
+  }
+
+  .mealBankHandle,
+  .mealBankHandleCount,
+  .mealBankHint,
+  .mealBankDateChip,
+  .mealBankDropHint,
+  .mealBankEmpty,
+  .mealBankMealMeta,
+  .mealBankMealNotes,
+  .mealBankScheduleButton,
+  .mealBankAddMenuItem,
+  .formLabel,
+  .modalTypeBadge,
+  .repeatRunPill,
+  .modalDateLabel,
+  .photoSectionToggle,
+  .photoSectionToggleHint,
+  .photoAttachmentStatus,
+  .formHint,
+  .ingredientChip,
+  .linkedRecipeMeta,
+  .linkedRecipeStatLabel,
+  .readOnlyEmpty,
+  .btnAddStep,
+  .btnViewRecipe,
+  .btnUnlink,
+  .instructionStepNum,
+  .confirmationBody,
+  .confirmationError,
+  .deleteScopeLegend,
+  .deleteScopeDetail,
+  .duplicateEyebrow,
+  .duplicateBody,
+  .duplicateError,
+  .duplicateDayLabel,
+  .duplicateDayBadge,
+  .duplicateCurrentDayBadge,
+  .duplicateDayTypeStatus,
+  .recipeSearchCheckbox,
+  .recipeSearchStatusText,
+  .recipeSearchEmptyState,
+  .recipeSearchListMeta,
+  .recipePreviewChip,
+  .recipeSearchOrigin,
+  .slotManagerEmpty,
+  .slotManagerMealMeta,
+  .slotManagerError {
+    font-size: 0.875rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .mealBankBottom {
+    width: min(34rem, calc(100vw - 1rem));
   }
 }
 
@@ -4280,6 +4387,7 @@
 }
 
 .btnViewRecipe {
+  min-height: var(--touch-target-min);
   font-size: 0.75rem;
   font-weight: 700;
   padding: 0.25rem 0.65rem;
@@ -4289,6 +4397,11 @@
   color: var(--white);
   cursor: pointer;
   transition: background 0.12s, border-color 0.12s;
+}
+
+.btnViewRecipe:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 .btnViewRecipe:hover:not(:disabled) {
@@ -4338,6 +4451,7 @@
 }
 
 .btnUnlink {
+  min-height: var(--touch-target-min);
   font-size: 0.75rem;
   font-weight: 700;
   padding: 0.25rem 0.65rem;
@@ -4347,6 +4461,11 @@
   color: var(--green);
   cursor: pointer;
   transition: background 0.12s;
+}
+
+.btnUnlink:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 .btnUnlink:hover:not(:disabled) {
@@ -4410,7 +4529,7 @@
 
 .ingredientEditorGrid {
   display: grid;
-  grid-template-columns: 80px 90px minmax(0, 1.25fr) minmax(0, 1fr) 28px;
+  grid-template-columns: 80px 90px minmax(0, 1.25fr) minmax(0, 1fr) var(--touch-target-compact);
   gap: 0.45rem;
   align-items: center;
 }
@@ -4454,6 +4573,7 @@
 
 .instructionInput {
   flex: 1;
+  min-width: 0;
 }
 
 .instructionActions {
@@ -4462,8 +4582,10 @@
 }
 
 .btnInstructionOrder {
-  width: 24px;
-  height: 24px;
+  width: var(--touch-target-compact);
+  height: var(--touch-target-compact);
+  min-width: var(--touch-target-compact);
+  min-height: var(--touch-target-compact);
   border-radius: 4px;
   border: 1px solid var(--cream-dark);
   background: var(--cream);
@@ -4476,14 +4598,22 @@
   padding: 0;
 }
 
+.btnInstructionOrder:focus-visible,
+.btnInstructionRemove:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
 .btnInstructionOrder:disabled {
   opacity: 0.35;
   cursor: default;
 }
 
 .btnInstructionRemove {
-  width: 24px;
-  height: 24px;
+  width: var(--touch-target-compact);
+  height: var(--touch-target-compact);
+  min-width: var(--touch-target-compact);
+  min-height: var(--touch-target-compact);
   border-radius: 4px;
   border: none;
   background: none;
@@ -4497,11 +4627,12 @@
 }
 
 .btnInstructionRemove:hover {
-  color: var(--orange);
-  background: color-mix(in srgb, var(--orange) 12%, var(--card));
+  color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 12%, var(--card));
 }
 
 .btnAddStep {
+  min-height: var(--touch-target-min);
   font-size: 0.8rem;
   font-weight: 700;
   color: var(--green);
@@ -4517,6 +4648,11 @@
 .btnAddStep:hover {
   background: var(--green-pale);
   border-color: var(--green);
+}
+
+.btnAddStep:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 /* ── Recipe search / link ───────────────────────────────────────────────── */

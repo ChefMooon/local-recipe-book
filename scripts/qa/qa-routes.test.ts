@@ -44,15 +44,15 @@ describe("sizes", () => {
 });
 
 describe("shot counts", () => {
-  it("full light = 65", () => {
+  it("full light = 66", () => {
     const { shots, skipped } = plan([]);
-    expect(shots).toHaveLength(65);
+    expect(shots).toHaveLength(66);
     expect(skipped).toHaveLength(0);
   });
 
-  it("--theme both = 130, extras once per theme", () => {
+  it("--theme both = 132, extras once per theme", () => {
     const { shots } = plan(["--theme", "both"]);
-    expect(shots).toHaveLength(130);
+    expect(shots).toHaveLength(132);
     expect(shots.filter((s) => s.slug === "home-menu" && s.theme === "dark")).toHaveLength(3);
   });
 
@@ -83,7 +83,7 @@ describe("shot counts", () => {
 
   it("--routes accepts extras and respects their size limits", () => {
     expect(plan(["--routes", "home-menu"]).shots).toHaveLength(3);
-    expect(plan(["--routes", "grocery-list-offline"]).shots).toHaveLength(2);
+    expect(plan(["--routes", "grocery-list-offline"]).shots).toHaveLength(3);
     expect(plan(["--routes", "meal-plan-next"]).shots).toHaveLength(4);
     expect(plan(["--routes", "home-menu", "--sizes", "desktop"]).shots).toHaveLength(0);
   });

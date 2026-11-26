@@ -83,7 +83,7 @@ export function DeleteConfirmationModal({
             Keep
           </Button>
           <Button
-            autoFocus
+            data-autofocus="true"
             disabled={isLoading || writesDisabled}
             onClick={() => { if (!writesDisabled) onConfirm(selected.value); }}
             type="button"

@@ -156,7 +156,7 @@ export function IngestModal({ onClose, onDraft, onViewRecipe }: IngestModalProps
                 </div>
               ) : null}
               {error ? (
-                <p className="mt-2 text-sm text-red-600" id="ingest-recipe-error" role="alert">
+                <p className="mt-2 text-sm text-[var(--destructive)]" id="ingest-recipe-error" role="alert">
                   {error}
                 </p>
               ) : null}
@@ -165,7 +165,7 @@ export function IngestModal({ onClose, onDraft, onViewRecipe }: IngestModalProps
                   <p className="font-semibold text-text">This recipe is already in your library.</p>
                   <p className="mt-1 text-sm text-text-muted">{duplicateRecipe.title}</p>
                   {duplicateRecipe.sourceUrl ? (
-                    <p className="mt-1 break-all text-xs text-text-muted">{duplicateRecipe.sourceUrl}</p>
+                    <p className="mt-1 break-all text-sm text-text-muted">{duplicateRecipe.sourceUrl}</p>
                   ) : null}
                 </div>
               ) : null}

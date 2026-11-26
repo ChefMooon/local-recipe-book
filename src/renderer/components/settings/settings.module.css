@@ -14,11 +14,11 @@
 }
 
 .eyebrow {
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--orange);
+  color: var(--text-muted);
 }
 
 .pageTitle {
@@ -59,8 +59,8 @@
 }
 
 .autosaveError {
-  color: var(--orange);
-  border-color: var(--orange);
+  color: var(--destructive);
+  border-color: var(--destructive);
 }
 
 .section {
@@ -238,8 +238,10 @@
 }
 
 .subTypeSwatch {
-  width: 1.65rem;
-  height: 1.65rem;
+  width: var(--touch-target-compact);
+  height: var(--touch-target-compact);
+  min-width: var(--touch-target-compact);
+  min-height: var(--touch-target-compact);
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.75);
   box-shadow: 0 0 0 1px rgba(90, 70, 44, 0.08);
@@ -255,7 +257,7 @@
 
 .subTypeSwatchActive {
   border-width: 3px;
-  border-color: #1f1d19;
+  border-color: var(--foreground);
   box-shadow: 0 0 0 1px rgba(31, 29, 25, 0.12);
 }
 
@@ -419,6 +421,10 @@
 }
 
 .tagButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-target-min);
   padding: 0.5rem 0.8rem;
   border: 1px solid rgba(122, 106, 88, 0.18);
   border-radius: 999px;
@@ -554,21 +560,41 @@
 }
 
 .chipRemove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch-target-compact);
+  min-height: var(--touch-target-compact);
+  padding: 0;
   border: 0;
+  border-radius: 8px;
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
   font-size: 1rem;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.chipRemove:hover {
+  background: var(--muted);
+  color: var(--text);
+}
+
+.chipRemove:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 .comingSoonBadge {
   display: inline-flex;
   align-items: center;
-  padding: 0.2rem 0.5rem;
+  padding: 0.2rem 0.55rem;
   border-radius: 999px;
   background: color-mix(in srgb, var(--orange) 14%, var(--card));
-  color: var(--orange);
-  font-size: 0.74rem;
+  color: var(--text);
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -581,6 +607,10 @@
 }
 
 .segmentedButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-target-min);
   padding: 0.55rem 0.85rem;
   border: 1px solid rgba(122, 106, 88, 0.18);
   border-radius: 999px;
@@ -605,13 +635,29 @@
 .personaCard {
   position: relative;
   display: grid;
-  gap: 0.25rem;
-  padding: 0.95rem;
   border: 1px solid rgba(122, 106, 88, 0.18);
   border-radius: 16px;
   background: var(--card);
+}
+
+.personaCardButton {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+  padding: 0.95rem;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.personaCardButton:focus-visible,
+.personaCardAdd:focus-visible,
+.personaEditBtn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 .personaCardActive {
@@ -782,21 +828,35 @@
   position: absolute;
   top: 0.45rem;
   right: 0.45rem;
-  padding: 0.25rem 0.3rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch-target-compact);
+  min-height: var(--touch-target-compact);
+  padding: 0.25rem;
   border: 0;
   background: transparent;
   cursor: pointer;
   color: var(--text-muted);
-  font-size: 0.78rem;
-  opacity: 0;
-  border-radius: 6px;
+  font-size: 0.9rem;
+  opacity: 1;
+  border-radius: 8px;
   transition:
     opacity 0.15s,
-    background 0.15s;
+    background 0.15s,
+    color 0.15s;
 }
 
-.personaCard:hover .personaEditBtn {
-  opacity: 1;
+@media (hover: hover) {
+  .personaEditBtn {
+    opacity: 0;
+  }
+
+  .personaCard:hover .personaEditBtn,
+  .personaCard:focus-within .personaEditBtn,
+  .personaEditBtn:focus-visible {
+    opacity: 1;
+  }
 }
 
 .personaEditBtn:hover {
@@ -806,8 +866,12 @@
 
 /* ── Persona add card ── */
 .personaCardAdd {
+  gap: 0.25rem;
+  padding: 0.95rem;
   border-style: dashed;
   color: var(--text-muted);
+  text-align: left;
+  cursor: pointer;
   align-items: center;
   justify-items: center;
 }
@@ -838,10 +902,12 @@
 
 .personaModalPanel {
   width: min(520px, 94vw);
+  max-height: 90vh;
+  max-height: 90dvh;
   border-radius: 20px;
   overflow: hidden;
-  background: var(--white);
-  border: 1px solid var(--cream-dark);
+  background: var(--card);
+  border: 1px solid var(--border);
   box-shadow: 0 24px 64px rgba(44, 36, 22, 0.26);
   display: flex;
   flex-direction: column;
@@ -854,8 +920,8 @@
   justify-content: space-between;
   gap: 1rem;
   padding: 1rem 1.25rem;
-  border-bottom: 1px solid var(--cream-dark);
-  background: linear-gradient(180deg, #fff9ee 0%, #fffdf8 100%);
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
 }
 
 .personaModalHeading {
@@ -864,11 +930,11 @@
 }
 
 .personaModalEyebrow {
-  font-size: 0.68rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--orange);
+  color: var(--text-muted);
 }
 
 .personaModalTitle {
@@ -879,14 +945,14 @@
 }
 
 .personaModalClose {
-  width: 30px;
-  height: 30px;
+  width: var(--touch-target-min);
+  height: var(--touch-target-min);
   border-radius: 50%;
-  border: 1.5px solid var(--cream-dark);
-  background: var(--cream);
+  border: 1.5px solid var(--border);
+  background: var(--muted);
   cursor: pointer;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -897,7 +963,7 @@
 }
 
 .personaModalClose:hover {
-  background: var(--white);
+  background: var(--card);
   border-color: var(--text-muted);
   color: var(--text);
 }
@@ -909,6 +975,7 @@
   gap: 1rem;
   flex: 1 1 auto;
   min-height: 0;
+  overflow-y: auto;
 }
 
 .personaModalFooter {
@@ -931,7 +998,7 @@
 }
 
 .personaFormLabel {
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -940,12 +1007,12 @@
 
 .personaModalError {
   margin: 0;
-  color: var(--orange);
-  background: color-mix(in srgb, var(--orange) 12%, var(--card));
-  border: 1px solid color-mix(in srgb, var(--orange) 35%, var(--border));
+  color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 10%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--destructive) 35%, var(--border));
   border-radius: 8px;
   padding: 0.48rem 0.6rem;
-  font-size: 0.84rem;
+  font-size: 0.875rem;
 }
 
 .personaEmojiInput {
@@ -991,8 +1058,12 @@
 }
 
 .personaModalBtnCancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-target-min);
   padding: 0.45rem 1rem;
-  border: 1.5px solid var(--cream-dark);
+  border: 1.5px solid var(--border);
   border-radius: 8px;
   background: none;
   cursor: pointer;
@@ -1009,13 +1080,17 @@
 }
 
 .personaModalBtnDelete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-target-min);
   padding: 0.42rem 0.9rem;
-  border: 1.5px solid #e9bca9;
+  border: 1.5px solid color-mix(in srgb, var(--destructive) 38%, var(--border));
   border-radius: 8px;
-  background: color-mix(in srgb, var(--orange) 12%, var(--card));
+  background: color-mix(in srgb, var(--destructive) 10%, var(--card));
   cursor: pointer;
   font-weight: 700;
-  color: var(--orange);
+  color: var(--destructive);
   transition:
     background 0.15s,
     border-color 0.15s,
@@ -1023,9 +1098,9 @@
 }
 
 .personaModalBtnDelete:hover {
-  background: color-mix(in srgb, var(--orange) 20%, var(--card));
-  border-color: var(--orange-light);
-  color: var(--orange);
+  background: color-mix(in srgb, var(--destructive) 18%, var(--card));
+  border-color: var(--destructive);
+  color: var(--destructive);
 }
 
 .personaModalBtnDelete:disabled {
@@ -1034,11 +1109,15 @@
 }
 
 .personaModalBtnSave {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-target-min);
   padding: 0.45rem 1.2rem;
   border: 0;
   border-radius: 8px;
   background: var(--orange);
-  color: #fffdf8;
+  color: var(--accent-foreground);
   cursor: pointer;
   font-weight: 700;
   transition: background 0.15s;
@@ -1114,10 +1193,10 @@
 
 .lanQrWarning {
   padding: 0.72rem 0.85rem;
-  border: 1px solid #efcfac;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
   border-radius: 12px;
   background: color-mix(in srgb, var(--orange) 10%, var(--card));
-  color: var(--orange);
+  color: var(--text);
   font-size: 0.9rem;
 }
 
@@ -1201,11 +1280,12 @@
   display: inline-flex;
   align-items: center;
   min-height: 1.55rem;
-  padding: 0.2rem 0.5rem;
-  border: 1px solid rgb(var(--orange-rgb) / 0.35);
+  padding: 0.2rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
   border-radius: 999px;
-  color: var(--orange);
-  font-size: 0.68rem;
+  background: color-mix(in srgb, var(--accent) 10%, var(--card));
+  color: var(--text);
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1293,7 +1373,7 @@
 .dataManagementModeOption > span > span,
 .dataManagementPreferenceToggle > span > span {
   color: var(--text-muted);
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   line-height: 1.4;
 }
 
@@ -1313,13 +1393,13 @@
   margin: 0;
   padding-left: 1.1rem;
   color: var(--text-muted);
-  font-size: 0.82rem;
+  font-size: 0.875rem;
   line-height: 1.4;
 }
 
 .dataManagementSummaryLabel {
   color: var(--text-muted);
-  font-size: 0.7rem;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1372,11 +1452,16 @@
 }
 
 .dataManagementError,
-.dataManagementValidationError,
+.dataManagementValidationError {
+  border-color: color-mix(in srgb, var(--destructive) 42%, var(--border));
+  background: color-mix(in srgb, var(--destructive) 9%, var(--card));
+  color: var(--destructive);
+}
+
 .dataManagementWarning {
-  border-color: rgb(var(--orange-rgb) / 0.42);
-  background: color-mix(in srgb, var(--orange) 9%, var(--card));
-  color: var(--orange);
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  background: color-mix(in srgb, var(--orange) 10%, var(--card));
+  color: var(--text);
 }
 
 .dataManagementValidationSuccess p,
@@ -1461,11 +1546,11 @@
 
 .dataManagementConflictCount {
   flex: 0 0 auto;
-  padding: 0.25rem 0.5rem;
+  padding: 0.25rem 0.55rem;
   border-radius: 999px;
   background: var(--muted);
   color: var(--text-muted);
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   font-weight: 800;
 }
 
@@ -1498,7 +1583,7 @@
 
 .dataManagementConflictCopy span {
   color: var(--text-muted);
-  font-size: 0.78rem;
+  font-size: 0.875rem;
   line-height: 1.4;
 }
 
@@ -1652,7 +1737,10 @@
 }
 
 .settingsCategoryButton {
+  display: inline-flex;
+  align-items: center;
   width: 100%;
+  min-height: var(--touch-target-min);
   padding: 0.7rem 0.8rem;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -1706,7 +1794,7 @@
 
 .settingsSearchResult span {
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   text-transform: capitalize;
 }
 
@@ -1716,12 +1804,15 @@
   padding: 0.7rem;
   border: 1px dashed var(--border);
   color: var(--text-muted);
-  font-size: 0.82rem;
+  font-size: 0.875rem;
 }
 
 .settingsSearchReset {
+  display: inline-flex;
+  align-items: center;
   width: fit-content;
-  padding: 0;
+  min-height: var(--touch-target-min);
+  padding: 0.25rem 0;
   border: 0;
   background: transparent;
   color: var(--primary);
@@ -1771,5 +1862,11 @@
     min-height: 0;
     max-height: none;
     overflow: visible;
+  }
+}
+
+@media (max-width: 360px) {
+  .settingsCategoryButton {
+    padding: 0.6rem 0.65rem;
   }
 }

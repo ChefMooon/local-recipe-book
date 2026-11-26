@@ -587,4 +587,29 @@ describe("MealBankSidecar", () => {
     expect(view.props.onToggleCollapsed).toHaveBeenCalledTimes(1);
   });
 
+  it("closes on Escape when open and focuses the handle, unless a dialog or add menu is open", () => {
+    const props = renderMealBank({ collapsed: false });
+    const handle = screen.getByRole("button", { name: "Toggle Meal Bank drawer" });
+
+    // Open add menu: Escape closes add menu without collapsing drawer
+    fireEvent.click(screen.getByRole("button", { name: "Add a meal to the Meal Bank" }));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(props.onToggleCollapsed).not.toHaveBeenCalled();
+
+    // When a modal dialog is open, Escape does not collapse the drawer
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.appendChild(dialog);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(props.onToggleCollapsed).not.toHaveBeenCalled();
+    dialog.remove();
+
+    // Otherwise Escape collapses the drawer and focuses the handle
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(props.onToggleCollapsed).toHaveBeenCalledWith(true);
+    expect(handle).toHaveFocus();
+  });
+
 });

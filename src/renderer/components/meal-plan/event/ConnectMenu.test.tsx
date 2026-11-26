@@ -306,4 +306,82 @@ describe("ConnectMenu", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(trigger);
   });
+
+  it("clamps width on narrow viewports and flips above the trigger when overflowing the bottom", async () => {
+    const origInnerWidth = window.innerWidth;
+    const origInnerHeight = window.innerHeight;
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      value: 320,
+    });
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      value: 600,
+    });
+
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.getAttribute("aria-label") === "Connect Turkey" && this.tagName === "BUTTON") {
+          return {
+            top: 460,
+            bottom: 492,
+            left: 260,
+            right: 292,
+            width: 32,
+            height: 32,
+            x: 260,
+            y: 460,
+            toJSON: () => ({}),
+          } as DOMRect;
+        }
+        if (this.getAttribute("role") === "dialog" && this.getAttribute("aria-label") === "Connect Turkey") {
+          return {
+            top: 496,
+            bottom: 796,
+            left: 8,
+            right: 312,
+            width: 304,
+            height: 300,
+            x: 8,
+            y: 496,
+            toJSON: () => ({}),
+          } as DOMRect;
+        }
+        return {
+          top: 0,
+          bottom: 0,
+          left: 0,
+          right: 0,
+          width: 0,
+          height: 0,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        } as DOMRect;
+      });
+
+    try {
+      renderOverlay();
+      await screen.findByText("Christmas Dinner");
+
+      fireEvent.click(screen.getByRole("button", { name: "Connect Turkey" }));
+      const panel = await screen.findByRole("dialog", { name: "Connect Turkey" });
+
+      expect(panel.style.width).toBe("304px");
+      expect(panel.style.left).toBe("8px");
+      // Trigger top is 460, panel height is 300 -> flips above to 460 - 300 - 4 = 156px
+      expect(panel.style.top).toBe("156px");
+    } finally {
+      rectSpy.mockRestore();
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: origInnerWidth,
+      });
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: origInnerHeight,
+      });
+    }
+  });
 });

@@ -376,10 +376,10 @@ export function MealTypesSection() {
                 style={{ backgroundColor: defaultProfile.color }}
               />
               <h2 className={styles.cardTitle}>{defaultProfile.name}</h2>
-              <span className="rounded-full bg-[var(--cream-dark)] px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--text-muted)]">
+              <span className="rounded-full bg-[var(--muted)] px-3 py-1 text-sm font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
                 Default
               </span>
-              <span className="rounded-full bg-[rgba(59,94,69,0.1)] px-3 py-1 text-xs font-semibold text-[var(--green)]">
+              <span className="rounded-full bg-[rgba(59,94,69,0.1)] px-3 py-1 text-sm font-semibold text-[var(--green)]">
                 Priority {defaultProfile.priority}
               </span>
             </div>
@@ -445,7 +445,7 @@ export function MealTypesSection() {
               {customProfiles.map((profile) => {
                 return (
                   <div className="grid gap-4" key={profile.id}>
-                    <div className="grid gap-3 rounded-2xl border border-[rgba(59,94,69,0.12)] bg-white/70 p-4">
+                    <div className="grid gap-3 rounded-2xl border border-[var(--border)] bg-[var(--muted)] p-4">
                       <div
                         className={styles.cardHeader}
                         style={{ marginBottom: 0 }}
@@ -456,7 +456,7 @@ export function MealTypesSection() {
                             style={{ backgroundColor: profile.color }}
                           />
                           <h3 className={styles.cardTitle}>{profile.name}</h3>
-                          <span className="rounded-full bg-[rgba(59,94,69,0.1)] px-3 py-1 text-xs font-semibold text-[var(--green)]">
+                          <span className="rounded-full bg-[rgba(59,94,69,0.1)] px-3 py-1 text-sm font-semibold text-[var(--green)]">
                             Priority {profile.priority}
                           </span>
                         </div>
@@ -470,14 +470,14 @@ export function MealTypesSection() {
 
                       <div className={styles.actionsRow}>
                         <button
-                          className="rounded-xl border border-[var(--border)] px-4 py-2 font-semibold"
+                          className="min-h-[var(--touch-target-min)] rounded-xl border border-[var(--border)] px-4 py-2 font-semibold"
                           onClick={() => openUpdateProfileForm(profile)}
                           type="button"
                         >
                           Update profile
                         </button>
                         <button
-                          className="rounded-xl border border-[rgba(157,43,43,0.28)] px-4 py-2 font-semibold text-[#9D2B2B]"
+                          className="min-h-[var(--touch-target-min)] rounded-xl border border-[var(--destructive)] px-4 py-2 font-semibold text-[var(--destructive)]"
                           onClick={() =>
                             deleteProfileMutation.mutate(profile.id)
                           }

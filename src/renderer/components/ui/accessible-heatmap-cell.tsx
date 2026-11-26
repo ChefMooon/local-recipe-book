@@ -21,6 +21,9 @@ type AccessibleHeatmapCellProps = {
     tooltipText: string
   ) => void;
   onMouseLeaveTooltip: () => void;
+  onFocusCell?: (tooltipText: string) => void;
+  onBlurCell?: () => void;
+  onClickCell?: (tooltipText: string) => void;
 };
 
 function parseHeatmapDate(input: string): Date {
@@ -58,6 +61,9 @@ export function AccessibleHeatmapCell({
   style,
   onMouseEnterTooltip,
   onMouseLeaveTooltip,
+  onFocusCell,
+  onBlurCell,
+  onClickCell,
 }: AccessibleHeatmapCellProps) {
   const metadata = getHeatmapCellA11yMetadata(cell);
 
@@ -65,6 +71,9 @@ export function AccessibleHeatmapCell({
     <button
       aria-label={metadata.ariaLabel}
       className={className}
+      onBlur={onBlurCell}
+      onClick={() => onClickCell?.(metadata.tooltipText)}
+      onFocus={() => onFocusCell?.(metadata.tooltipText)}
       onMouseEnter={(event) => onMouseEnterTooltip(event, metadata.tooltipText)}
       onMouseLeave={onMouseLeaveTooltip}
       style={style}

@@ -59,7 +59,7 @@ function ColorSwatches(props: {
             <button
               key={color}
               aria-label={`Select ${color}`}
-              className={`h-7 w-7 rounded-full border ${selected ? "border-[3px] border-neutral-900" : "border-white/70"}`}
+              className={`h-8 w-8 min-h-[var(--touch-target-compact)] min-w-[var(--touch-target-compact)] rounded-full border ${selected ? "border-[3px] border-[var(--foreground)]" : "border-white/70"}`}
               onClick={() => props.onChange(color)}
               style={{ backgroundColor: color }}
               type="button"
@@ -163,7 +163,7 @@ export function MealTypeProfileModal({
     <ModalShell
       ariaLabel={dialogLabel}
       bodyClassName={`${styles.personaModalBody} ${styles.mealTypeProfileModalBody} flex-1 min-h-0 overflow-y-auto`}
-      className={`${styles.personaModalPanel} ${styles.mealTypeProfileModalPanel} max-h-[90vh] min-h-0 w-full`}
+      className={`${styles.personaModalPanel} ${styles.mealTypeProfileModalPanel} max-h-[90dvh] min-h-0 w-full`}
       closeLabel="Close meal type profile dialog"
       closeDisabled={isSaving}
       onClose={onClose}
@@ -371,7 +371,7 @@ export function MealTypeProfileModal({
                       Move down
                     </button>
                     <button
-                      className="rounded-xl border border-[rgba(157,43,43,0.28)] px-4 py-2 font-semibold text-[#9D2B2B]"
+                      className="min-h-[var(--touch-target-min)] rounded-xl border border-[var(--destructive)] px-4 py-2 font-semibold text-[var(--destructive)]"
                       onClick={() => onRemoveMealType(draft.id)}
                       type="button"
                     >

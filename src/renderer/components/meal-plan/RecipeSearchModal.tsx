@@ -254,7 +254,7 @@ export function RecipeSearchModal({
             <div className={styles.recipeSearchBrowseState}>
               <div className={styles.recipeSearchFilterRow}>
                 <input
-                  autoFocus
+                  data-autofocus="true"
                   autoComplete="off"
                   className={styles.formInput}
                   onChange={(event) => setQuery(event.target.value)}

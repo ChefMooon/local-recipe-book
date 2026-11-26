@@ -1014,7 +1014,6 @@ export function EditModal({
                       Meal Name
                     </label>
                     <input
-                      autoFocus
                       data-autofocus="true"
                       className={styles.formInput}
                       id="meal-name-input"

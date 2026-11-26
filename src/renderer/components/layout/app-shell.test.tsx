@@ -188,7 +188,7 @@ describe("AppShell", () => {
     expect(menu?.classList.contains(styles.mobileMenuOpen)).toBe(false);
   });
 
-  it("closes the mobile navigation on Escape and returns focus to its trigger", () => {
+  it("moves focus to the first link on open, closes on Escape, and returns focus to its trigger", () => {
     setViewportWidth(390);
 
     render(
@@ -202,7 +202,9 @@ describe("AppShell", () => {
     const trigger = screen.getByRole("button", { name: "Open navigation" });
     fireEvent.click(trigger);
     const menu = screen.getByRole("navigation", { name: "Mobile navigation" });
-    fireEvent.focus(within(menu).getByRole("link", { name: "Home" }));
+    expect(document.activeElement).toBe(
+      within(menu).getByRole("link", { name: "Home" })
+    );
     fireEvent.keyDown(window, { key: "Escape" });
 
     expect(menu.classList.contains(styles.mobileMenuOpen)).toBe(false);

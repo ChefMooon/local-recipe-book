@@ -17,10 +17,10 @@ function AlertDialogContent({
 }: AlertDialogPrimitive.AlertDialogContentProps) {
   return (
     <AlertDialogPortal>
-      <AlertDialogPrimitive.Overlay className="fixed inset-0 z-[1002] bg-black/40 backdrop-blur-[1px]" />
+      <AlertDialogPrimitive.Overlay className="fixed inset-0 z-[1002] bg-[var(--overlay)] backdrop-blur-[1px]" />
       <AlertDialogPrimitive.Content
         className={cn(
-          "fixed left-1/2 top-1/2 z-[1003] w-[min(92vw,460px)] -translate-x-1/2 -translate-y-1/2 rounded-card border border-cream-dark bg-white p-6 shadow-lg",
+          "fixed left-1/2 top-1/2 z-[1003] max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[min(92vw,460px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-card border border-[var(--border)] bg-[var(--card)] p-6 text-[var(--card-foreground)] shadow-lg",
           className
         )}
         {...props}
@@ -41,7 +41,10 @@ function AlertDialogFooter({
   ...props
 }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn("mt-6 flex justify-end gap-3", className)} {...props} />
+    <div
+      className={cn("mt-6 flex flex-wrap justify-end gap-3", className)}
+      {...props}
+    />
   );
 }
 

@@ -437,7 +437,7 @@ export function MenuPrintExportModal({
     <>
       <ModalShell
         ariaLabel="Print or export menu"
-        bodyClassName="min-h-0 flex-1 overflow-hidden p-0"
+        bodyClassName="min-h-0 flex-1 overflow-y-auto lg:flex lg:flex-col lg:overflow-hidden p-0"
         className="menu-export-panel w-full max-w-6xl"
         closeDisabled={isExporting}
         closeLabel="Close menu export dialog"
@@ -459,12 +459,12 @@ export function MenuPrintExportModal({
         title="Print or export a menu"
         overlayClassName="menu-export-modal"
       >
-        <div className="grid min-h-0 flex-1 gap-0 overflow-hidden lg:grid-cols-[360px_1fr]">
-          <div className="print-hidden space-y-4 overflow-y-auto border-b border-cream-dark px-4 py-4 sm:px-5 lg:border-b-0 lg:border-r">
+        <div className="grid min-h-0 gap-0 lg:flex-1 lg:overflow-hidden lg:grid-cols-[360px_1fr]">
+          <div className="print-hidden space-y-4 border-b border-border px-4 py-4 sm:px-5 lg:overflow-y-auto lg:border-b-0 lg:border-r">
             <label className="grid gap-1 text-sm font-bold text-text">
               Menu title
               <input
-                className="rounded-btn border border-cream-dark px-3 py-2 font-normal"
+                className="min-h-[var(--touch-target-min)] rounded-btn border border-border bg-card px-3 py-2 font-normal text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1"
                 maxLength={80}
                 onChange={(event) => setTitle(event.target.value)}
                 value={title}
@@ -474,7 +474,7 @@ export function MenuPrintExportModal({
               <label className="grid gap-1 text-sm font-bold text-text">
                 From
                 <input
-                  className="w-full min-w-0 rounded-btn border border-cream-dark px-3 py-2 font-normal"
+                  className="min-h-[var(--touch-target-min)] w-full min-w-0 rounded-btn border border-border bg-card px-3 py-2 font-normal text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1"
                   onChange={(event) => setFrom(event.target.value)}
                   type="date"
                   value={from}
@@ -483,7 +483,7 @@ export function MenuPrintExportModal({
               <label className="grid gap-1 text-sm font-bold text-text">
                 To
                 <input
-                  className="w-full min-w-0 rounded-btn border border-cream-dark px-3 py-2 font-normal"
+                  className="min-h-[var(--touch-target-min)] w-full min-w-0 rounded-btn border border-border bg-card px-3 py-2 font-normal text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1"
                   onChange={(event) => setTo(event.target.value)}
                   type="date"
                   value={to}
@@ -496,7 +496,7 @@ export function MenuPrintExportModal({
               {LAYOUT_OPTIONS.map((option) => (
                 <button
                   aria-pressed={layout === option.value}
-                  className={`rounded-card border px-3 py-2 text-left transition-colors ${layout === option.value ? "border-green bg-green-pale" : "border-cream-dark bg-white hover:border-green-light"}`}
+                  className={`min-h-[var(--touch-target-min)] rounded-card border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1 ${layout === option.value ? "border-green bg-green-pale" : "border-border bg-card hover:border-green-light"}`}
                   key={option.value}
                   onClick={() => setLayout(option.value)}
                   type="button"
@@ -504,7 +504,7 @@ export function MenuPrintExportModal({
                   <span className="block text-sm font-extrabold text-text">
                     {option.label}
                   </span>
-                  <span className="block text-xs leading-5 text-text-muted">
+                  <span className="block text-sm leading-5 text-text-muted lg:text-xs">
                     {option.description}
                   </span>
                 </button>
@@ -514,7 +514,7 @@ export function MenuPrintExportModal({
             <label className="grid gap-1 text-sm font-bold text-text">
               Download format
               <select
-                className="rounded-btn border border-cream-dark px-3 py-2 font-normal"
+                className="min-h-[var(--touch-target-min)] rounded-btn border border-border bg-card px-3 py-2 font-normal text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1"
                 onChange={(event) =>
                   setFormat(event.target.value as MenuExportSelection)
                 }
@@ -530,10 +530,10 @@ export function MenuPrintExportModal({
               </select>
             </label>
 
-            <label className="flex items-center gap-2 rounded-card border border-cream-dark bg-cream px-3 py-2 text-sm font-bold text-text">
+            <label className="flex min-h-[var(--touch-target-min)] items-center gap-2 rounded-card border border-border bg-cream px-3 py-2 text-sm font-bold text-text">
               <input
                 checked={includeEmptyDays}
-                className="h-4 w-4"
+                className="h-4 w-4 accent-[var(--primary)]"
                 onChange={(event) => setIncludeEmptyDays(event.target.checked)}
                 type="checkbox"
               />
@@ -542,14 +542,14 @@ export function MenuPrintExportModal({
 
             {error ? (
               <p
-                className="rounded-card border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                className="rounded-card border border-[color-mix(in_srgb,var(--destructive)_40%,var(--border))] bg-[color-mix(in_srgb,var(--destructive)_10%,var(--card))] px-3 py-2 text-sm text-[var(--destructive)]"
                 role="alert"
               >
                 {error}
               </p>
             ) : null}
 
-            <div className="menu-export-actions flex flex-wrap gap-2 border-t border-cream-dark pt-4">
+            <div className="menu-export-actions flex flex-wrap gap-2 border-t border-border pt-4">
               <Button
                 disabled={isExporting || mealsQuery.isLoading}
                 onClick={handlePrint}
@@ -577,17 +577,17 @@ export function MenuPrintExportModal({
             </div>
           </div>
 
-          <div className="min-h-0 overflow-y-auto bg-cream px-4 py-4 sm:px-6">
+          <div className="min-h-0 bg-cream px-4 py-4 sm:px-6 lg:overflow-y-auto">
             {mealsQuery.isLoading ? (
               <div
-                className="print-hidden rounded-card border border-cream-dark bg-white p-6 text-sm text-text-muted"
+                className="print-hidden rounded-card border border-border bg-card p-6 text-sm text-text-muted"
                 role="status"
               >
                 Loading menu preview...
               </div>
             ) : mealsQuery.isError ? (
               <div
-                className="print-hidden rounded-card border border-red-200 bg-red-50 p-6 text-sm text-red-700"
+                className="print-hidden rounded-card border border-[color-mix(in_srgb,var(--destructive)_40%,var(--border))] bg-[color-mix(in_srgb,var(--destructive)_10%,var(--card))] p-6 text-sm text-[var(--destructive)]"
                 role="alert"
               >
                 Unable to load menu preview.
@@ -601,7 +601,7 @@ export function MenuPrintExportModal({
       {portalRoot && isFullscreenPreview
         ? createPortal(
             <div
-              className="fixed inset-0 z-[1060] flex bg-black/70 backdrop-blur-[2px]"
+              className="fixed inset-0 z-[1060] flex bg-[var(--overlay)] backdrop-blur-[2px]"
               onMouseDown={(event) => {
                 if (!isExporting && event.target === event.currentTarget) {
                   setIsFullscreenPreview(false);
@@ -618,7 +618,7 @@ export function MenuPrintExportModal({
                 role="dialog"
                 tabIndex={-1}
               >
-                <div className="menu-export-fullscreen-header flex flex-wrap items-center justify-between gap-3 border-b border-cream-dark bg-white px-4 py-3 sm:px-6">
+                <div className="menu-export-fullscreen-header flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 sm:px-6">
                   <h3 className="min-w-0 flex-1 font-serif text-xl font-semibold text-text">
                     Previewing {title || "Meal Plan Menu"}
                   </h3>
@@ -650,17 +650,17 @@ export function MenuPrintExportModal({
                   </div>
                 </div>
 
-                <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
+                <div className="menu-export-fullscreen-body min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
                   {mealsQuery.isLoading ? (
                     <div
-                      className="rounded-card border border-cream-dark bg-white p-6 text-sm text-text-muted"
+                      className="rounded-card border border-border bg-card p-6 text-sm text-text-muted"
                       role="status"
                     >
                       Loading menu preview...
                     </div>
                   ) : mealsQuery.isError ? (
                     <div
-                      className="rounded-card border border-red-200 bg-red-50 p-6 text-sm text-red-700"
+                      className="rounded-card border border-[color-mix(in_srgb,var(--destructive)_40%,var(--border))] bg-[color-mix(in_srgb,var(--destructive)_10%,var(--card))] p-6 text-sm text-[var(--destructive)]"
                       role="alert"
                     >
                       Unable to load menu preview.

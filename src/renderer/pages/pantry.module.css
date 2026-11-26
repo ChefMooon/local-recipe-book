@@ -88,17 +88,17 @@
 .stockSummary, .stockWarning { margin: .8rem 0 0; border-radius: 8px; padding: .65rem .75rem; font-size: .8rem; font-weight: 600; }
 .stockSummary { background: var(--muted); color: var(--text-muted); }
 .stockWarning { background: color-mix(in srgb, var(--warning) 14%, var(--card)); color: var(--text); }
-.removeLot { display: inline-flex; align-items: center; justify-content: center; width: 1.8rem; height: 1.8rem; border: 0; border-radius: 5px; background: transparent; color: var(--muted-foreground); cursor: pointer; }
+.removeLot { display: inline-flex; align-items: center; justify-content: center; width: var(--touch-target-compact); height: var(--touch-target-compact); border: 0; border-radius: 5px; background: transparent; color: var(--muted-foreground); cursor: pointer; }
 .removeLot:hover, .removeLot:focus-visible { background: var(--secondary); color: var(--foreground); outline: 2px solid var(--ring); outline-offset: 1px; }
 .addLotButton { display: inline-flex; grid-column: 1 / -1; align-items: center; justify-content: center; gap: .35rem; min-height: 2.4rem; border: 1px dashed var(--primary); border-radius: 8px; background: transparent; color: var(--primary); font: inherit; font-weight: 800; cursor: pointer; }
 .addLotButton:hover, .addLotButton:focus-visible { background: var(--secondary); outline: 2px solid var(--ring); outline-offset: 1px; }
 .field input, .field select { min-height: 2.5rem; border: 1px solid var(--input); border-radius: 8px; background: var(--background); color: var(--foreground); padding: .55rem .65rem; font: inherit; }
 .unitInput { position: relative; display: block; }
 .unitInput input { width: 100%; padding-right: 2.4rem; }
-.unitReset { position: absolute; top: 50%; right: .35rem; display: inline-flex; align-items: center; justify-content: center; width: 1.8rem; height: 1.8rem; transform: translateY(-50%); border: 0; border-radius: 5px; background: transparent; color: var(--muted-foreground); cursor: pointer; }
+.unitReset { position: absolute; top: 50%; right: .35rem; display: inline-flex; align-items: center; justify-content: center; width: var(--touch-target-compact); height: var(--touch-target-compact); transform: translateY(-50%); border: 0; border-radius: 5px; background: transparent; color: var(--muted-foreground); cursor: pointer; }
 .unitReset:hover, .unitReset:focus-visible { background: var(--secondary); color: var(--foreground); outline: 2px solid var(--ring); outline-offset: 1px; }
 .formError { color: #b04432; font-size: .82rem; font-weight: 700; }
 .modal { max-width: 620px; }
 @media (max-width: 900px) { .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } .workspace { grid-template-columns: minmax(260px, 1fr) minmax(0, 1.25fr); } }
-@media (max-width: 700px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .workspace { display: block; min-height: 0; } .collection { border-right: 0; } .collectionHidden { display: none; } .editorPane { display: none; } .editorVisible { display: block; } .mobileBack { display: inline-flex; align-items: center; gap: .4rem; } .editor { padding-top: 1rem; } .collectionToolbar { flex-wrap: wrap; } .sort { width: 100%; } .formGrid { grid-template-columns: 1fr; } .fieldset { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .workspace { display: block; min-height: 0; } .collection { border-right: 0; } .collectionHidden { display: none; } .editorPane { display: none; } .editorVisible { display: block; } .mobileBack { display: inline-flex; align-items: center; gap: .4rem; } .editor { padding-top: 1rem; } .collectionToolbar { flex-wrap: wrap; } .sort { width: 100%; } .formGrid { grid-template-columns: 1fr; } .fieldset { grid-template-columns: 1fr; } .lotEntry { grid-template-columns: 1fr; } .fieldset legend, .field, .checkboxField, .lotEntryHeader, .stockSource small { font-size: 0.875rem; } }
 @media (max-width: 420px) { .stats { grid-template-columns: 1fr 1fr; } .statCard { padding: .75rem; } .statCard strong { font-size: 1.45rem; } .row { align-items: flex-start; flex-direction: column; gap: .35rem; } }

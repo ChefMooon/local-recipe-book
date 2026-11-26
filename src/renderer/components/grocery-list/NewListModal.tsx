@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 
 import { ModalShell } from "@/components/ui/ModalShell";
 import styles from "./grocery-list.module.css";
@@ -9,6 +9,8 @@ type Props = {
 };
 
 export function NewListModal({ onClose, onCreate }: Props) {
+  const nameInputId = useId();
+  const dateInputId = useId();
   const defaultDate = useMemo(() => {
     const date = new Date();
     const year = date.getFullYear();
@@ -56,17 +58,22 @@ export function NewListModal({ onClose, onCreate }: Props) {
       }
     >
           <div className={styles.formGroup}>
-            <label className={styles.formLabel}>List Name</label>
+            <label className={styles.formLabel} htmlFor={nameInputId}>
+              List Name
+            </label>
             <input
-              autoFocus
+              data-autofocus="true"
               className={styles.formInput}
+              id={nameInputId}
               onChange={(event) => setName(event.target.value)}
               placeholder="e.g. This Week's Shop"
               value={name}
             />
           </div>
           <div className={styles.formGroup}>
-            <label className={styles.formLabel}>Date</label>
+            <label className={styles.formLabel} htmlFor={dateInputId}>
+              Date
+            </label>
             <label className={styles.formCheckboxRow}>
               <input
                 checked={isOngoing}
@@ -79,6 +86,7 @@ export function NewListModal({ onClose, onCreate }: Props) {
             <input
               className={styles.formInput}
               disabled={isOngoing}
+              id={dateInputId}
               onChange={(event) => setDate(event.target.value)}
               type="date"
               value={date}

@@ -26,9 +26,11 @@
 
 .logo {
   display: inline-flex;
+  flex: 0 0 auto;
   min-height: var(--touch-target-min);
   align-items: center;
   gap: 0.5rem;
+  white-space: nowrap;
   color: var(--header-foreground);
   font-family: Georgia, serif;
   font-size: 1.45rem;
@@ -48,6 +50,9 @@
 }
 
 .navLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target-min);
   flex: 0 0 auto;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -170,8 +175,8 @@
 
 .settingsButton {
   display: inline-flex;
-  height: 34px;
-  width: 34px;
+  height: var(--touch-target-min);
+  width: var(--touch-target-min);
   align-items: center;
   justify-content: center;
   border-radius: 8px;
@@ -184,6 +189,11 @@
 .settingsButton:hover,
 .settingsButtonActive {
   background: var(--header-active);
+}
+
+.settingsButton:focus-visible {
+  outline: 2px solid var(--header-active-border);
+  outline-offset: 2px;
 }
 
 .hamburger {
@@ -212,9 +222,13 @@
   left: 0;
   right: 0;
   z-index: 99;
+  max-height: calc(100dvh - var(--app-header-height));
+  overflow-y: auto;
   flex-direction: column;
   gap: 0.25rem;
-  padding: 1rem;
+  padding: 1rem max(1rem, env(safe-area-inset-right))
+    calc(1rem + env(safe-area-inset-bottom, 0px))
+    max(1rem, env(safe-area-inset-left));
   background: var(--header-background);
   border-bottom: 3px solid var(--accent);
   box-shadow: var(--shadow-lg);
@@ -275,6 +289,39 @@
   }
 }
 
+@media (max-width: 1200px) {
+  .header {
+    padding: var(--app-safe-area-top) max(1.5rem, env(safe-area-inset-right)) 0
+      max(1.5rem, env(safe-area-inset-left));
+  }
+
+  .logo {
+    font-size: 1.35rem;
+  }
+
+  .navDesktop {
+    position: static;
+    left: auto;
+    transform: none;
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: center;
+    justify-content: safe center;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 0.2rem;
+  }
+
+  .navDesktop::-webkit-scrollbar {
+    display: none;
+  }
+
+  .navLink {
+    padding: 0.45rem 0.6rem;
+    font-size: 0.875rem;
+  }
+}
+
 @media (max-width: 768px) {
   .navDesktop {
     display: none;
@@ -293,27 +340,9 @@
   }
 
   .page {
-    padding: 1.25rem 1rem calc(3rem + env(safe-area-inset-bottom, 0px));
-  }
-}
-
-@media (max-width: 1024px) {
-  .header {
-    padding: var(--app-safe-area-top) max(1.5rem, env(safe-area-inset-right)) 0
-      max(1.5rem, env(safe-area-inset-left));
-  }
-
-  .logo {
-    font-size: 1.35rem;
-  }
-
-  .navDesktop {
-    gap: 0.2rem;
-  }
-
-  .navLink {
-    padding: 0.4rem 0.8rem;
-    font-size: 0.85rem;
+    padding: 1.25rem max(1rem, env(safe-area-inset-right))
+      calc(3rem + env(safe-area-inset-bottom, 0px))
+      max(1rem, env(safe-area-inset-left));
   }
 }
 

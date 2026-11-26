@@ -31,35 +31,42 @@ export function CookingMode({
   return (
     <ModalShell
       ariaLabel="Cooking mode"
-      bodyClassName="flex min-h-[calc(100vh-8rem)] flex-col justify-between bg-[rgba(44,36,22,0.72)] p-4 text-text md:p-6"
+      bodyClassName="flex min-h-[calc(100dvh-8rem)] flex-col justify-between bg-[var(--overlay)] p-0 text-text"
       closeLabel="Exit cooking mode"
       hideFooter
       onClose={onClose}
       open
-      overlayClassName="p-0"
     >
-      <div className="mx-auto flex h-full w-full max-w-3xl flex-col justify-between">
+      <div
+        className="mx-auto flex h-full w-full max-w-3xl flex-1 flex-col justify-between"
+        style={{
+          paddingTop: "max(1rem, env(safe-area-inset-top))",
+          paddingBottom: "max(1rem, env(safe-area-inset-bottom))",
+          paddingLeft: "max(1rem, env(safe-area-inset-left))",
+          paddingRight: "max(1rem, env(safe-area-inset-right))",
+        }}
+      >
         <div className="rounded-[18px] border border-[rgba(59,94,69,0.12)] bg-white p-5 shadow-lg md:p-6">
           <button
-            className="mb-6 rounded-[10px] border border-cream-dark bg-cream px-3 py-2 text-[0.82rem] font-bold text-text-muted transition-colors hover:border-green-light hover:text-green"
+            className="mb-6 min-h-[var(--touch-target-min)] rounded-[10px] border border-cream-dark bg-cream px-3 py-2 text-sm font-bold text-text-muted transition-colors hover:border-green-light hover:text-green focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             onClick={onClose}
             type="button"
           >
             Exit cooking mode
           </button>
-          <p className="text-[0.72rem] font-extrabold uppercase tracking-[0.12em] text-orange">
+          <p className="text-sm font-extrabold uppercase tracking-[0.12em] text-text-muted">
             Cooking Mode
           </p>
           <p className="mt-2 text-sm font-semibold text-text-muted">
             Step {index + 1} of {steps.length}
           </p>
-          <p className="mt-4 font-serif text-[1.9rem] font-bold leading-[1.25] text-text">
+          <p className="mt-4 break-words font-serif text-[clamp(1.25rem,5vw,1.9rem)] font-bold leading-[1.25] text-text">
             {steps[index]}
           </p>
         </div>
-        <div className="mt-4 flex justify-between">
+        <div className="mt-4 flex justify-between gap-3">
           <button
-            className="rounded-[10px] border border-cream-dark bg-white px-3 py-2 text-[0.82rem] font-bold text-text-muted shadow-card transition-colors hover:border-green-light hover:text-green disabled:cursor-not-allowed disabled:opacity-50"
+            className="min-h-[var(--touch-target-min)] rounded-[10px] border border-cream-dark bg-white px-4 py-2 text-sm font-bold text-text-muted shadow-card transition-colors hover:border-green-light hover:text-green focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-50"
             disabled={index === 0}
             onClick={() => setIndexAndStep(Math.max(0, index - 1))}
             type="button"
@@ -67,7 +74,7 @@ export function CookingMode({
             Previous
           </button>
           <button
-            className="rounded-[10px] bg-green px-3 py-2 text-[0.82rem] font-bold text-white shadow-card transition-colors hover:bg-green-light disabled:cursor-not-allowed disabled:opacity-50"
+            className="min-h-[var(--touch-target-min)] rounded-[10px] bg-green px-4 py-2 text-sm font-bold text-white shadow-card transition-colors hover:bg-green-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-50"
             disabled={index >= steps.length - 1}
             onClick={() =>
               setIndexAndStep(Math.min(steps.length - 1, index + 1))

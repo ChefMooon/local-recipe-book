@@ -39,10 +39,10 @@ export function DerivedRecipesModal({
         {iterations.map((iteration) => (
           <li key={iteration.id}>
             <Link
-              className="block rounded-[10px] border border-cream-dark bg-cream px-3 py-2 text-[0.92rem] font-semibold text-green transition-colors hover:border-green-light hover:bg-green-pale"
+              className="flex min-h-[var(--touch-target-min)] items-center rounded-[10px] border border-cream-dark bg-cream px-3 py-2 text-[0.92rem] font-semibold text-green transition-colors hover:border-green-light hover:bg-green-pale focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               onClick={onClose}
               style={{
-                paddingLeft: `${0.75 + Math.max(0, iteration.depth - 1) * 1.1}rem`,
+                paddingLeft: `${0.75 + Math.min(Math.max(0, iteration.depth - 1), 4) * 0.85}rem`,
               }}
               to={`/recipes/${iteration.id}`}
             >

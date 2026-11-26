@@ -45,7 +45,7 @@ export function RecipeFilterSidebar({
           {search.trim().length > 0 ? (
             <Button
               aria-label="Clear search"
-              className="absolute right-1 top-1 h-8 w-8"
+              className="absolute right-1 top-1 h-8 w-8 min-h-[var(--touch-target-compact)] min-w-[var(--touch-target-compact)]"
               onClick={() => onSearchChange("")}
               size="icon"
               type="button"
@@ -83,7 +83,7 @@ export function RecipeFilterSidebar({
           ))}
         </select>
       </div>
-      <label className="flex items-center justify-between gap-3 rounded-[12px] border border-cream-dark bg-cream px-3 py-2 text-sm font-medium text-text">
+      <label className="flex min-h-[var(--touch-target-min)] items-center justify-between gap-3 rounded-[12px] border border-cream-dark bg-cream px-3 py-2 text-sm font-medium text-text">
         <span>Favourites only</span>
         <input
           checked={favouritesOnly}
@@ -96,7 +96,6 @@ export function RecipeFilterSidebar({
         <Button
           className="w-full"
           onClick={onClearFilters}
-          size="sm"
           type="button"
           variant="ghost"
         >

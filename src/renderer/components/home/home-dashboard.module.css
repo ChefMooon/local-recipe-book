@@ -526,9 +526,17 @@
   transition: transform 0.1s ease;
 }
 
-.heatmapSquare:hover {
-  transform: scale(1.4);
+.heatmapSquare:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
   z-index: 2;
+}
+
+@media (hover: hover) {
+  .heatmapSquare:hover {
+    transform: scale(1.4);
+    z-index: 2;
+  }
 }
 
 .heatmapLegend {
@@ -613,6 +621,15 @@
   transition: width 0.5s ease;
 }
 
+.heatmapReadout {
+  margin-top: 0.35rem;
+  min-height: 1.25rem;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
 .tooltip {
   position: fixed;
   z-index: 9999;
@@ -621,7 +638,7 @@
   background: var(--card-elevated);
   color: var(--foreground);
   border: 1px solid var(--border);
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   font-weight: 600;
   pointer-events: none;
   transform: translate(-50%, calc(-100% - 8px));

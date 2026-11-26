@@ -210,7 +210,7 @@
 
 .eyebrow {
   margin: 0;
-  color: var(--accent);
+  color: var(--muted-foreground);
   font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.12em;
@@ -981,7 +981,8 @@
 
 @media (max-width: 600px) {
   .header {
-    padding: 0.45rem 0.75rem;
+    padding: 0.45rem max(0.75rem, env(safe-area-inset-right, 0px)) 0.45rem
+      max(0.75rem, env(safe-area-inset-left, 0px));
     gap: 0.35rem 0.6rem;
   }
 
@@ -994,11 +995,15 @@
     padding: 0.2rem 0.5rem;
   }
 
+  .eyebrow {
+    font-size: 0.875rem;
+  }
+
   .title {
     font-size: 1.2rem;
   }
 
-  /* Two rows: badge + eyebrow/title + close, then progress. */
+  /* Row 1: badge + eyebrow/title + close; Row 2: notes + progress. */
   .headerText {
     flex-basis: calc(100% - 6.25rem);
   }
@@ -1007,8 +1012,31 @@
     order: 2;
   }
 
-  .progress {
+  .notesControl,
+  .notesErrorAlert {
     order: 3;
+  }
+
+  .progress {
+    order: 4;
+    font-size: 0.875rem;
+  }
+
+  .notesTrigger,
+  .bannerButton {
+    min-height: var(--touch-target-min);
+  }
+
+  .tidyButton {
+    height: auto;
+    min-height: var(--touch-target-min);
+  }
+
+  .notesLabel,
+  .notesStatus,
+  .notesHint,
+  .notesError {
+    font-size: 0.875rem;
   }
 }
 
@@ -1791,7 +1819,7 @@
 
 .nowDayBadgeEvent {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--text);
 }
 
 @supports (background: color-mix(in srgb, white, black)) {
@@ -1837,7 +1865,7 @@
 }
 
 .nowGroupHeadingNow {
-  color: var(--accent);
+  color: var(--primary);
 }
 
 .nowDay .rows {
@@ -2081,6 +2109,34 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+@media (max-width: 600px) {
+  .viewSwitch button,
+  .controlButton,
+  .menuItem,
+  .connectRadio {
+    min-height: var(--touch-target-min);
+  }
+
+  .select,
+  .addRow .textInput,
+  .row .textInput {
+    height: auto;
+    min-height: var(--touch-target-min);
+  }
+
+  .viewSwitch button,
+  .connectHeading,
+  .connectReason,
+  .nowRowMeta,
+  .nowRowWaiting,
+  .nowDoneToggle,
+  .nowDayBadge,
+  .nowGroupHeading,
+  .sheetSubheading {
+    font-size: 0.875rem;
+  }
 }
 
 /* Pointer-only hover interactions */

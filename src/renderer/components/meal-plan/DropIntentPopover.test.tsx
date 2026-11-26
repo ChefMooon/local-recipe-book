@@ -112,4 +112,41 @@ describe("DropIntentPopover", () => {
     fireEvent.click(screen.getByRole("button", { name: /Insert here/i }));
     expect(onSelect).not.toHaveBeenCalled();
   });
+
+  it("portals to document.body, focuses the first enabled action, and restores focus on close", () => {
+    const trigger = document.createElement("button");
+    trigger.textContent = "Slot trigger";
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    const { rerender, unmount } = render(
+      <div data-testid="wrapper">
+        <DropIntentPopover
+          anchor={{ x: 20, y: 20 }}
+          isOpen
+          onCancel={vi.fn()}
+          onSelect={vi.fn()}
+        />
+      </div>
+    );
+
+    const dialog = screen.getByRole("dialog", { name: /Choose drop behavior/i });
+    expect(dialog.parentElement).toBe(document.body);
+    expect(screen.getByRole("button", { name: /Insert here/i })).toHaveFocus();
+
+    rerender(
+      <div data-testid="wrapper">
+        <DropIntentPopover
+          anchor={{ x: 20, y: 20 }}
+          isOpen={false}
+          onCancel={vi.fn()}
+          onSelect={vi.fn()}
+        />
+      </div>
+    );
+
+    expect(trigger).toHaveFocus();
+    unmount();
+    trigger.remove();
+  });
 });

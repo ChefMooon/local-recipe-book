@@ -134,6 +134,7 @@ describe("slot action menu", () => {
     fireEvent.click(trigger);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
 
     fireEvent.click(trigger);
     fireEvent.pointerDown(document.body);

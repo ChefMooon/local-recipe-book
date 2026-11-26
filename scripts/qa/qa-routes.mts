@@ -213,7 +213,7 @@ export const ROUTES: readonly RouteSpec[] = [
     slug: "grocery-list-offline",
     ready: { heading: "Your Lists", minMainChars: 40 },
     action: { offline: true },
-    sizes: ["desktop", "phone"],
+    sizes: ["desktop", "phone", "small"],
     extra: true,
     emptyMode: "run",
   },

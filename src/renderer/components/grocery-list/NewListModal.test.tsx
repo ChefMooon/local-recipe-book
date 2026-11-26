@@ -44,4 +44,28 @@ describe("NewListModal", () => {
       });
     });
   });
+
+  it("pairs labels with inputs and restores trigger focus on Escape", async () => {
+    const trigger = document.createElement("button");
+    trigger.textContent = "+ New List";
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    const onClose = vi.fn();
+    const { unmount } = render(
+      <NewListModal onClose={onClose} onCreate={async () => {}} />
+    );
+
+    const nameInput = screen.getByLabelText("List Name");
+    const dateInput = screen.getByLabelText("Date");
+    expect(nameInput).toHaveFocus();
+    expect(dateInput).toHaveAttribute("type", "date");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    unmount();
+    expect(trigger).toHaveFocus();
+    trigger.remove();
+  });
 });

@@ -30,32 +30,35 @@ export function PersonaGrid({
   return (
     <div className={styles.personaGrid}>
       {options.map((option) => (
-        <button
+        <div
           className={cn(
             styles.personaCard,
             value === option.value && styles.personaCardActive
           )}
           key={option.value}
-          onClick={() => onSelect(option.value)}
-          type="button"
         >
+          <button
+            aria-pressed={value === option.value}
+            className={styles.personaCardButton}
+            onClick={() => onSelect(option.value)}
+            type="button"
+          >
+            <span className={styles.personaIcon}>{option.icon}</span>
+            <span className={styles.personaName}>{option.name}</span>
+            <span className={styles.personaSubtitle}>{option.subtitle}</span>
+          </button>
           {option.isCustom && onEditCustom && (
             <button
+              aria-label={`Edit ${option.name} persona`}
               className={styles.personaEditBtn}
-              onClick={(e) => {
-                e.stopPropagation();
-                onEditCustom(option.value);
-              }}
+              onClick={() => onEditCustom(option.value)}
               title="Edit persona"
               type="button"
             >
               ✎
             </button>
           )}
-          <span className={styles.personaIcon}>{option.icon}</span>
-          <span className={styles.personaName}>{option.name}</span>
-          <span className={styles.personaSubtitle}>{option.subtitle}</span>
-        </button>
+        </div>
       ))}
 
       {onCreateCustom && (

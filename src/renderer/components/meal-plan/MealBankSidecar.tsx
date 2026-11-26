@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type DragEvent,
   type ReactNode,
 } from "react";
@@ -223,6 +224,33 @@ export function MealBankSidecar({
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [showAddMenu, collapsed]);
+
+  useEffect(() => {
+    if (collapsed || showAddMenu) {
+      return;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") {
+        return;
+      }
+      if (document.querySelector('[role="dialog"]')) {
+        return;
+      }
+
+      setAnimate(true);
+      clearHoverOpenTimer();
+      collapseUntilRef.current = Date.now() + 260;
+      onToggleCollapsed(true);
+      handleRef.current?.focus();
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [collapsed, onToggleCollapsed, showAddMenu]);
 
   useLayoutEffect(() => {
     if (!collapsed) return;
@@ -550,11 +578,15 @@ export function MealBankSidecar({
                           void onSchedule(meal, mealType.slug);
                         }}
                         style={{
-                          borderColor: mealType.color,
-                          color: mealType.color,
-                        }}
+                          "--meal-type-color": mealType.color,
+                        } as CSSProperties}
                         type="button"
                       >
+                        <span
+                          aria-hidden="true"
+                          className={styles.mealBankScheduleDot}
+                          style={{ backgroundColor: mealType.color }}
+                        />
                         {mealType.name}
                       </button>
                     ))}

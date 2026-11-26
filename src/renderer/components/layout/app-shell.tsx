@@ -100,6 +100,7 @@ export function AppShell({ children }: PropsWithChildren) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const mobileMenuRef = useRef<HTMLElement>(null);
   const isNarrowLayout = useMediaQuery(APP_SHELL_MOBILE_MEDIA_QUERY);
   const platform = getPlatform();
   const isElectron = platform.runtime === "electron";
@@ -121,6 +122,9 @@ export function AppShell({ children }: PropsWithChildren) {
     if (!menuOpen) {
       return;
     }
+
+    const firstLink = mobileMenuRef.current?.querySelector<HTMLElement>("a");
+    firstLink?.focus();
 
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -291,6 +295,7 @@ export function AppShell({ children }: PropsWithChildren) {
           data-qa="mobile-menu"
           data-open={menuOpen}
           id="mobile-navigation"
+          ref={mobileMenuRef}
         >
           {navigationItems.map((item) => {
             const className = cn(

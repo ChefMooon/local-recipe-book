@@ -31,14 +31,20 @@ describe("accessible heatmap cell", () => {
     expect(metadata.tooltipText).toBe("Not yet");
   });
 
-  it("surfaces label and tooltip callbacks through the shared primitive", () => {
+  it("surfaces label, tooltip, focus, blur, and click callbacks through the shared primitive", () => {
     const onMouseEnterTooltip = vi.fn();
     const onMouseLeaveTooltip = vi.fn();
+    const onFocusCell = vi.fn();
+    const onBlurCell = vi.fn();
+    const onClickCell = vi.fn();
 
     render(
       <AccessibleHeatmapCell
         cell={{ date: "2026-05-28", meals: 1, isFuture: false }}
         className="square"
+        onBlurCell={onBlurCell}
+        onClickCell={onClickCell}
+        onFocusCell={onFocusCell}
         onMouseEnterTooltip={onMouseEnterTooltip}
         onMouseLeaveTooltip={onMouseLeaveTooltip}
         style={{ gridColumn: 2, gridRow: 3, background: "#6FA882" }}
@@ -48,9 +54,15 @@ describe("accessible heatmap cell", () => {
     const button = screen.getByRole("button", { name: "May 28, 2026: 1 meal" });
     fireEvent.mouseEnter(button);
     fireEvent.mouseLeave(button);
+    fireEvent.focus(button);
+    fireEvent.blur(button);
+    fireEvent.click(button);
 
     expect(onMouseEnterTooltip).toHaveBeenCalledOnce();
     expect(onMouseEnterTooltip.mock.calls[0]?.[1]).toBe("May 28, 2026 — 1 meal");
     expect(onMouseLeaveTooltip).toHaveBeenCalledOnce();
+    expect(onFocusCell).toHaveBeenCalledWith("May 28, 2026 — 1 meal");
+    expect(onBlurCell).toHaveBeenCalledOnce();
+    expect(onClickCell).toHaveBeenCalledWith("May 28, 2026 — 1 meal");
   });
 });

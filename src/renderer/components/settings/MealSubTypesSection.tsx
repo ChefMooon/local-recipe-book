@@ -270,7 +270,7 @@ export function MealSubTypesSection() {
           <div className="grid gap-3">
             {drafts.map((draft, index) => (
               <div
-                className="grid gap-3 rounded-2xl border border-[rgba(59,94,69,0.12)] bg-white/80 p-4"
+                className="grid gap-3 rounded-2xl border border-[var(--border)] bg-[var(--muted)] p-4"
                 key={draft.id}
               >
                 <div className={styles.subTypeFieldsRow}>
@@ -305,7 +305,7 @@ export function MealSubTypesSection() {
                         Move down
                       </button>
                       <button
-                        className="rounded-xl border border-[rgba(157,43,43,0.28)] px-3 py-2 font-semibold text-[#9D2B2B]"
+                        className="min-h-[var(--touch-target-min)] rounded-xl border border-[var(--destructive)] px-3 py-2 font-semibold text-[var(--destructive)]"
                         onClick={() => removeDraft(draft.id)}
                         type="button"
                       >

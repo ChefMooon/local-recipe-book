@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import styles from "./meal-plan.module.css";
 
@@ -93,11 +94,31 @@ export function DropIntentPopover({
     };
   }, [isOpen, onCancel]);
 
-  if (!isOpen || !anchor) {
+  useEffect(() => {
+    if (!isOpen || !anchor) {
+      return;
+    }
+
+    const previousFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const firstAction =
+      panelRef.current?.querySelector<HTMLButtonElement>("button:not([disabled])");
+    firstAction?.focus();
+
+    return () => {
+      if (previousFocus && previousFocus.isConnected) {
+        previousFocus.focus();
+      }
+    };
+  }, [anchor, isOpen]);
+
+  if (!isOpen || !anchor || typeof document === "undefined") {
     return null;
   }
 
-  return (
+  return createPortal(
     <div
       className={styles.dropIntentPopover}
       ref={panelRef}
@@ -136,6 +157,7 @@ export function DropIntentPopover({
           Cancel
         </button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

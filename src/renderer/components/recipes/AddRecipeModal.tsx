@@ -482,7 +482,7 @@ export function AddRecipeModal({
       footerRight={
         <>
           <Button
-            className="h-9 px-3 text-sm"
+            className="min-h-[var(--touch-target-min)] px-3 text-sm"
             disabled={Boolean(isSaving) && !writesLocked}
             onClick={onClose}
             type="button"
@@ -491,7 +491,7 @@ export function AddRecipeModal({
             Cancel
           </Button>
           <Button
-            className="h-9 px-3 text-sm"
+            className="min-h-[var(--touch-target-min)] px-3 text-sm"
             disabled={Boolean(isSaving) || writesLocked}
             onClick={() => void handleSave()}
             type="button"
@@ -527,7 +527,7 @@ export function AddRecipeModal({
       ) : null}
       <div className="grid gap-2.5 sm:gap-3 md:grid-cols-2">
         <div className="md:col-span-2">
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.06em] text-text-muted sm:text-sm sm:normal-case sm:tracking-normal">
+          <label className="mb-1 block text-sm font-semibold uppercase tracking-[0.06em] text-text-muted sm:normal-case sm:tracking-normal">
             Recipe Name
           </label>
           <Input
@@ -539,7 +539,7 @@ export function AddRecipeModal({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.06em] text-text-muted sm:text-sm sm:normal-case sm:tracking-normal">
+          <label className="mb-1 block text-sm font-semibold uppercase tracking-[0.06em] text-text-muted sm:normal-case sm:tracking-normal">
             Servings
           </label>
           <Input
@@ -551,7 +551,7 @@ export function AddRecipeModal({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.06em] text-text-muted sm:text-sm sm:normal-case sm:tracking-normal">
+          <label className="mb-1 block text-sm font-semibold uppercase tracking-[0.06em] text-text-muted sm:normal-case sm:tracking-normal">
             Tags
           </label>
           <Input
@@ -562,7 +562,7 @@ export function AddRecipeModal({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.06em] text-text-muted sm:text-sm sm:normal-case sm:tracking-normal">
+          <label className="mb-1 block text-sm font-semibold uppercase tracking-[0.06em] text-text-muted sm:normal-case sm:tracking-normal">
             Prep Time (min)
           </label>
           <Input
@@ -575,7 +575,7 @@ export function AddRecipeModal({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.06em] text-text-muted sm:text-sm sm:normal-case sm:tracking-normal">
+          <label className="mb-1 block text-sm font-semibold uppercase tracking-[0.06em] text-text-muted sm:normal-case sm:tracking-normal">
             Cook Time (min)
           </label>
           <Input
@@ -588,7 +588,7 @@ export function AddRecipeModal({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.06em] text-text-muted sm:text-sm sm:normal-case sm:tracking-normal">
+          <label className="mb-1 block text-sm font-semibold uppercase tracking-[0.06em] text-text-muted sm:normal-case sm:tracking-normal">
             Difficulty
           </label>
           <select
@@ -604,7 +604,7 @@ export function AddRecipeModal({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.06em] text-text-muted sm:text-sm sm:normal-case sm:tracking-normal">
+          <label className="mb-1 block text-sm font-semibold uppercase tracking-[0.06em] text-text-muted sm:normal-case sm:tracking-normal">
             Cuisine
           </label>
           <select
@@ -622,7 +622,7 @@ export function AddRecipeModal({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.06em] text-text-muted sm:text-sm sm:normal-case sm:tracking-normal">
+          <label className="mb-1 block text-sm font-semibold uppercase tracking-[0.06em] text-text-muted sm:normal-case sm:tracking-normal">
             Rating
           </label>
           <select
@@ -640,7 +640,7 @@ export function AddRecipeModal({
         </div>
 
         <div className="md:col-span-2">
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.06em] text-text-muted sm:text-sm sm:normal-case sm:tracking-normal">
+          <label className="mb-1 block text-sm font-semibold uppercase tracking-[0.06em] text-text-muted sm:normal-case sm:tracking-normal">
             Description
           </label>
           <Input
@@ -651,7 +651,7 @@ export function AddRecipeModal({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.06em] text-text-muted sm:text-sm sm:normal-case sm:tracking-normal">
+          <label className="mb-1 block text-sm font-semibold uppercase tracking-[0.06em] text-text-muted sm:normal-case sm:tracking-normal">
             Source URL
           </label>
           <Input
@@ -662,7 +662,7 @@ export function AddRecipeModal({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.06em] text-text-muted sm:text-sm sm:normal-case sm:tracking-normal">
+          <label className="mb-1 block text-sm font-semibold uppercase tracking-[0.06em] text-text-muted sm:normal-case sm:tracking-normal">
             Source Label
           </label>
           <Input
@@ -673,17 +673,17 @@ export function AddRecipeModal({
         </div>
 
         <div className="md:col-span-2">
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.06em] text-text-muted sm:text-sm sm:normal-case sm:tracking-normal">
+          <label className="mb-1 block text-sm font-semibold uppercase tracking-[0.06em] text-text-muted sm:normal-case sm:tracking-normal">
             Instructions
           </label>
           <div className="rounded-card border border-cream-dark bg-cream/70 p-3 sm:p-4">
             <div className="mb-2.5 flex items-center justify-between sm:mb-3">
-              <p className="text-xs font-medium text-text-muted">Steps</p>
+              <p className="text-sm font-medium text-text-muted">Steps</p>
             </div>
 
             {form.instructions.length === 0 ? (
               <div className="rounded-btn border border-dashed border-cream-dark bg-white p-3 text-center">
-                <p className="text-xs text-text-muted">
+                <p className="text-sm text-text-muted">
                   No steps yet. Click "Add Step" to begin.
                 </p>
               </div>
@@ -700,7 +700,7 @@ export function AddRecipeModal({
                     onDragOver={(e) => {
                       if (draggedIndex !== null && draggedIndex !== index) {
                         e.preventDefault();
-                        e.currentTarget.style.borderTop = "2px solid #3b5e45";
+                        e.currentTarget.style.borderTop = "2px solid var(--primary)";
                       }
                     }}
                     onDragLeave={(e) => {
@@ -726,7 +726,7 @@ export function AddRecipeModal({
                       aria-hidden="true"
                       title="Drag to reorder step"
                     >
-                      <div className="flex h-7 w-7 items-center justify-center text-xs text-text-muted">
+                      <div className="flex h-7 w-7 items-center justify-center text-sm text-text-muted">
                         <VisualIcon
                           aria-hidden="true"
                           icon={DotsSixVertical}
@@ -734,7 +734,7 @@ export function AddRecipeModal({
                         />
                       </div>
                       <Button
-                        className="h-7 min-h-8 w-7 min-w-8 p-0 text-xs opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100"
+                        className="h-8 min-h-[var(--touch-target-compact)] w-8 min-w-[var(--touch-target-compact)] p-0 text-sm opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
                         disabled={index === 0}
                         onClick={() => {
                           const next = [...form.instructions];
@@ -756,7 +756,7 @@ export function AddRecipeModal({
                         />
                       </Button>
                       <Button
-                        className="h-7 min-h-8 w-7 min-w-8 p-0 text-xs opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100"
+                        className="h-8 min-h-[var(--touch-target-compact)] w-8 min-w-[var(--touch-target-compact)] p-0 text-sm opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
                         disabled={index === form.instructions.length - 1}
                         onClick={() => {
                           const next = [...form.instructions];
@@ -778,8 +778,8 @@ export function AddRecipeModal({
                         />
                       </Button>
                     </div>
-                    <div className="flex-1">
-                      <p className="mb-1.5 text-xs font-medium text-text-muted">
+                    <div className="flex-1 min-w-0">
+                      <p className="mb-1.5 text-sm font-medium text-text-muted">
                         Step {index + 1}
                       </p>
                       <Textarea
@@ -800,7 +800,7 @@ export function AddRecipeModal({
                       />
                     </div>
                     <Button
-                      className="h-8 self-start px-2 text-xs sm:h-9 sm:px-3 sm:text-sm"
+                      className="min-h-[var(--touch-target-min)] self-start px-3 text-sm"
                       disabled={form.instructions.length === 1}
                       onClick={() => {
                         setField(
@@ -810,7 +810,6 @@ export function AddRecipeModal({
                           )
                         );
                       }}
-                      size="sm"
                       type="button"
                       variant="ghost"
                     >
@@ -823,14 +822,13 @@ export function AddRecipeModal({
 
             <div className="mt-2.5 sm:mt-3">
               <Button
-                className="h-8 px-2.5 text-xs sm:h-9 sm:px-3 sm:text-sm"
+                className="min-h-[var(--touch-target-min)] px-3 text-sm"
                 onClick={() =>
                   setField("instructions", [
                     ...form.instructions,
                     createEmptyInstructionDraft(),
                   ])
                 }
-                size="sm"
                 type="button"
                 variant="outline"
               >
@@ -842,7 +840,7 @@ export function AddRecipeModal({
         </div>
 
         <div className="md:col-span-2">
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.06em] text-text-muted sm:text-sm sm:normal-case sm:tracking-normal">
+          <label className="mb-1 block text-sm font-semibold uppercase tracking-[0.06em] text-text-muted sm:normal-case sm:tracking-normal">
             Cook Notes
           </label>
           <Textarea
@@ -893,7 +891,7 @@ export function AddRecipeModal({
                       value={group.name}
                     />
                     <Button
-                      className="h-8 px-2 text-xs sm:h-9 sm:px-3 sm:text-sm"
+                      className="min-h-[var(--touch-target-min)] px-3 text-sm"
                       disabled={form.ingredientGroups.length === 1}
                       onClick={() => {
                         if (form.ingredientGroups.length === 1) {
@@ -918,7 +916,6 @@ export function AddRecipeModal({
 
                         setField("ingredientGroups", nextGroups);
                       }}
-                      size="sm"
                       type="button"
                       variant="ghost"
                     >
@@ -1011,7 +1008,7 @@ export function AddRecipeModal({
                         ))}
                       </select>
                       <Button
-                        className="h-8 self-center px-2 text-xs sm:h-9 sm:px-3 sm:text-sm"
+                        className="min-h-[var(--touch-target-min)] self-center px-3 text-sm"
                         disabled={totalIngredients === 1}
                         onClick={() => {
                           if (totalIngredients === 1) {
@@ -1038,7 +1035,6 @@ export function AddRecipeModal({
                               : [createEmptyIngredientGroup()]
                           );
                         }}
-                        size="sm"
                         type="button"
                         variant="ghost"
                       >
@@ -1076,7 +1072,7 @@ export function AddRecipeModal({
 
                 <div className="mt-2">
                   <Button
-                    className="h-8 px-2.5 text-xs sm:h-9 sm:px-3 sm:text-sm"
+                    className="min-h-[var(--touch-target-min)] px-3 text-sm"
                     onClick={() => {
                       setField(
                         "ingredientGroups",
@@ -1093,7 +1089,6 @@ export function AddRecipeModal({
                         )
                       );
                     }}
-                    size="sm"
                     type="button"
                     variant="outline"
                   >
@@ -1108,14 +1103,13 @@ export function AddRecipeModal({
 
         <div className="mt-3">
           <Button
-            className="h-8 px-2.5 text-xs sm:h-9 sm:px-3 sm:text-sm"
+            className="min-h-[var(--touch-target-min)] px-3 text-sm"
             onClick={() => {
               setField("ingredientGroups", [
                 ...form.ingredientGroups,
                 createEmptyIngredientGroup(),
               ]);
             }}
-            size="sm"
             type="button"
             variant="outline"
           >

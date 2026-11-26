@@ -1,3 +1,7 @@
+.container {
+  width: 100%;
+}
+
 .wrap {
   overflow-x: auto;
   width: 100%;
@@ -21,12 +25,6 @@
   font-size: 0.875rem;
   font-weight: 700;
   white-space: nowrap;
-}
-
-.monthCell abbr {
-  font-size: inherit;
-  text-decoration: none;
-  cursor: default;
 }
 
 .grid {
@@ -55,9 +53,17 @@
   transition: transform 0.1s ease;
 }
 
-.square:hover {
-  transform: scale(1.5);
+.square:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
   z-index: 2;
+}
+
+@media (hover: hover) {
+  .square:hover {
+    transform: scale(1.5);
+    z-index: 2;
+  }
 }
 
 .legend {
@@ -80,6 +86,15 @@
   border-radius: 2px;
 }
 
+.readout {
+  margin-top: 0.35rem;
+  min-height: 1.25rem;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
 .tooltip {
   position: fixed;
   z-index: 9999;
@@ -88,7 +103,7 @@
   background: var(--card-elevated);
   color: var(--foreground);
   border: 1px solid var(--border);
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   font-weight: 600;
   pointer-events: none;
   transform: translate(-50%, calc(-100% - 8px));

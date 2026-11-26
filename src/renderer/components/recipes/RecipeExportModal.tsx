@@ -78,7 +78,7 @@ export function RecipeExportModal({
             <>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="rounded-card border border-green/10 bg-green-pale/60 px-4 py-3">
-                  <p className="text-[0.72rem] font-extrabold uppercase tracking-[0.12em] text-green">
+                  <p className="text-sm font-extrabold uppercase tracking-[0.12em] text-green">
                     Selected recipes
                   </p>
                   <p className="mt-2 font-serif text-3xl font-semibold leading-none text-text">
@@ -92,7 +92,7 @@ export function RecipeExportModal({
                 </div>
 
                 <div className="rounded-card border border-cream-dark bg-cream px-4 py-3">
-                  <p className="text-[0.72rem] font-extrabold uppercase tracking-[0.12em] text-orange">
+                  <p className="text-sm font-extrabold uppercase tracking-[0.12em] text-text-muted">
                     Total recipes
                   </p>
                   <p className="mt-2 font-serif text-3xl font-semibold leading-none text-text">

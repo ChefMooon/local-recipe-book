@@ -111,6 +111,7 @@ export function ConnectMenu({
   const [position, setPosition] = useState<{
     top: number;
     left: number;
+    width: number;
   } | null>(null);
   const [host, setHost] = useState<HTMLElement | null>(null);
   const [sourceItemId, setSourceItemId] = useState("");
@@ -157,28 +158,51 @@ export function ConnectMenu({
         ? active
         : trigger;
     const rect = trigger.getBoundingClientRect();
-    const rawLeft = rect.right - PANEL_WIDTH;
+    const width = Math.min(PANEL_WIDTH, Math.max(0, window.innerWidth - 16));
+    const rawLeft = rect.right - width;
     const left = Math.max(
       8,
-      Math.min(rawLeft, window.innerWidth - PANEL_WIDTH - 8)
+      Math.min(rawLeft, window.innerWidth - width - 8)
     );
-    const top = Math.max(
-      8,
-      Math.min(rect.bottom + 4, window.innerHeight - 160)
-    );
+    const top = Math.max(8, rect.bottom + 4);
     setHost(
       trigger.closest<HTMLElement>("[data-event-plan-root]") ?? document.body
     );
     setSourceItemId(initialItemId ?? "");
     setTargetId(null);
-    setPosition({ top, left });
+    setPosition({ top, left, width });
     // Only reopening resets the form, not a changing preselection.
   }, [open]);
 
   const shown = position !== null;
   useLayoutEffect(() => {
-    if (shown)
-      panelRef.current?.querySelector<HTMLElement>(PANEL_FOCUSABLE)?.focus();
+    if (!shown) return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    const trigger = triggerRef.current;
+    if (trigger) {
+      const { height } = panel.getBoundingClientRect();
+      if (height > 0) {
+        const rect = trigger.getBoundingClientRect();
+        const maxBottom = window.innerHeight - 8;
+        setPosition((current) => {
+          if (!current) return current;
+          let nextTop = current.top;
+          if (nextTop + height > maxBottom) {
+            const aboveTop = rect.top - height - 4;
+            const clamped = Math.max(8, maxBottom - height);
+            nextTop = aboveTop >= 8 ? Math.min(aboveTop, clamped) : clamped;
+          }
+          if (nextTop < 8) nextTop = 8;
+          return nextTop === current.top
+            ? current
+            : { ...current, top: nextTop };
+        });
+      }
+    }
+    panel
+      .querySelector<HTMLElement>(PANEL_FOCUSABLE)
+      ?.focus({ preventScroll: true });
   }, [shown]);
 
   useEffect(() => {
@@ -330,7 +354,7 @@ export function ConnectMenu({
               style={{
                 top: position.top,
                 left: position.left,
-                width: PANEL_WIDTH,
+                width: position.width,
               }}
             >
               <label className={planStyles.menuField}>

@@ -41,10 +41,24 @@ export function useSlotActionMenu() {
   const [menu, setMenu] = useState<SlotActionMenuState | null>(null);
   const [position, setPosition] = useState<SlotActionMenuPosition | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+  const restoreTriggerFocus = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (trigger && trigger.isConnected) {
+      trigger.focus();
+    }
+  }, []);
 
   const close = useCallback(() => {
+    const active = document.activeElement;
+    const shouldRestoreFocus =
+      active instanceof Node && Boolean(menuRef.current?.contains(active));
     setMenu(null);
-  }, []);
+    if (shouldRestoreFocus) {
+      restoreTriggerFocus();
+    }
+  }, [restoreTriggerFocus]);
 
   const toggle = useCallback(
     (
@@ -52,20 +66,24 @@ export function useSlotActionMenu() {
       day: Date,
       type: CalendarMealType
     ) => {
+      const trigger = event.currentTarget;
+      triggerRef.current = trigger;
       const slotKey = `week-slot-${day.toISOString()}-${type}`;
-      const anchor = event.currentTarget.getBoundingClientRect();
-      setMenu((current) =>
-        current?.slotKey === slotKey
-          ? null
-          : {
-              slotKey,
-              day,
-              type,
-              anchor,
-            }
-      );
+      const anchor = trigger.getBoundingClientRect();
+      setMenu((current) => {
+        if (current?.slotKey === slotKey) {
+          restoreTriggerFocus();
+          return null;
+        }
+        return {
+          slotKey,
+          day,
+          type,
+          anchor,
+        };
+      });
     },
-    []
+    [restoreTriggerFocus]
   );
 
   useLayoutEffect(() => {
@@ -81,14 +99,17 @@ export function useSlotActionMenu() {
       const menuHeight =
         menuRect?.height && menuRect.height > 0 ? menuRect.height : 104;
       const padding = 12;
+      const rootStyle = window.getComputedStyle(document.documentElement);
+      const safeTop = parseFloat(rootStyle.getPropertyValue("--app-safe-area-top")) || 0;
+      const minTop = Math.max(padding, safeTop + padding);
       const left = Math.min(
         Math.max(menu.anchor.right - menuWidth, padding),
         Math.max(padding, window.innerWidth - menuWidth - padding)
       );
       const preferredTop = menu.anchor.bottom + 6;
       const top = Math.min(
-        Math.max(preferredTop, padding),
-        Math.max(padding, window.innerHeight - menuHeight - padding)
+        Math.max(preferredTop, minTop),
+        Math.max(minTop, window.innerHeight - menuHeight - padding)
       );
 
       setPosition({ left, top });
@@ -129,11 +150,12 @@ export function useSlotActionMenu() {
         return;
       }
 
-      close();
+      setMenu(null);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        close();
+        setMenu(null);
+        restoreTriggerFocus();
       }
     };
 
@@ -144,7 +166,7 @@ export function useSlotActionMenu() {
       window.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [close, menu]);
+  }, [menu, restoreTriggerFocus]);
 
   return { menu, position, menuRef, toggle, close };
 }

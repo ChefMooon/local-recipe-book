@@ -118,7 +118,9 @@ export function ModalShell({
     window.addEventListener("keydown", handleKeyDown);
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
-      previousFocus?.focus();
+      if (previousFocus?.isConnected) {
+        previousFocus.focus();
+      }
     };
   }, [open]);
 
@@ -150,7 +152,7 @@ export function ModalShell({
         className={[styles.panel, className].filter(Boolean).join(" ")}
         ref={panelRef}
         role="dialog"
-        style={width ? { width } : undefined}
+        style={width ? { width: `min(100%, ${width})` } : undefined}
         tabIndex={-1}
       >
         <header

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowsOut, Minus, Plus } from "@phosphor-icons/react";
 
@@ -13,6 +13,8 @@ const PHOTO_ZOOM_MIN = 0.5;
 const PHOTO_ZOOM_MAX = 3;
 const PHOTO_ZOOM_STEP = 0.25;
 const PHOTO_ZOOM_DOUBLE_CLICK = 2;
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function clampPhotoZoom(nextZoom: number) {
   if (Number.isNaN(nextZoom)) {
@@ -61,6 +63,7 @@ export function RecipeMadeHistoryModal({
     alt: string;
   } | null>(null);
   const [photoZoom, setPhotoZoom] = useState<number>(1);
+  const photoViewerRef = useRef<HTMLDivElement | null>(null);
 
   const resetPhotoViewer = () => {
     setActivePhoto(null);
@@ -92,35 +95,68 @@ export function RecipeMadeHistoryModal({
       return;
     }
 
-    const onEscape = (event: KeyboardEvent) => {
+    const viewer = photoViewerRef.current;
+    const previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const getFocusable = () =>
+      viewer
+        ? Array.from(viewer.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+        : [];
+    const initialTarget = getFocusable()[0] ?? viewer;
+    initialTarget?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
         resetPhotoViewer();
         return;
       }
 
+      if (event.key === "Tab" && viewer) {
+        const focusable = getFocusable();
+        if (!focusable.length) {
+          event.preventDefault();
+          viewer.focus();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (
+          event.shiftKey &&
+          (document.activeElement === first || document.activeElement === viewer)
+        ) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+        return;
+      }
+
       if (event.key === "+" || event.key === "=") {
         event.preventDefault();
-        updatePhotoZoom(photoZoom + PHOTO_ZOOM_STEP);
+        setPhotoZoom((current) => clampPhotoZoom(current + PHOTO_ZOOM_STEP));
       }
 
       if (event.key === "-") {
         event.preventDefault();
-        updatePhotoZoom(photoZoom - PHOTO_ZOOM_STEP);
+        setPhotoZoom((current) => clampPhotoZoom(current - PHOTO_ZOOM_STEP));
       }
 
       if (event.key === "0") {
         event.preventDefault();
-        updatePhotoZoom(1);
+        setPhotoZoom(1);
       }
     };
 
-    window.addEventListener("keydown", onEscape);
+    window.addEventListener("keydown", onKeyDown);
 
     return () => {
-      window.removeEventListener("keydown", onEscape);
+      window.removeEventListener("keydown", onKeyDown);
+      previousFocus?.focus();
     };
-  }, [activePhoto, open, photoZoom]);
+  }, [activePhoto, open]);
 
   useEffect(() => {
     if (!open || !history) {
@@ -185,7 +221,7 @@ export function RecipeMadeHistoryModal({
       <ModalShell
         ariaLabel="Recipe made history"
         bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-0"
-        className="max-h-[92vh] w-full max-w-3xl"
+        className="w-full max-w-3xl"
         closeLabel="Close recipe made history dialog"
         footerRight={
           <Button onClick={handleClose} type="button" variant="outline">
@@ -194,34 +230,35 @@ export function RecipeMadeHistoryModal({
         }
         onClose={handleClose}
         open
+        suspended={Boolean(activePhoto)}
         eyebrow="Cooking History"
         subtitle={`${history?.madeCount ?? 0} time${(history?.madeCount ?? 0) === 1 ? "" : "s"} made${history?.lastMadeAt ? ` · Last made ${new Date(history.lastMadeAt).toLocaleDateString()}` : ""}`}
         title={recipeTitle}
       >
         <div className="border-b border-cream-dark bg-cream/45 p-4">
           <div className="grid gap-3 sm:grid-cols-3">
-            <label className="text-xs font-bold uppercase tracking-[0.08em] text-text-muted">
+            <label className="text-sm font-bold uppercase tracking-[0.08em] text-text-muted">
               From
               <input
-                className="mt-1 w-full rounded-md border border-cream-dark bg-white px-2 py-1.5 text-sm"
+                className="mt-1 min-h-[var(--touch-target-min)] w-full rounded-md border border-cream-dark bg-white px-2 py-1.5 text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 onChange={(event) => setFromDate(event.target.value)}
                 type="date"
                 value={fromDate}
               />
             </label>
-            <label className="text-xs font-bold uppercase tracking-[0.08em] text-text-muted">
+            <label className="text-sm font-bold uppercase tracking-[0.08em] text-text-muted">
               To
               <input
-                className="mt-1 w-full rounded-md border border-cream-dark bg-white px-2 py-1.5 text-sm"
+                className="mt-1 min-h-[var(--touch-target-min)] w-full rounded-md border border-cream-dark bg-white px-2 py-1.5 text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 onChange={(event) => setToDate(event.target.value)}
                 type="date"
                 value={toDate}
               />
             </label>
-            <label className="text-xs font-bold uppercase tracking-[0.08em] text-text-muted">
+            <label className="text-sm font-bold uppercase tracking-[0.08em] text-text-muted">
               Sort
               <select
-                className="mt-1 w-full rounded-md border border-cream-dark bg-white px-2 py-1.5 text-sm"
+                className="mt-1 min-h-[var(--touch-target-min)] w-full rounded-md border border-cream-dark bg-white px-2 py-1.5 text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 onChange={(event) =>
                   setSortOrder(event.target.value === "asc" ? "asc" : "desc")
                 }
@@ -253,11 +290,11 @@ export function RecipeMadeHistoryModal({
                       <p className="text-sm font-semibold text-text">
                         {new Date(entry.date).toLocaleDateString()}
                       </p>
-                      <p className="text-xs text-text-muted">
+                      <p className="text-sm text-text-muted">
                         {normalizeMealType(entry.mealType)} · {entry.mealName}
                       </p>
                     </div>
-                    <span className="rounded-chip border border-green/15 bg-green-pale px-2 py-0.5 text-[0.68rem] font-bold uppercase tracking-[0.06em] text-green">
+                    <span className="rounded-chip border border-green/15 bg-green-pale px-2 py-0.5 text-sm font-bold uppercase tracking-[0.06em] text-green">
                       {normalizeMealType(entry.mealType)}
                     </span>
                   </div>
@@ -266,7 +303,7 @@ export function RecipeMadeHistoryModal({
                       <button
                         aria-label="Open full photo"
                         disabled={writesLocked}
-                        className="absolute right-2 top-2 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-cream-dark bg-white/95 text-text-muted shadow-sm transition-colors hover:border-green-light hover:text-green"
+                        className="absolute right-2 top-2 z-10 inline-flex h-8 min-h-[var(--touch-target-compact)] w-8 min-w-[var(--touch-target-compact)] items-center justify-center rounded-full border border-cream-dark bg-white/95 text-text-muted shadow-sm transition-colors hover:border-green-light hover:text-green focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                         onClick={() => {
                           setActivePhoto({
                             src: entry.photoUrl ?? entry.photoDataUrl ?? "",
@@ -306,8 +343,14 @@ export function RecipeMadeHistoryModal({
         ? createPortal(
             <div
               aria-label="Cooking history photo viewer backdrop"
-              className="fixed inset-0 z-[1060] flex items-center justify-center bg-black/55 px-3 py-4 backdrop-blur-[2px] sm:px-6 sm:py-6"
-              style={{ ["-webkit-app-region" as string]: "no-drag" }}
+              className="fixed inset-0 z-[1060] flex items-center justify-center bg-[var(--overlay)] backdrop-blur-[2px]"
+              style={{
+                ["-webkit-app-region" as string]: "no-drag",
+                paddingTop: "max(1rem, env(safe-area-inset-top))",
+                paddingBottom: "max(1rem, env(safe-area-inset-bottom))",
+                paddingLeft: "max(0.75rem, env(safe-area-inset-left))",
+                paddingRight: "max(0.75rem, env(safe-area-inset-right))",
+              }}
               onMouseDown={(event) => {
                 if (event.target === event.currentTarget) {
                   resetPhotoViewer();
@@ -320,14 +363,16 @@ export function RecipeMadeHistoryModal({
                 className="relative z-10 flex h-full w-full max-w-6xl flex-col overflow-hidden rounded-[18px] border border-cream-dark bg-white shadow-2xl"
                 style={{ ["-webkit-app-region" as string]: "no-drag" }}
                 onMouseDown={(event) => event.stopPropagation()}
+                ref={photoViewerRef}
                 role="dialog"
+                tabIndex={-1}
               >
                 <div
                   className="relative z-20 flex flex-wrap items-center justify-between gap-3 border-b border-cream-dark bg-cream/70 px-3 py-3 sm:px-4"
                   style={{ ["-webkit-app-region" as string]: "no-drag" }}
                 >
                   <div>
-                    <p className="text-[0.72rem] font-extrabold uppercase tracking-[0.12em] text-orange">
+                    <p className="text-sm font-extrabold uppercase tracking-[0.12em] text-text-muted">
                       Meal Photo
                     </p>
                     <p className="mt-0.5 text-sm text-text-muted">
@@ -337,7 +382,7 @@ export function RecipeMadeHistoryModal({
                   <div className="flex items-center gap-1.5 sm:gap-2">
                     <button
                       aria-label="Zoom out"
-                      className="flex h-8 min-w-8 items-center justify-center rounded-md border border-cream-dark bg-white px-2 text-sm font-semibold text-text-muted transition-colors hover:border-green-light hover:text-green disabled:cursor-not-allowed disabled:opacity-50"
+                      className="flex h-8 min-h-[var(--touch-target-compact)] min-w-[var(--touch-target-compact)] items-center justify-center rounded-md border border-cream-dark bg-white px-2 text-sm font-semibold text-text-muted transition-colors hover:border-green-light hover:text-green focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-50"
                       disabled={photoZoom <= PHOTO_ZOOM_MIN}
                       onClick={() =>
                         updatePhotoZoom(photoZoom - PHOTO_ZOOM_STEP)
@@ -348,7 +393,7 @@ export function RecipeMadeHistoryModal({
                     </button>
                     <button
                       aria-label="Reset zoom"
-                      className="flex w-16 shrink-0 items-center justify-center rounded-md border border-cream-dark bg-cream px-3 py-1 text-xs font-bold uppercase tracking-[0.06em] tabular-nums text-text transition-colors hover:border-green-light hover:text-green"
+                      className="flex min-h-[var(--touch-target-min)] w-16 shrink-0 items-center justify-center rounded-md border border-cream-dark bg-cream px-3 py-1 text-sm font-bold uppercase tracking-[0.06em] tabular-nums text-text transition-colors hover:border-green-light hover:text-green focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                       onClick={() => updatePhotoZoom(1)}
                       type="button"
                     >
@@ -356,7 +401,7 @@ export function RecipeMadeHistoryModal({
                     </button>
                     <button
                       aria-label="Zoom in"
-                      className="flex h-8 min-w-8 items-center justify-center rounded-md border border-cream-dark bg-white px-2 text-sm font-semibold text-text-muted transition-colors hover:border-green-light hover:text-green disabled:cursor-not-allowed disabled:opacity-50"
+                      className="flex h-8 min-h-[var(--touch-target-compact)] min-w-[var(--touch-target-compact)] items-center justify-center rounded-md border border-cream-dark bg-white px-2 text-sm font-semibold text-text-muted transition-colors hover:border-green-light hover:text-green focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-50"
                       disabled={photoZoom >= PHOTO_ZOOM_MAX}
                       onClick={() =>
                         updatePhotoZoom(photoZoom + PHOTO_ZOOM_STEP)
@@ -367,9 +412,8 @@ export function RecipeMadeHistoryModal({
                     </button>
                     <Button
                       aria-label="Close viewer"
-                      className="h-9 px-3 text-sm"
+                      className="min-h-[var(--touch-target-min)] px-3 text-sm"
                       onClick={resetPhotoViewer}
-                      size="sm"
                       type="button"
                       variant="outline"
                     >
@@ -380,7 +424,7 @@ export function RecipeMadeHistoryModal({
 
                 <div
                   aria-label="Cooking history photo canvas"
-                  className="relative z-0 flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[linear-gradient(180deg,rgba(245,240,232,0.72),rgba(245,240,232,0.28))] p-3 sm:p-6"
+                  className="relative z-0 flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[linear-gradient(180deg,rgb(var(--cream-rgb)/0.72),rgb(var(--cream-rgb)/0.28))] p-3 sm:p-6"
                   style={{ ["-webkit-app-region" as string]: "no-drag" }}
                   onDoubleClick={() => {
                     if (photoZoom > 1) {

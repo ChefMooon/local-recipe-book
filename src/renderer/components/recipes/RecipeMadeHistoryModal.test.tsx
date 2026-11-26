@@ -88,4 +88,51 @@ describe("RecipeMadeHistoryModal offline controls", () => {
     expect(entries[0]).toContain("Earlier Meal");
     expect(entries[2]).toContain("Later Meal");
   });
+
+  it("suspends the parent modal and traps/restores focus in the fullscreen photo viewer", () => {
+    const historyWithPhoto: RecipeMadeHistoryPayload = {
+      ...history,
+      entries: [
+        {
+          ...history.entries[0],
+          photoDataUrl: "data:image/png;base64,iVBORw0KGgo=",
+          photoFileName: "roast.png",
+        },
+      ],
+    };
+
+    render(
+      <RecipeMadeHistoryModal
+        history={historyWithPhoto}
+        onClose={() => {}}
+        open
+        recipeTitle="Roast Chicken"
+      />
+    );
+
+    const openPhotoButton = screen.getByRole("button", { name: "Open full photo" });
+    openPhotoButton.focus();
+    fireEvent.click(openPhotoButton);
+
+    const viewer = screen.getByRole("dialog", { name: "Cooking history photo viewer" });
+    expect(viewer).toBeInTheDocument();
+    expect(viewer.contains(document.activeElement)).toBe(true);
+
+    const zoomOut = screen.getByRole("button", { name: "Zoom out" });
+    const closeViewer = screen.getByRole("button", { name: "Close viewer" });
+    expect(document.activeElement).toBe(zoomOut);
+
+    // Tab backwards from first focusable wraps to last focusable
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(closeViewer);
+
+    // Tab forwards from last focusable wraps to first focusable
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(document.activeElement).toBe(zoomOut);
+
+    // Escape closes the photo viewer and restores focus to the trigger
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Cooking history photo viewer" })).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(openPhotoButton);
+  });
 });

@@ -275,7 +275,10 @@ button {
 
 .menu-export-fullscreen-header {
   padding-top: max(0.75rem, env(safe-area-inset-top));
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.menu-export-fullscreen-body {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }
 
 .menu-export-fullscreen-actions {
@@ -325,12 +328,12 @@ button {
   border: 1px solid var(--cream-dark);
   border-radius: 8px;
   padding: 0.85rem;
-  background: #fffdf8;
+  background: var(--card);
 }
 
 .menu-print-day header p {
   margin: 0;
-  color: var(--orange);
+  color: var(--muted-foreground);
   font-family: var(--font-sans), Arial, sans-serif;
   font-size: 0.7rem;
   font-weight: 800;
@@ -401,6 +404,16 @@ button {
   font-size: 0.82rem;
   line-height: 1.45;
   margin: 0.35rem 0 0;
+}
+
+@media (max-width: 768px) {
+  .menu-print-header p,
+  .menu-print-day header p,
+  .menu-print-meal span,
+  .menu-print-meal p,
+  .menu-print-empty {
+    font-size: 0.875rem;
+  }
 }
 
 @page {

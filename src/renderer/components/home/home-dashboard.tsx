@@ -185,6 +185,9 @@ export function HomeDashboard() {
     y: number;
     text: string;
   } | null>(null);
+  const [focusedHeatmapCellText, setFocusedHeatmapCellText] = useState<string | null>(null);
+  const [selectedHeatmapCellText, setSelectedHeatmapCellText] = useState<string | null>(null);
+  const inspectedHeatmapCellText = focusedHeatmapCellText ?? selectedHeatmapCellText;
 
   useEffect(() => {
     let canceled = false;
@@ -620,6 +623,13 @@ export function HomeDashboard() {
                                 cell={cell}
                                 className={styles.heatmapSquare}
                                 key={`${weekIndex}-${dayIndex}`}
+                                onBlurCell={() => setFocusedHeatmapCellText(null)}
+                                onClickCell={(tooltipText) =>
+                                  setSelectedHeatmapCellText(tooltipText)
+                                }
+                                onFocusCell={(tooltipText) =>
+                                  setFocusedHeatmapCellText(tooltipText)
+                                }
                                 onMouseEnterTooltip={(event, tooltipText) =>
                                   setTooltip({
                                     x: event.clientX,
@@ -655,6 +665,14 @@ export function HomeDashboard() {
                         )}
                         <span className={styles.legendLabel}>More</span>
                       </div>
+                    </div>
+
+                    <div
+                      aria-live="polite"
+                      className={styles.heatmapReadout}
+                      role="status"
+                    >
+                      {inspectedHeatmapCellText ?? ""}
                     </div>
                   </div>
                 ) : null}

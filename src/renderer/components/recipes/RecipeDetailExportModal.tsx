@@ -214,7 +214,7 @@ export function RecipeDetailExportModal({
         <div className="space-y-4">
           <fieldset className="grid gap-2">
             <legend className="text-sm font-bold text-text">Format</legend>
-            <select aria-label="Export format" className="rounded-btn border border-cream-dark bg-white px-3 py-2 text-sm text-text" onChange={(event) => setFormat(event.target.value as ExportFormat)} value={format}>
+            <select aria-label="Export format" className="min-h-[var(--touch-target-min)] rounded-btn border border-cream-dark bg-white px-3 py-2 text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]" onChange={(event) => setFormat(event.target.value as ExportFormat)} value={format}>
               {FORMAT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.value === "pdf" && !platform.capabilities.pdfExport ? "Print / Save PDF" : option.label}</option>)}
             </select>
           </fieldset>
@@ -222,15 +222,15 @@ export function RecipeDetailExportModal({
           <details open>
             <summary className="cursor-pointer text-sm font-bold text-text">Advanced sections</summary>
             <div className="mt-3 grid gap-2" role="group" aria-label="Advanced export sections">
-              {GROUPS.map((group) => <label className="flex gap-2 rounded-btn border border-cream-dark bg-white px-3 py-2 text-sm text-text" key={group.key}><input checked={selection[group.key]} onChange={() => toggleSelection(group.key)} type="checkbox" /><span><span className="block font-bold">{group.label}</span><span className="block text-xs text-text-muted">{group.fields}</span></span></label>)}
+              {GROUPS.map((group) => <label className="flex min-h-[var(--touch-target-min)] items-center gap-2 rounded-btn border border-cream-dark bg-white px-3 py-2 text-sm text-text focus-within:ring-2 focus-within:ring-[var(--ring)]" key={group.key}><input checked={selection[group.key]} className="h-4 w-4 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]" onChange={() => toggleSelection(group.key)} type="checkbox" /><span><span className="block font-bold">{group.label}</span><span className="block text-sm text-text-muted">{group.fields}</span></span></label>)}
             </div>
           </details>
-          {error ? <p role="alert" className="text-sm font-semibold text-orange">{error}</p> : null}
+          {error ? <p role="alert" className="text-sm font-semibold text-[var(--destructive)]">{error}</p> : null}
           {notice ? <p role="status" className="text-sm font-semibold text-green">{notice}</p> : null}
         </div>
         <div className="min-w-0 rounded-card border border-cream-dark bg-white p-4">
-          <p className="mb-3 text-[0.72rem] font-extrabold uppercase tracking-[0.12em] text-text-muted">Preview</p>
-          <div className="max-h-[55vh] overflow-y-auto" dangerouslySetInnerHTML={{ __html: html }} />
+          <p className="mb-3 text-sm font-extrabold uppercase tracking-[0.12em] text-text-muted">Preview</p>
+          <div className="max-h-[55dvh] overflow-auto" dangerouslySetInnerHTML={{ __html: html }} />
         </div>
       </div>
     </ModalShell>
