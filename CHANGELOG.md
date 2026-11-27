@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Prevented titlebar navigation from clipping at narrow desktop widths and
+  removed its horizontal jump at 1200px.
 - Improved mobile empty-home, dashboard, meal-plan, stats, settings, and connect readability and control sizing; preserved horizontal scrolling for dense heatmap cells.
 - Improved mobile grocery, prep-list, and pantry layouts so long names, controls, and list forms fit the viewport.
 - Improved recipe browsing and detail layouts with readable metadata, larger touch targets, and full long-title wrapping.

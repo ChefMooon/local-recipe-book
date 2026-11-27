@@ -9,11 +9,15 @@
   position: sticky;
   top: 0;
   z-index: 100;
-  display: flex;
+  display: grid;
   height: var(--app-header-height);
   align-items: center;
   gap: 0.75rem;
-  padding: var(--app-safe-area-top) 2rem 0;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  padding: var(--app-safe-area-top)
+    max(clamp(1.5rem, calc(1.5rem + (100vw - 1025px) * 0.0457), 2rem), env(safe-area-inset-right))
+    0
+    max(clamp(1.5rem, calc(1.5rem + (100vw - 1025px) * 0.0457), 2rem), env(safe-area-inset-left));
   background: var(--header-background);
   box-shadow: 0 2px 16px rgba(44, 36, 22, 0.18);
   -webkit-app-region: drag;
@@ -22,9 +26,11 @@
 
 .headerMac {
   padding-left: 5.75rem;
+  padding-left: max(5.75rem, env(safe-area-inset-left));
 }
 
 .logo {
+  grid-column: 1;
   display: inline-flex;
   flex: 0 0 auto;
   min-height: var(--touch-target-min);
@@ -39,14 +45,13 @@
 }
 
 .navDesktop {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
+  grid-column: 2;
   display: inline-flex;
+  justify-self: center;
   width: max-content;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.2rem;
 }
 
 .navLink {
@@ -57,10 +62,10 @@
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
-  padding: 0.45rem 1rem;
+  padding: 0.45rem clamp(0.6rem, calc(0.6rem + (100vw - 1025px) * 0.0366), 1rem);
   white-space: nowrap;
   color: var(--header-muted);
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   font-weight: 600;
   text-decoration: none;
   transition: all 0.18s ease;
@@ -82,7 +87,8 @@
 }
 
 .navRight {
-  margin-left: auto;
+  grid-column: 3;
+  justify-self: end;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -290,39 +296,12 @@
 }
 
 @media (max-width: 1200px) {
-  .header {
-    padding: var(--app-safe-area-top) max(1.5rem, env(safe-area-inset-right)) 0
-      max(1.5rem, env(safe-area-inset-left));
-  }
-
   .logo {
     font-size: 1.35rem;
   }
-
-  .navDesktop {
-    position: static;
-    left: auto;
-    transform: none;
-    flex: 1 1 auto;
-    min-width: 0;
-    justify-content: center;
-    justify-content: safe center;
-    overflow-x: auto;
-    scrollbar-width: none;
-    gap: 0.2rem;
-  }
-
-  .navDesktop::-webkit-scrollbar {
-    display: none;
-  }
-
-  .navLink {
-    padding: 0.45rem 0.6rem;
-    font-size: 0.875rem;
-  }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
   .navDesktop {
     display: none;
   }
@@ -338,7 +317,9 @@
   .settingsButton {
     display: none;
   }
+}
 
+@media (max-width: 768px) {
   .page {
     padding: 1.25rem max(1rem, env(safe-area-inset-right))
       calc(3rem + env(safe-area-inset-bottom, 0px))

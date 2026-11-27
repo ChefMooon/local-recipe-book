@@ -10,7 +10,7 @@ import {
 import { Gear, List, Minus, Square, SquaresFour, X } from "@phosphor-icons/react";
 
 import { getPlatform } from "@/lib/platform";
-import { APP_SHELL_MOBILE_MEDIA_QUERY, useMediaQuery } from "@/lib/use-media-query";
+import { APP_SHELL_HEADER_MEDIA_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 import { preloadMealPlanRoute } from "@/lib/meal-plan-route";
 
@@ -101,7 +101,7 @@ export function AppShell({ children }: PropsWithChildren) {
   const [isMaximized, setIsMaximized] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const mobileMenuRef = useRef<HTMLElement>(null);
-  const isNarrowLayout = useMediaQuery(APP_SHELL_MOBILE_MEDIA_QUERY);
+  const isCompactHeader = useMediaQuery(APP_SHELL_HEADER_MEDIA_QUERY);
   const platform = getPlatform();
   const isElectron = platform.runtime === "electron";
   const isMac = isElectron && /Mac|iPhone|iPad|iPod/.test(navigator.platform);
@@ -113,10 +113,10 @@ export function AppShell({ children }: PropsWithChildren) {
   }, [pathname]);
 
   useEffect(() => {
-    if (!isNarrowLayout) {
+    if (!isCompactHeader) {
       setMenuOpen(false);
     }
-  }, [isNarrowLayout]);
+  }, [isCompactHeader]);
 
   useEffect(() => {
     if (!menuOpen) {
@@ -210,7 +210,7 @@ export function AppShell({ children }: PropsWithChildren) {
               <List aria-hidden="true" size={20} weight="regular" />
             </button>
 
-            {!isNarrowLayout ? (
+            {!isCompactHeader ? (
               <Link
                 aria-label="Settings"
                 className={cn(

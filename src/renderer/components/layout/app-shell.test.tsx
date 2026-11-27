@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -10,7 +11,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 
-import { APP_SHELL_MOBILE_MEDIA_QUERY } from "@/lib/use-media-query";
+import { APP_SHELL_HEADER_MEDIA_QUERY } from "@/lib/use-media-query";
 import { AppShell } from "./app-shell";
 import styles from "./app-shell.module.css";
 
@@ -38,7 +39,7 @@ const setViewportWidth = (width: number) => {
   });
   mediaQueryListeners.forEach((listener) =>
     listener({
-      matches: width <= Number(APP_SHELL_MOBILE_MEDIA_QUERY.match(/\d+/)?.[0]),
+      matches: width <= Number(APP_SHELL_HEADER_MEDIA_QUERY.match(/\d+/)?.[0]),
     } as MediaQueryListEvent)
   );
   window.dispatchEvent(new Event("resize"));
@@ -51,9 +52,9 @@ describe("AppShell", () => {
     mediaQueryListeners.clear();
     window.matchMedia = vi.fn((query: string) => ({
       matches:
-        query === APP_SHELL_MOBILE_MEDIA_QUERY &&
+        query === APP_SHELL_HEADER_MEDIA_QUERY &&
         window.innerWidth <=
-          Number(APP_SHELL_MOBILE_MEDIA_QUERY.match(/\d+/)?.[0]),
+          Number(APP_SHELL_HEADER_MEDIA_QUERY.match(/\d+/)?.[0]),
       media: query,
       onchange: null,
       addEventListener: (
@@ -136,8 +137,8 @@ describe("AppShell", () => {
     );
   });
 
-  it("hides header settings on narrow layouts and keeps settings in hamburger menu", () => {
-    setViewportWidth(768);
+  it("collapses the header at 1024px and keeps settings in the hamburger menu", () => {
+    setViewportWidth(1024);
 
     render(
       <MemoryRouter initialEntries={["/"]}>
@@ -159,6 +160,45 @@ describe("AppShell", () => {
     expect(
       within(menu as HTMLElement).getByRole("link", { name: "Settings" })
     ).toBeTruthy();
+    expect(within(menu as HTMLElement).getAllByRole("link")).toHaveLength(8);
+  });
+
+  it("shows header settings and keeps the menu closed at 1025px", () => {
+    setViewportWidth(1025);
+
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <AppShell>
+          <div>content</div>
+        </AppShell>
+      </MemoryRouter>
+    );
+
+    expect(document.querySelector(`.${styles.settingsButton}`)).not.toBeNull();
+    expect(
+      document.querySelector(`.${styles.mobileMenu}`)?.classList.contains(styles.mobileMenuOpen)
+    ).toBe(false);
+  });
+
+  it("closes the open menu when widening past the compact header breakpoint", () => {
+    setViewportWidth(1000);
+
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <AppShell>
+          <div>content</div>
+        </AppShell>
+      </MemoryRouter>
+    );
+
+    const menu = document.querySelector(`.${styles.mobileMenu}`);
+    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
+    expect(menu?.classList.contains(styles.mobileMenuOpen)).toBe(true);
+
+    act(() => setViewportWidth(1100));
+
+    expect(menu?.classList.contains(styles.mobileMenuOpen)).toBe(false);
+    expect(document.querySelector(`.${styles.settingsButton}`)).not.toBeNull();
   });
 
   it("closes the mobile menu after navigating", () => {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 export const PHONE_MEDIA_QUERY = "(max-width: 600px)";
 export const APP_SHELL_MOBILE_MEDIA_QUERY = "(max-width: 768px)";
+export const APP_SHELL_HEADER_MEDIA_QUERY = "(max-width: 1024px)";
 
 function getMatch(query: string): boolean {
   if (
