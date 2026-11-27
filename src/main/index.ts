@@ -121,7 +121,14 @@ function createWindow(): BrowserWindow {
 
   // External links → system browser
   win.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url);
+    try {
+      const protocol = new URL(details.url).protocol;
+      if (protocol === "http:" || protocol === "https:") {
+        shell.openExternal(details.url);
+      }
+    } catch {
+      // Ignore invalid URLs.
+    }
     return { action: "deny" };
   });
 
