@@ -2,6 +2,8 @@
 
 Local Recipe Book is a local-first meal-planning Electron app with an embedded Hono API server and SQLite storage. The renderer can also run as a standalone browser client for trusted LAN devices.
 
+> **AI disclosure:** This software was built with AI assistance under human design and review. Found a problem? Please report it.
+
 ## Features
 
 - **Meal plan** — day, week, and month calendar views with drag-and-drop rescheduling, repeating meals (new or duplicated) on a schedule, and undo/redo
@@ -34,6 +36,8 @@ See [docs/architecture.md](docs/architecture.md) for full details.
 - npm 10+
 
 ### Setup
+
+Set `LOCAL_RECIPE_BOOK_DATABASE_URL` in your environment or a `.env` file before running the Prisma database commands; see the [configuration guide](docs/local-recipe-book-config.md). The seed command populates the database selected by that URL.
 
 ```bash
 npm install
@@ -85,7 +89,7 @@ Key settings:
 | `app_close_to_tray`          | `true`                 | Hide to tray on close                                               |
 | `app_remember_window_state`  | `false`                | Restore the last desktop window position, size, and maximized state |
 | `lan_enabled`                | `false`                | Enables LAN API binding                                             |
-| `lan_web_enabled`            | mirrors `lan_enabled`  | Enables the static browser UI server                                |
+| `lan_web_enabled`            | `false`                | Enables the static browser UI server                                |
 | `lan_web_port`               | `4173`                 | Port for the static browser UI                                      |
 | `lan_api_port`               | inherits `server_port` | API port when LAN is active                                         |
 | `lan_advertised_host`        | auto-detected          | Optional advertised LAN host override                               |
@@ -97,9 +101,9 @@ To use a remote server, go to **Settings → Connection**, enable remote mode, a
 
 ## Database
 
-The SQLite database is created at `{userData}/data/local-recipe-book.db` on first launch after `npm run db:push`.
+By default, the app initializes its SQLite database at `{userData}/data/local-recipe-book.db` at runtime. A configured `LOCAL_RECIPE_BOOK_DATABASE_URL` can select a different database.
 
-Seed data includes sample meals, preferences, grocery lists, and recipes.
+Development mode seeds sample data by default; production builds do not unless explicitly enabled. The seed data includes sample meals, preferences, grocery lists, and recipes.
 
 Data archives use the `.lrb` format and are exported, validated, previewed, and imported through the app. See [Data Management](docs/data-management.md) for archive scopes, limits, merge behavior, and recovery details.
 
