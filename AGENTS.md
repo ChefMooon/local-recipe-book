@@ -21,6 +21,7 @@ Use the [developer guide](docs/developer-guide.md) and [README development comma
 - `npm run dev` starts Electron; `npm run dev:web` starts the browser renderer.
 - `npm run build` builds web and Electron; `npm run build:web` builds the browser client. `npm run build:win`, `npm run build:linux` and `npm run build:unpack` package builds.
 - `npm run test` runs Vitest; `npm run typecheck` checks TypeScript; `npm run lint` runs ESLint. `npm run docs:check:ipc` checks IPC documentation drift.
+- `npm run capture:readme-screenshots` regenerates the README images; run it after a visible UI change.
 - Select relevant tests, run appropriate type, lint and build checks, and report checks not run. Validate browser and Electron boundaries when affected. For release work use the repository `/release-update` skill and keep the release guide aligned.
 
 ## Documentation index

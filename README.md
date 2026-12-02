@@ -4,6 +4,8 @@ Local Recipe Book is a local-first meal-planning Electron app with an embedded H
 
 > **AI disclosure:** This software was built with AI assistance under human design and review. Found a problem? Please report it.
 
+![Local Recipe Book home](docs/images/home-light.png)
+
 ## Features
 
 - **Meal plan** — day, week, and month calendar views with drag-and-drop rescheduling, repeating meals (new or duplicated) on a schedule, and undo/redo
