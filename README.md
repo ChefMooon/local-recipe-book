@@ -4,7 +4,11 @@ Local Recipe Book is a local-first meal-planning Electron app with an embedded H
 
 > **AI disclosure:** This software was built with AI assistance under human design and review. Found a problem? Please report it.
 
-![Local Recipe Book home](docs/images/home-light.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/images/home-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="./docs/images/home-light.png">
+  <img src="./docs/images/home-light.png" alt="Local Recipe Book home">
+</picture>
 
 ## Features
 

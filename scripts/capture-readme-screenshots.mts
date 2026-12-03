@@ -1,5 +1,5 @@
 /**
- * Captures README screenshots of Local Recipe Book in light mode using the
+ * Captures README screenshots of Local Recipe Book in light and dark modes using the
  * isolated QA API server, synthetic fixtures, and the Vite web client
  * (no Electron window, no real user database, no external network).
  *
@@ -8,16 +8,16 @@
  * Pass `--candidates` to also save candidate screens into the OS temp folder
  * for comparison before updating docs/images/.
  *
- * Output: docs/images/home-light.png (or the screens listed in README_SCREENS)
+ * Output: docs/images/home-light.png and home-dark.png (or the screens listed in README_SCREENS)
  * Edit README_SCREENS below to change what the README screenshot shows.
  */
 const TZ = "UTC";
 process.env["TZ"] = TZ;
 
-import { mkdir, mkdtemp, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { createServer } from "vite";
 import {
@@ -47,7 +47,8 @@ import {
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUTPUT_DIR = path.join(REPO_ROOT, "docs", "images");
-const VIEWPORT = { width: 1440, height: 900 };
+const VIEWPORT = { width: 1440, height: 1100 };
+const FIXED_TIME = "2026-12-01T12:00:00.000Z";
 
 interface ScreenSpec {
   name: string;
@@ -159,7 +160,8 @@ async function waitForPageReady(
 
     // Hide any dev-only overlays if present.
     await page.addStyleTag({
-      content: "[data-tanstack-router-devtools], #react-query-devtools { display: none !important; }",
+      // Month labels overlap at this width; omit only the labels in the capture.
+      content: "[data-tanstack-router-devtools], #react-query-devtools { display: none !important; } [class*=heatmapMonthRow] { visibility: hidden !important; }",
     });
 
     await new Promise((r) => setTimeout(r, 250));
@@ -216,16 +218,16 @@ async function captureScreen(
   apiUrl: string,
   screen: ScreenSpec,
   ids: FixtureIds,
-  outFile: string,
+  expectedTheme: string,
   checkNoQaText: boolean,
-): Promise<{ width: number; height: number; bytes: number }> {
+): Promise<{ png: Buffer; text: string }> {
   const url = `${webUrl}${screen.route(ids)}`;
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await waitForPageReady(page, screen, apiUrl);
 
   const theme = await page.evaluate(() => document.documentElement.dataset.theme ?? null);
-  if (theme !== "light") {
-    throw new Error(`Expected light theme on ${screen.name}, got ${theme ?? "none"}`);
+  if (theme !== expectedTheme) {
+    throw new Error(`Expected ${expectedTheme} theme on ${screen.name}, got ${theme ?? "none"}`);
   }
 
   if (checkNoQaText) {
@@ -242,10 +244,18 @@ async function captureScreen(
     }
   }
 
-  await mkdir(path.dirname(outFile), { recursive: true });
-  await page.screenshot({ path: outFile, fullPage: false });
-  const info = await stat(outFile);
-  return { width: VIEWPORT.width, height: VIEWPORT.height, bytes: info.size };
+  if (screen.name === "home") {
+    const card = page.getByText("Pantry attention", { exact: true }).locator("xpath=../../..");
+    const box = await card.boundingBox();
+    if (!box) throw new Error("Pantry card not found");
+    const height = Math.ceil(box.y + box.height + 16);
+    console.log(`Pantry card bottom ${box.y + box.height}; viewport height ${height}`);
+    await page.setViewportSize({ width: VIEWPORT.width, height });
+  }
+  const text = await page.locator("main").innerText();
+  const png = await page.screenshot({ fullPage: false });
+  return { png, text };
+
 }
 
 async function main(): Promise<void> {
@@ -274,6 +284,8 @@ async function main(): Promise<void> {
   let apiPort: number | undefined;
   let webPort: number | undefined;
   const keepTemp = captureCandidates;
+  const texts = new Map<string, string>();
+  const captures: Array<{ outFile: string; png: Buffer }> = [];
 
   try {
     await webServer.listen();
@@ -287,7 +299,9 @@ async function main(): Promise<void> {
     [apiPort] = await pickFreePorts(1);
     const apiUrl = `http://127.0.0.1:${apiPort}`;
 
-    apiChild = spawnChild("api server", ["--import", "tsx", "scripts/qa/qa-api-server.mts"], {
+    const clockFile = path.join(tempDir, "fixed-clock.mjs");
+    await writeFile(clockFile, `const RealDate = Date; globalThis.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : [${JSON.stringify(FIXED_TIME)}])); } static now() { return new RealDate(${JSON.stringify(FIXED_TIME)}).getTime(); } };`);
+    apiChild = spawnChild("api server", ["--import", pathToFileURL(clockFile).href, "--import", "tsx", "scripts/qa/qa-api-server.mts"], {
       cwd: REPO_ROOT,
       env: {
         TSX_TSCONFIG_PATH: "tsconfig.node.json",
@@ -306,6 +320,12 @@ async function main(): Promise<void> {
       headers: { Authorization: `Bearer ${QA_TOKEN}` },
     });
 
+    // SQLite supplies database defaults independently of the JavaScript clock.
+    const sqlite = await import("sqlite3");
+    const db = new sqlite.default.Database(dbPath);
+    await new Promise<void>((resolve, reject) => db.run('UPDATE "GroceryList" SET "createdAt" = ?', [new Date(FIXED_TIME).getTime()], (error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => db.close((error) => error ? reject(error) : resolve()));
+
     let anchor: Anchor;
     let ids: FixtureIds;
     if (useQaFixtures) {
@@ -315,24 +335,19 @@ async function main(): Promise<void> {
         token: QA_TOKEN,
         empty: false,
         tz: TZ,
+        now: new Date(FIXED_TIME),
       });
       anchor = fixtures.anchor;
       ids = fixtures.ids;
     } else {
-      anchor = anchorFor(new Date(), TZ);
+      anchor = anchorFor(new Date(FIXED_TIME), TZ);
       ids = await fetchSeedIds(apiUrl, QA_TOKEN);
       await assertNoQaItemsInApi(apiUrl, QA_TOKEN);
     }
 
     browser = await chromium.launch({ headless: true, channel: "msedge" });
-    context = await browser.newContext({
-      colorScheme: "light",
-      viewport: VIEWPORT,
-      reducedMotion: "reduce",
-      timezoneId: TZ,
-      locale: "en-US",
-    });
-
+    for (const theme of ["light", "dark"] as const) {
+      context = await browser.newContext({ colorScheme: theme, viewport: VIEWPORT, deviceScaleFactor: 1, reducedMotion: "reduce", timezoneId: TZ, locale: "en-US" });
     await context.route("**/*", (route) => {
       const reqUrl = route.request().url();
       if (
@@ -350,7 +365,7 @@ async function main(): Promise<void> {
     const storageEntries: Array<[string, string]> = [
       [API_URL_KEY, apiUrl],
       [API_TOKEN_KEY, QA_TOKEN],
-      [THEME_KEY, JSON.stringify("light")],
+      [THEME_KEY, JSON.stringify(theme)],
       [CAL_VIEW_KEY, "week"],
     ];
 
@@ -361,29 +376,28 @@ async function main(): Promise<void> {
       }
     }, storageEntries);
 
-    const page = await context.newPage();
-    const errors: string[] = [];
-    page.on("pageerror", (err) => errors.push(err.message));
-
-    await page.clock.setFixedTime(new Date(anchor.capturedAt));
-
-    if (captureCandidates) {
-      for (const screen of CANDIDATE_SCREENS) {
-        const outFile = path.join(candidatesDir, `${screen.name}-light.png`);
-        const meta = await captureScreen(page, webUrl, apiUrl, screen, ids, outFile, !useQaFixtures);
-        console.log(`Candidate: ${outFile} (${meta.width}x${meta.height}, ${meta.bytes} bytes)`);
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on("pageerror", (err) => errors.push(err.message));
+      await page.clock.setFixedTime(new Date(anchor.capturedAt));
+      for (const screen of captureCandidates ? CANDIDATE_SCREENS : README_SCREENS) {
+        const result = await captureScreen(page, webUrl, apiUrl, screen, ids, theme, !useQaFixtures);
+        const outFile = path.join(captureCandidates ? candidatesDir : OUTPUT_DIR, `${screen.name}-${theme}.png`);
+        if (theme === "light") {
+          texts.set(screen.name, result.text);
+        } else {
+          if (texts.get(screen.name) !== result.text) throw new Error(`Main text differs for ${screen.name}`);
+          const light = captures.find((capture) => capture.outFile.endsWith(`${screen.name}-light.png`))!.png;
+          if (light.readUInt32BE(16) !== result.png.readUInt32BE(16) || light.readUInt32BE(20) !== result.png.readUInt32BE(20)) throw new Error(`PNG dimensions differ for ${screen.name}`);
+          console.log(`Main text matches for ${screen.name}`);
+        }
+        captures.push({ outFile, png: result.png });
       }
-    } else {
-      for (const screen of README_SCREENS) {
-        const outFile = path.join(OUTPUT_DIR, `${screen.name}-light.png`);
-        const meta = await captureScreen(page, webUrl, apiUrl, screen, ids, outFile, !useQaFixtures);
-        console.log(`Saved ${path.relative(REPO_ROOT, outFile)} (${meta.width}x${meta.height}, ${meta.bytes} bytes)`);
-      }
+      if (errors.length) throw new Error(`Page errors during capture: ${errors.join("; ")}`);
+      await context.close();
+      context = undefined;
     }
 
-    if (errors.length > 0) {
-      throw new Error(`Page errors during capture: ${errors.join("; ")}`);
-    }
   } finally {
     await context?.close().catch(() => {});
     await browser?.close().catch(() => {});
@@ -409,6 +423,11 @@ async function main(): Promise<void> {
     } else {
       console.log(`[capture] kept candidates in ${candidatesDir}`);
     }
+  }
+  for (const { outFile, png } of captures) {
+    await mkdir(path.dirname(outFile), { recursive: true });
+    await writeFile(outFile, png);
+    console.log(`Saved ${outFile} (${png.readUInt32BE(16)}x${png.readUInt32BE(20)})`);
   }
 }
 
