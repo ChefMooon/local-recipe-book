@@ -9,6 +9,8 @@ import type { MealTypeProfilePayload } from "@shared/types";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 import { EditModal } from "./EditModal";
+import styles from "./meal-plan.module.css";
+import { readFileSync } from "node:fs";
 import { getRunScopeCounts } from "@/lib/api";
 
 vi.mock("@/lib/api", async (importOriginal) => ({
@@ -176,6 +178,30 @@ afterEach(() => {
 });
 
 describe("EditModal", () => {
+  it("keeps the linked meal form inside the scrollable modal body", () => {
+    const style = document.createElement("style");
+    const rules = ["modalShellBody", "modalBody"].map((name) => {
+      const match = readFileSync("src/renderer/components/meal-plan/meal-plan.module.css", "utf8").match(new RegExp(`\\.${name}\\s*\\{([^}]*)\\}`));
+      if (!match) throw new Error(`Missing ${name} rule`);
+      return `.${styles[name]} { ${match[1]} }`;
+    });
+    style.textContent = rules.join("\n");
+    document.head.appendChild(style);
+    try {
+      render(<EditModal meal={linkedMeal} mealSubTypes={[]} mealTypeProfiles={mealTypeProfiles}
+        onClose={vi.fn()} onDelete={vi.fn(async () => undefined)} onSave={vi.fn(async () => undefined)} />);
+      const dialog = screen.getByRole("dialog", { name: "Edit meal" });
+      const fieldset = dialog.querySelector("fieldset");
+      expect(fieldset).not.toBeNull();
+      const scrollBody = fieldset!.parentElement!;
+      expect(scrollBody).toHaveClass(styles.modalShellBody);
+      expect(getComputedStyle(scrollBody).overflowY).toBe("auto");
+      expect(getComputedStyle(fieldset!).overflowY).not.toBe("auto");
+    } finally {
+      style.remove();
+    }
+  });
+
   it("disables save and name input when readOnly but keeps Close enabled", () => {
     render(
       <EditModal

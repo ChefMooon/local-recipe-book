@@ -2539,7 +2539,8 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .modalPanel .modalShellBody {
@@ -2580,9 +2581,7 @@
 }
 
 .modalBody {
-  flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
+  flex: none;
   padding: 1.25rem 1.4rem;
   display: flex;
   flex-direction: column;
