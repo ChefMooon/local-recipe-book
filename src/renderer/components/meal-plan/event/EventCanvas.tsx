@@ -10,7 +10,6 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -27,136 +26,42 @@ import {
   useUpdateMealEventDish,
 } from "@/lib/meal-events-api";
 import {
-  autoLayout,
   getDishStates,
-  isArrowSatisfied,
   isLiveDish,
   itemsForDish,
   type DishPosition,
 } from "@shared/meal-event-graph";
-import type { MealEventGraph } from "@shared/meal-event-types";
 
 import {
-  arrowPath,
   fitToBounds,
   FIT_PADDING,
-  portPoint,
-  screenToWorld,
   type Point,
   type Rect,
-  type Size,
 } from "./canvas-geometry";
-import { ConnectMenu, getConnectBlockReason } from "./ConnectMenu";
+import { ConnectMenu } from "./ConnectMenu";
 import { trackEdit } from "./DishChecklist";
 import {
   DISH_NODE_WIDTH,
   DishNode,
   DishNodeActionsContext,
-  type DishNodeMoveHandlers,
 } from "./DishNode";
-import { EventArrows, getArrowMidpoint } from "./EventArrows";
+import { EventArrows } from "./EventArrows";
 import planStyles from "./event-plan.module.css";
+import type { EventCanvasProps, EventCanvasHandle } from "./event-canvas-types";
 import { useCanvasViewport } from "./use-canvas-viewport";
+import { useCanvasMeasurements } from "./use-canvas-measurements";
+import { getBasePositions } from "./canvas-positions";
+import { useCanvasArrows } from "./use-canvas-arrows";
+import { useCanvasGestures, type MoveDrag, type ConnectDrag } from "./use-canvas-gestures";
 
 /** Used until a node has been measured (and in jsdom, which has no layout). */
 const FALLBACK_NODE_HEIGHT = 160;
-/** Default header-row Y offset (world units from node top) before DOM measurement. */
-const FALLBACK_HEADER_PORT_OFFSET = 30;
-/** Keyboard nudge of a focused Move handle, in world units. */
-const KEY_MOVE_STEP = 16;
-const KEY_MOVE_STEP_LARGE = 64;
-const KEY_MOVE_SAVE_DELAY_MS = 400;
-/** Pointer travel (screen px) before a press on the Move handle counts as a drag. */
-const DRAG_THRESHOLD = 3;
-
-const ARROW_KEY_DELTAS: Record<string, Point> = {
-  ArrowLeft: { x: -1, y: 0 },
-  ArrowRight: { x: 1, y: 0 },
-  ArrowUp: { x: 0, y: -1 },
-  ArrowDown: { x: 0, y: 1 },
-};
-
-interface MoveDrag {
-  dishId: string;
-  pointerId: number;
-  startX: number;
-  startY: number;
-  origin: Point;
-  last: Point;
-  moved: boolean;
-}
-
-/** An arrow being dragged out of a port. `pointer` is relative to the canvas container. */
-interface ConnectDrag {
-  dishId: string;
-  itemId: string | null;
-  pointerId: number;
-  pointer: Point;
-  targetId: string | null;
-  /** Why the hovered target is not allowed, or null when it is valid. */
-  reason: string | null;
-}
-
 interface ConnectRequest {
   dishId: string;
   itemId: string | null;
 }
 
-/** The dish node under a viewport point; undefined when the browser cannot hit-test. */
-function dishIdAtPoint(
-  clientX: number,
-  clientY: number
-): string | null | undefined {
-  if (typeof document.elementFromPoint !== "function") return undefined;
-  if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return undefined;
-  const element = document.elementFromPoint(clientX, clientY);
-  return (
-    element?.closest("[data-dish-id]")?.getAttribute("data-dish-id") ?? null
-  );
-}
-
-export interface EventCanvasProps {
-  graph: MealEventGraph;
-  readOnly: boolean;
-  selectedDishId: string | null;
-  onSelect: (dishId: string | null) => void;
-  onTickItem: (itemId: string, done: boolean) => void;
-  onTickDish: (dishId: string, done: boolean) => void;
-  pendingItemId?: string | null;
-  pendingDishId?: string | null;
-  /** Controlled set of collapsed live dish IDs. Omit for local canvas state. */
-  collapsedDishIds?: ReadonlySet<string>;
-  /** Collapse/expand a dish when collapse state is controlled by the parent. */
-  onToggleCollapse?: (dishId: string) => void;
-}
-
-export interface EventCanvasHandle {
-  zoomIn: () => void;
-  zoomOut: () => void;
-  fit: (positionsOverride?: readonly DishPosition[]) => void;
-  getNodeHeights: () => ReadonlyMap<string, number>;
-}
-
-interface Measurements {
-  heights: Map<string, number>;
-  rowOffsets: Map<string, number>;
-  headerOffsets: Map<string, number>;
-}
-
-const EMPTY_MEASUREMENTS: Measurements = {
-  heights: new Map(),
-  rowOffsets: new Map(),
-  headerOffsets: new Map(),
-};
-
-function sameMap(
-  a: ReadonlyMap<string, number>,
-  b: ReadonlyMap<string, number>
-): boolean {
-  if (a.size !== b.size) return false;
-  for (const [key, value] of a) if (b.get(key) !== value) return false;
-  return true;
-}
+export type { EventCanvasProps, EventCanvasHandle } from "./event-canvas-types";
 
 export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
   function EventCanvas(
@@ -174,11 +79,6 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
     },
     ref
   ) {
-    const containerRef = useRef<HTMLDivElement | null>(null);
-    const slotRefs = useRef(new Map<string, HTMLElement>());
-    const [size, setSize] = useState<Size>({ width: 0, height: 0 });
-    const [measurements, setMeasurements] =
-      useState<Measurements>(EMPTY_MEASUREMENTS);
     const [selectedArrowId, setSelectedArrowId] = useState<string | null>(null);
     const [uncontrolledCollapsedDishIds, setUncontrolledCollapsedDishIds] =
       useState<ReadonlySet<string>>(() => new Set());
@@ -200,27 +100,6 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
     );
     const didInitialFit = useRef(false);
 
-    const {
-      viewport,
-      setViewport,
-      surfaceProps,
-      worldStyle,
-      zoomIn,
-      zoomOut,
-      fit,
-      reveal,
-    } = useCanvasViewport({ size });
-    const {
-      ref: viewportSurfaceRef,
-      style: surfaceStyle,
-      ...surfaceHandlers
-    } = surfaceProps;
-    const canvasSurfaceStyle = {
-      ...surfaceStyle,
-      "--canvas-x": `${viewport.x}px`,
-      "--canvas-y": `${viewport.y}px`,
-      "--canvas-grid": `${Math.max(14, Math.min(48, 24 * viewport.scale))}px`,
-    } as CSSProperties;
     const { onEditStatus } = useContext(DishNodeActionsContext);
     const updateDish = useUpdateMealEventDish();
     const addArrow = useAddMealEventArrow();
@@ -244,9 +123,7 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
     );
     const moveDrag = useRef<MoveDrag | null>(null);
     const connectRef = useRef<ConnectDrag | null>(null);
-    const keyMoves = useRef(
-      new Map<string, { point: Point; timer: ReturnType<typeof setTimeout> }>()
-    );
+
 
     const liveDishes = useMemo(
       () =>
@@ -257,24 +134,7 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
     );
     const states = useMemo(() => getDishStates(graph), [graph]);
 
-    const basePositions = useMemo(() => {
-      const auto = new Map(
-        autoLayout(graph).map((position) => [position.dishId, position])
-      );
-      const result = new Map<string, { x: number; y: number }>();
-      for (const dish of liveDishes) {
-        if (dish.posX !== null && dish.posY !== null) {
-          result.set(dish.id, { x: dish.posX, y: dish.posY });
-        } else {
-          const fallback = auto.get(dish.id);
-          result.set(dish.id, {
-            x: fallback?.posX ?? 0,
-            y: fallback?.posY ?? 0,
-          });
-        }
-      }
-      return result;
-    }, [graph, liveDishes]);
+    const basePositions = useMemo(() => getBasePositions(graph, liveDishes), [graph, liveDishes]);
 
     const positions = useMemo(() => {
       if (overrides.size === 0) return basePositions;
@@ -284,6 +144,31 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
       return result;
     }, [basePositions, overrides]);
 
+    const { containerRef, slotRefs, size, measurements, measure } = useCanvasMeasurements(
+      graph, positions, effectiveCollapsedDishIds, liveDishes
+    );
+
+    const {
+      viewport,
+      setViewport,
+      surfaceProps,
+      worldStyle,
+      zoomIn,
+      zoomOut,
+      fit,
+      reveal,
+    } = useCanvasViewport({ size });
+    const {
+      ref: viewportSurfaceRef,
+      style: surfaceStyle,
+      ...surfaceHandlers
+    } = surfaceProps;
+    const canvasSurfaceStyle = {
+      ...surfaceStyle,
+      "--canvas-x": `${viewport.x}px`,
+      "--canvas-y": `${viewport.y}px`,
+      "--canvas-grid": `${Math.max(14, Math.min(48, 24 * viewport.scale))}px`,
+    } as CSSProperties;
     const dishRects = useMemo(() => {
       const rects = new Map<string, Rect>();
       for (const [dishId, position] of positions) {
@@ -296,64 +181,6 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
       }
       return rects;
     }, [positions, measurements.heights]);
-
-    const measure = useCallback(() => {
-      const heights = new Map<string, number>();
-      const rowOffsets = new Map<string, number>();
-      const headerOffsets = new Map<string, number>();
-      for (const [dishId, element] of slotRefs.current) {
-        heights.set(dishId, element.offsetHeight);
-        const header = element.querySelector<HTMLElement>(
-          "[data-dish-header-anchor]"
-        );
-        if (header && header.offsetHeight > 0) {
-          headerOffsets.set(dishId, header.offsetTop + header.offsetHeight / 2);
-        }
-        element
-          .querySelectorAll<HTMLElement>("[data-item-id]")
-          .forEach((row) => {
-            const itemId = row.dataset.itemId;
-            if (itemId)
-              rowOffsets.set(itemId, row.offsetTop + row.offsetHeight / 2);
-          });
-      }
-      setMeasurements((current) =>
-        sameMap(current.heights, heights) &&
-        sameMap(current.rowOffsets, rowOffsets) &&
-        sameMap(current.headerOffsets, headerOffsets)
-          ? current
-          : { heights, rowOffsets, headerOffsets }
-      );
-    }, []);
-
-    // Re-measure after every render that can change node content or position.
-    useLayoutEffect(() => {
-      measure();
-    }, [measure, graph, positions, effectiveCollapsedDishIds]);
-
-    useEffect(() => {
-      const container = containerRef.current;
-      if (!container) return;
-      const update = () => {
-        const box = container.getBoundingClientRect();
-        setSize((current) =>
-          current.width === box.width && current.height === box.height
-            ? current
-            : { width: box.width, height: box.height }
-        );
-      };
-      update();
-      if (typeof ResizeObserver === "undefined") return;
-      const observer = new ResizeObserver(update);
-      observer.observe(container);
-      const nodeObserver = new ResizeObserver(measure);
-      for (const element of slotRefs.current.values())
-        nodeObserver.observe(element);
-      return () => {
-        observer.disconnect();
-        nodeObserver.disconnect();
-      };
-    }, [measure, liveDishes]);
 
     const rectList = useMemo(() => [...dishRects.values()], [dishRects]);
 
@@ -427,211 +254,11 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
       }
     }, [effectiveCollapsedDishIds, graph.items, hoveredPort]);
 
-    const setOverride = (dishId: string, point: Point) =>
-      setOverrides((current) => new Map(current).set(dishId, point));
-    const clearOverride = (dishId: string) =>
-      setOverrides((current) => {
-        if (!current.has(dishId)) return current;
-        const next = new Map(current);
-        next.delete(dishId);
-        return next;
-      });
-
-    const commitPosition = (dishId: string, point: Point) => {
-      const rounded = { x: Math.round(point.x), y: Math.round(point.y) };
-      setOverride(dishId, rounded);
-      const request = updateDish.mutateAsync({
-        eventId,
-        dishId,
-        input: { posX: rounded.x, posY: rounded.y },
-      });
-      trackEdit(onEditStatus, request);
-      const clear = () => clearOverride(dishId);
-      request.then(clear, clear);
-    };
-    const commitRef = useRef(commitPosition);
-    commitRef.current = commitPosition;
-
-    // Save keyboard nudges that are still waiting out their delay when the canvas goes away.
-    useEffect(() => {
-      const pending = keyMoves.current;
-      return () => {
-        for (const [dishId, entry] of pending) {
-          clearTimeout(entry.timer);
-          commitRef.current(dishId, entry.point);
-        }
-        pending.clear();
-      };
-    }, []);
-
-    const moveHandlers = (dishId: string): DishNodeMoveHandlers => ({
-      onPointerDown: (event) => {
-        if (event.button !== 0 || latest.current.readOnly) return;
-        event.stopPropagation();
-        const origin = latest.current.positions.get(dishId);
-        if (!origin) return;
-        event.currentTarget.setPointerCapture?.(event.pointerId);
-        moveDrag.current = {
-          dishId,
-          pointerId: event.pointerId,
-          startX: event.clientX,
-          startY: event.clientY,
-          origin,
-          last: origin,
-          moved: false,
-        };
-        setDraggingId(dishId);
-      },
-      onPointerMove: (event: ReactPointerEvent<HTMLElement>) => {
-        const drag = moveDrag.current;
-        if (!drag || drag.pointerId !== event.pointerId) return;
-        const screenDx = event.clientX - drag.startX;
-        const screenDy = event.clientY - drag.startY;
-        if (!Number.isFinite(screenDx + screenDy)) return;
-        if (!drag.moved && Math.hypot(screenDx, screenDy) < DRAG_THRESHOLD)
-          return;
-        drag.moved = true;
-        // Screen deltas become world deltas by dividing out the zoom.
-        const { scale } = latest.current.viewport;
-        drag.last = {
-          x: drag.origin.x + screenDx / scale,
-          y: drag.origin.y + screenDy / scale,
-        };
-        setOverride(drag.dishId, drag.last);
-      },
-      onPointerEnd: (event) => {
-        const drag = moveDrag.current;
-        if (!drag || drag.pointerId !== event.pointerId) return;
-        moveDrag.current = null;
-        setDraggingId(null);
-        event.currentTarget.releasePointerCapture?.(event.pointerId);
-        if (!drag.moved || event.type === "pointercancel")
-          clearOverride(drag.dishId);
-        else commitPosition(drag.dishId, drag.last);
-      },
-      onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
-        const direction = ARROW_KEY_DELTAS[event.key];
-        if (!direction || latest.current.readOnly) return;
-        if (event.altKey || event.ctrlKey || event.metaKey) return;
-        event.preventDefault();
-        event.stopPropagation();
-        const pending = keyMoves.current.get(dishId);
-        const current = pending?.point ?? latest.current.positions.get(dishId);
-        if (!current) return;
-        const step = event.shiftKey ? KEY_MOVE_STEP_LARGE : KEY_MOVE_STEP;
-        const point = {
-          x: current.x + direction.x * step,
-          y: current.y + direction.y * step,
-        };
-        if (pending) clearTimeout(pending.timer);
-        setOverride(dishId, point);
-        const timer = setTimeout(() => {
-          keyMoves.current.delete(dishId);
-          commitRef.current(dishId, point);
-        }, KEY_MOVE_SAVE_DELAY_MS);
-        keyMoves.current.set(dishId, { point, timer });
-      },
+    const { moveHandlers, startConnect } = useCanvasGestures({
+      latest, moveDrag, connectRef, setOverrides, setDraggingId,
+      setConnectDrag, connectDrag, containerRef, readOnly, updateDish,
+      addArrow, eventId, onEditStatus,
     });
-
-    const containerPoint = (
-      clientX: number,
-      clientY: number,
-      fallback: Point
-    ): Point => {
-      const box = containerRef.current?.getBoundingClientRect();
-      if (!box || !Number.isFinite(clientX + clientY)) return fallback;
-      return { x: clientX - box.left, y: clientY - box.top };
-    };
-
-    const startConnect = (
-      event: ReactPointerEvent<HTMLElement>,
-      dishId: string,
-      itemId: string | null
-    ) => {
-      if (event.button !== 0 || readOnly) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const next: ConnectDrag = {
-        dishId,
-        itemId,
-        pointerId: event.pointerId,
-        pointer: containerPoint(event.clientX, event.clientY, { x: 0, y: 0 }),
-        targetId: null,
-        reason: null,
-      };
-      connectRef.current = next;
-      setConnectDrag(next);
-    };
-
-    const connecting = connectDrag !== null;
-    useEffect(() => {
-      if (!connecting) return;
-      const targetOf = (drag: ConnectDrag, targetId: string | null) => ({
-        targetId,
-        reason: targetId
-          ? getConnectBlockReason(
-              latest.current.visibleArrows,
-              drag.dishId,
-              drag.itemId,
-              targetId
-            )
-          : null,
-      });
-      const onMove = (event: PointerEvent) => {
-        const drag = connectRef.current;
-        if (!drag || drag.pointerId !== event.pointerId) return;
-        const hit = dishIdAtPoint(event.clientX, event.clientY);
-        const next = {
-          ...drag,
-          pointer: containerPoint(event.clientX, event.clientY, drag.pointer),
-          ...targetOf(drag, hit === undefined ? drag.targetId : hit),
-        };
-        connectRef.current = next;
-        setConnectDrag(next);
-      };
-      const onEnd = (event: PointerEvent) => {
-        const drag = connectRef.current;
-        if (!drag || drag.pointerId !== event.pointerId) return;
-        connectRef.current = null;
-        setConnectDrag(null);
-        if (event.type === "pointercancel") return;
-        const hit = dishIdAtPoint(event.clientX, event.clientY);
-        const { targetId, reason } = targetOf(
-          drag,
-          hit === undefined ? drag.targetId : hit
-        );
-        if (!targetId || reason) return;
-        trackEdit(
-          onEditStatus,
-          addArrow.mutateAsync({
-            eventId,
-            input: {
-              sourceDishId: drag.dishId,
-              ...(drag.itemId ? { sourceItemId: drag.itemId } : {}),
-              targetDishId: targetId,
-            },
-          })
-        );
-      };
-      // Capture phase so Escape cancels the drag without closing the plan behind it.
-      const onKeyDown = (event: KeyboardEvent) => {
-        if (event.key !== "Escape") return;
-        event.preventDefault();
-        connectRef.current = null;
-        setConnectDrag(null);
-      };
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onEnd);
-      window.addEventListener("pointercancel", onEnd);
-      window.addEventListener("keydown", onKeyDown, true);
-      return () => {
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onEnd);
-        window.removeEventListener("pointercancel", onEnd);
-        window.removeEventListener("keydown", onKeyDown, true);
-      };
-      // The handlers read everything else through refs; only the drag lifecycle matters.
-    }, [connecting]);
 
     const removeArrow = (arrowId: string) => {
       if (readOnly) return;
@@ -660,113 +287,10 @@ export const EventCanvas = forwardRef<EventCanvasHandle, EventCanvasProps>(
       }
     };
 
-    const dishHeaderOffsets = useMemo(() => {
-      const offsets = new Map<string, number>();
-      for (const dish of liveDishes) {
-        offsets.set(
-          dish.id,
-          measurements.headerOffsets.get(dish.id) ?? FALLBACK_HEADER_PORT_OFFSET
-        );
-      }
-      return offsets;
-    }, [liveDishes, measurements.headerOffsets]);
-
-    const portArrowStatus = useMemo(() => {
-      const status = new Map<string, "satisfied" | "pending">();
-      for (const arrow of visibleArrows) {
-        const sourceItemIsVisible =
-          arrow.sourceItemId !== null &&
-          measurements.rowOffsets.has(arrow.sourceItemId);
-        const key = sourceItemIsVisible
-          ? (arrow.sourceItemId as string)
-          : arrow.sourceDishId;
-        const satisfied = isArrowSatisfied(arrow, graph);
-        const existing = status.get(key);
-        if (!existing) {
-          status.set(key, satisfied ? "satisfied" : "pending");
-        } else if (!satisfied) {
-          status.set(key, "pending");
-        }
-      }
-      return status;
-    }, [graph, measurements.rowOffsets, visibleArrows]);
-
-    const selectedArrow = selectedArrowId
-      ? visibleArrows.find((arrow) => arrow.id === selectedArrowId)
-      : undefined;
-    const selectedArrowMidpoint = selectedArrow
-      ? getArrowMidpoint(selectedArrow, {
-          dishRects,
-          itemRowOffsets: measurements.rowOffsets,
-          dishHeaderOffsets,
-        })
-      : null;
-
-    const provisionalPath = (() => {
-      if (!connectDrag) return null;
-      const source = dishRects.get(connectDrag.dishId);
-      if (!source) return null;
-      const from = portPoint(
-        source,
-        connectDrag.itemId
-          ? (measurements.rowOffsets.get(connectDrag.itemId) ??
-            dishHeaderOffsets.get(connectDrag.dishId))
-          : dishHeaderOffsets.get(connectDrag.dishId),
-        "right"
-      );
-      const to = screenToWorld(viewport, connectDrag.pointer);
-      return { d: arrowPath(from, to), to };
-    })();
-
-    const targetLandingPoint = (() => {
-      if (!connectDrag?.targetId || connectDrag.reason) return null;
-      const targetRect = dishRects.get(connectDrag.targetId);
-      if (!targetRect) return null;
-      return portPoint(
-        targetRect,
-        dishHeaderOffsets.get(connectDrag.targetId),
-        "left"
-      );
-    })();
-
-    const ports = readOnly
-      ? []
-      : liveDishes.flatMap((dish) => {
-          const rect = dishRects.get(dish.id);
-          if (!rect) return [];
-          const name = dish.name ?? "Untitled dish";
-          const dishActive =
-            dish.id === selectedDishId ||
-            dish.id === hoveredDishId ||
-            dish.id === focusedDishId ||
-            connectDrag?.dishId === dish.id;
-          const entries = [
-            {
-              key: dish.id,
-              itemId: null as string | null,
-              label: `Start arrow from ${name}`,
-              point: portPoint(rect, dishHeaderOffsets.get(dish.id), "right"),
-              visible: true,
-              arrowStatus: portArrowStatus.get(dish.id) ?? null,
-            },
-          ];
-          for (const item of graph.items.filter(
-            (entry) => entry.dishId === dish.id
-          )) {
-            const offset = measurements.rowOffsets.get(item.id);
-            if (offset === undefined) continue;
-            const arrowStatus = portArrowStatus.get(item.id) ?? null;
-            entries.push({
-              key: item.id,
-              itemId: item.id,
-              label: `Start arrow from step ${item.text}`,
-              point: portPoint(rect, offset, "right"),
-              visible: dishActive || arrowStatus !== null,
-              arrowStatus,
-            });
-          }
-          return entries.map((entry) => ({ ...entry, dishId: dish.id }));
-        });
+    const { dishHeaderOffsets, selectedArrowMidpoint, provisionalPath,
+      targetLandingPoint, ports } = useCanvasArrows({ liveDishes, measurements,
+      visibleArrows, graph, selectedArrowId, dishRects, connectDrag, viewport,
+      readOnly, selectedDishId, hoveredDishId, focusedDishId });
 
     return (
       <div className={planStyles.view} ref={containerRef}>

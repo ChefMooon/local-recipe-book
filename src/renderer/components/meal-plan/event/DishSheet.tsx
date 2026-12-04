@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { VisualIcon } from "@/components/ui/icon";
@@ -14,6 +14,7 @@ import type {
 
 import { DishChecklist } from "./DishChecklist";
 import planStyles from "./event-plan.module.css";
+import { useEventFocusTrap } from "./use-event-focus-trap";
 
 const FOCUSABLE_SELECTOR = "button:not([disabled]), input:not([disabled])";
 
@@ -43,55 +44,7 @@ export function DishSheet({
 }: DishSheetProps) {
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    const previous =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    closeRef.current?.focus();
-    return () => {
-      if (previous?.isConnected) previous.focus();
-    };
-  }, []);
-
-  // Capture phase so Escape is claimed before the overlay's own listener closes the plan.
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onCloseRef.current();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const sheet = sheetRef.current;
-      if (!sheet) return;
-      const focusable = Array.from(
-        sheet.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-      );
-      if (focusable.length === 0) {
-        event.preventDefault();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
-      if (!sheet.contains(active)) {
-        event.preventDefault();
-        first.focus();
-      } else if (event.shiftKey && active === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, []);
+  useEventFocusTrap({ rootRef: sheetRef, initialFocusRef: closeRef, selector: FOCUSABLE_SELECTOR, onClose, capture: true });
 
   const name = dish.name ?? "Untitled dish";
   const facts = getDishFacts(dish);

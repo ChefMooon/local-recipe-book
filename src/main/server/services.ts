@@ -10,7 +10,7 @@ import {
 } from "./core-index";
 import { PantryAttentionService } from "./services/pantry-attention-service";
 import { DataManagementService } from "./services/data-management-service";
-import { MealEventService } from "./services/meal-event-service";
+import { getMealEventService, type MealEventService } from "./services/meal-event-service";
 
 export type ApplicationServices = {
   preferenceService: PreferenceService;
@@ -42,7 +42,7 @@ export function createApplicationServices(): ApplicationServices {
     groceryService,
     prepListService,
     mealService,
-    mealEventService: new MealEventService(),
+    mealEventService: getMealEventService(),
     mealSubTypeService,
     mealTypeService,
     recipeService,

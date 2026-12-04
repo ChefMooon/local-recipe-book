@@ -15,7 +15,7 @@ import {
   publishCommittedChange,
   reserveMealEventUpdates,
 } from "./change-event-bus";
-import { MealEventConflictError, MealEventService } from "./meal-event-service";
+import { getMealEventService, MealEventConflictError, type MealEventService } from "./meal-event-service";
 
 type MealTypeProfileRecord = {
   id: string;
@@ -232,11 +232,10 @@ function inDateRange(date: Date, startDate: Date | null, endDate: Date | null) {
 }
 
 export class MealTypeService {
-  private eventServiceInstance: MealEventService | undefined;
 
   // Created lazily: meal-event-service and bootstrap import each other with this module.
   private get eventService(): MealEventService {
-    return (this.eventServiceInstance ??= new MealEventService());
+    return getMealEventService();
   }
 
   private profileInclude = {

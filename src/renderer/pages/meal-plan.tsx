@@ -26,6 +26,7 @@ import {
   type MealBankPlacement,
 } from "@/components/meal-plan/MealBankSidecar";
 import { CreateMealEventModal } from "@/components/meal-plan/CreateMealEventModal";
+import { MEAL_EVENT_PARAMS, parseMealEventSearchParams } from "@/lib/meal-event-search-params";
 import type { OpenMealEventHandler } from "@/lib/meal-events-api";
 import { MealEventPlanOverlay } from "@/components/meal-plan/event/MealEventPlanOverlay";
 import { TrashDropZone } from "@/components/meal-plan/TrashDropZone";
@@ -397,23 +398,23 @@ export default function MealPlanPage() {
   const openEventPlan: OpenMealEventHandler = (eventId, eventView, dayKey) => {
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
-      next.set("event", eventId);
-      if (eventView) next.set("view", eventView);
-      else next.delete("view");
-      if (dayKey) next.set("day", dayKey);
-      else next.delete("day");
+      next.set(MEAL_EVENT_PARAMS.event, eventId);
+      if (eventView) next.set(MEAL_EVENT_PARAMS.view, eventView);
+      else next.delete(MEAL_EVENT_PARAMS.view);
+      if (dayKey) next.set(MEAL_EVENT_PARAMS.day, dayKey);
+      else next.delete(MEAL_EVENT_PARAMS.day);
       return next;
     });
   };
 
-  const openEventId = searchParams.get("event");
+  const openEventId = parseMealEventSearchParams(searchParams).eventId;
   const closeEventPlan = () => {
     setSearchParams(
       (current) => {
         const next = new URLSearchParams(current);
-        next.delete("event");
-        next.delete("view");
-        next.delete("day");
+        next.delete(MEAL_EVENT_PARAMS.event);
+        next.delete(MEAL_EVENT_PARAMS.view);
+        next.delete(MEAL_EVENT_PARAMS.day);
         return next;
       },
       { replace: true }

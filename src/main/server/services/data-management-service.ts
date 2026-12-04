@@ -57,7 +57,7 @@ import {
 import type { MealPayload } from "@shared/types";
 
 import { GroceryService } from "./grocery-service";
-import { MealEventService } from "./meal-event-service";
+import { getMealEventService } from "./meal-event-service";
 import { MealService } from "./meal-service";
 import { MealSubTypeService } from "./meal-sub-type-service";
 import { MealTypeService } from "./meal-type-service";
@@ -2221,7 +2221,7 @@ export class DataManagementService {
     await pantryTx.pantryInventoryEvent?.deleteMany();
     await pantryTx.pantryItem?.deleteMany();
     await tx.recipeLink.deleteMany();
-    await new MealEventService().purgeAllEventsInTx(tx);
+    await getMealEventService().purgeAllEventsInTx(tx);
     await tx.meal.deleteMany();
     await tx.mealTypeDefinition.deleteMany();
     await tx.mealSubTypeDefinition.deleteMany();

@@ -103,7 +103,7 @@ export function DishNode({
   items,
   state,
   selected,
-  readOnly,
+  readOnly: writesDisabled,
   pendingItemId = null,
   pendingDish = false,
   highlightedItemId = null,
@@ -297,7 +297,7 @@ export function DishNode({
                   aria-label={detailsLabel}
                   aria-pressed={dish.detailsVisible}
                   className={planStyles.iconButton}
-                  disabled={readOnly}
+                  disabled={writesDisabled}
                   onClick={(event) => {
                     event.stopPropagation();
                     trackEdit(
@@ -328,7 +328,7 @@ export function DishNode({
             </Tooltip>
             {connectMenu}
             <PopoverMenu
-              disabled={readOnly && !canOpenRecipe}
+              disabled={writesDisabled && !canOpenRecipe}
               icon={MEAL_EVENT_PLAN_ICON_REGISTRY.more}
               label="More"
             >
@@ -346,7 +346,7 @@ export function DishNode({
                     </MenuItem>
                   ) : null}
                   <MenuItem
-                    disabled={readOnly || state.doneCount === state.totalCount}
+                    disabled={writesDisabled || state.doneCount === state.totalCount}
                     icon={MEAL_EVENT_PLAN_ICON_REGISTRY.done}
                     onSelect={() => {
                       close();
@@ -356,7 +356,7 @@ export function DishNode({
                     Mark all done
                   </MenuItem>
                   <MenuItem
-                    disabled={readOnly}
+                    disabled={writesDisabled}
                     onSelect={() => {
                       close(false);
                       onRequestReset?.(dish);
@@ -366,7 +366,7 @@ export function DishNode({
                   </MenuItem>
                   <MenuItem
                     danger
-                    disabled={readOnly}
+                    disabled={writesDisabled}
                     icon={MEAL_EVENT_PLAN_ICON_REGISTRY.delete}
                     onSelect={() => {
                       close(false);
@@ -469,7 +469,7 @@ export function DishNode({
             isLiveDish(dish) ? (done) => onTickDish(dish.id, done) : undefined
           }
           pendingItemId={pendingItemId}
-          writesDisabled={readOnly}
+          writesDisabled={writesDisabled}
         />
       ) : null}
     </article>

@@ -32,13 +32,12 @@ import type {
 import { trackEdit } from "./DishChecklist";
 import { DishNodeActionsContext } from "./DishNode";
 import planStyles from "./event-plan.module.css";
+import { useEventPopover } from "./use-event-popover";
 
 const LOOP_REASON = "Would create a loop";
 const DUPLICATE_REASON = "Arrow already exists";
 
 const PANEL_WIDTH = 320;
-const PANEL_FOCUSABLE =
-  "button:not([disabled]), select:not([disabled]), input:not([disabled])";
 
 /**
  * Why an arrow from `sourceDishId` (optionally anchored to a step) to `targetDishId` cannot be
@@ -140,8 +139,6 @@ export function ConnectMenu({
     onOpenChange(false);
     if (restore) restoreFocus();
   };
-  const closeRef = useRef(close);
-  closeRef.current = close;
 
   // Position from the trigger (nodes sit in a transformed, clipped canvas) and reset the form.
   useLayoutEffect(() => {
@@ -175,63 +172,14 @@ export function ConnectMenu({
   }, [open]);
 
   const shown = position !== null;
-  useLayoutEffect(() => {
-    if (!shown) return;
-    const panel = panelRef.current;
-    if (!panel) return;
-    const trigger = triggerRef.current;
-    if (trigger) {
-      const { height } = panel.getBoundingClientRect();
-      if (height > 0) {
-        const rect = trigger.getBoundingClientRect();
-        const maxBottom = window.innerHeight - 8;
-        setPosition((current) => {
-          if (!current) return current;
-          let nextTop = current.top;
-          if (nextTop + height > maxBottom) {
-            const aboveTop = rect.top - height - 4;
-            const clamped = Math.max(8, maxBottom - height);
-            nextTop = aboveTop >= 8 ? Math.min(aboveTop, clamped) : clamped;
-          }
-          if (nextTop < 8) nextTop = 8;
-          return nextTop === current.top
-            ? current
-            : { ...current, top: nextTop };
-        });
-      }
-    }
-    panel
-      .querySelector<HTMLElement>(PANEL_FOCUSABLE)
-      ?.focus({ preventScroll: true });
-  }, [shown]);
-
-  useEffect(() => {
-    if (!open) return;
-    // Capture phase so Escape closes only the menu, not the plan overlay behind it.
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      closeRef.current();
-    };
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (
-        panelRef.current?.contains(target) ||
-        triggerRef.current?.contains(target)
-      )
-        return;
-      closeRef.current(false);
-    };
-    const onResize = () => closeRef.current(false);
-    window.addEventListener("keydown", onKeyDown, true);
-    document.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("resize", onResize);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("resize", onResize);
-    };
-  }, [open]);
+  useEventPopover({
+    shown,
+    active: open,
+    triggerRef,
+    panelRef,
+    onClose: close,
+    setPosition,
+  });
 
   useEffect(() => {
     if (disabled && open) onOpenChange(false);

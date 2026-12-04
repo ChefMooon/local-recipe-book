@@ -16,7 +16,7 @@ import {
   reserveMealEventUpdates,
   type ChangeEvent,
 } from "./change-event-bus";
-import { MealEventService } from "./meal-event-service";
+import { getMealEventService, type MealEventService } from "./meal-event-service";
 import { MealTypeService } from "./meal-type-service";
 import { normalizeMealDateInput, normalizeMealType } from "../lib/meal-slot";
 import { getCuisineLabel } from "@shared/api/constants";
@@ -388,7 +388,7 @@ function serializeMeal(meal: {
 export class MealService {
   private mealTypeService = new MealTypeService();
 
-  constructor(private readonly mealEventService: MealEventService = new MealEventService()) {}
+  constructor(private readonly mealEventService: MealEventService = getMealEventService()) {}
 
   private mealInclude = {
     mealTypeDefinition: true,
