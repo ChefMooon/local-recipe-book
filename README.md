@@ -10,6 +10,19 @@ Local Recipe Book is a local-first meal-planning Electron app with an embedded H
   <img src="./docs/images/home-light.png" alt="Local Recipe Book home">
 </picture>
 
+## Download
+
+**[Download the latest Windows installer](https://github.com/ChefMooon/local-recipe-book/releases/latest)** (`Local-Recipe-Book-<version>-Setup-x64.exe`)
+
+- Windows is the only published platform.
+- The installer is unsigned, so Windows SmartScreen may show a warning.
+
+## Getting started
+
+**To launch:** Run the Windows installer from Download.
+
+**Optional setup:** Configure [LAN or browser access](docs/lan-browser-access.md), or use a remote server via **Settings → Connection** by enabling remote mode and entering the server URL and token.
+
 ## Features
 
 - **Meal plan** — day, week, and month calendar views with drag-and-drop rescheduling, repeating meals (new or duplicated) on a schedule, and undo/redo
@@ -34,7 +47,7 @@ The Hono API server runs in the Electron main process. The renderer talks to it 
 
 See [docs/architecture.md](docs/architecture.md) for full details.
 
-## Quick Start
+## Development
 
 ### Prerequisites
 
@@ -52,29 +65,16 @@ npm run db:generate
 npm run db:seed
 ```
 
-### Run
+| Command             | Purpose                |
+| ------------------- | ---------------------- |
+| `npm run dev`       | Start Electron         |
+| `npm run typecheck` | Check types            |
+| `npm run lint`      | Run ESLint             |
+| `npm run test`      | Run Vitest             |
+| `npm run build`     | Build web and Electron |
+| `npm run build:win` | Package for Windows    |
 
-```bash
-npm run dev
-```
-
-## Development Commands
-
-```bash
-npm run build
-npm run build:web
-npm run dev:web
-npm run build:win
-npm run build:linux
-npm run build:unpack
-npm run lint
-npm run format
-npm run test
-npm run analyze:bundle
-npm run db:push
-npm run db:generate
-npm run db:seed
-```
+Other commands: `npm run build:web`, `npm run dev:web`, `npm run build:linux`, `npm run build:unpack`, `npm run format`, and `npm run analyze:bundle`. See the [developer guide](docs/developer-guide.md) and [package scripts](package.json) for details.
 
 `npm run dev:web` starts the browser renderer without Electron. Connect it to a running API from the connection page. `npm run build:web` creates the standalone browser build in `out/web/`.
 
@@ -115,13 +115,7 @@ Data archives use the `.lrb` format and are exported, validated, previewed, and 
 
 Pantry is available from the main navigation. It supports always-available items, quantity tracking, replenishment targets, separate storage locations, package purchases, expiration warnings, and optional daily-usage forecasts. Pantry-aware grocery generation subtracts only safely comparable stock and does not mutate inventory; review proposed additions after completing a grocery list. See [Pantry](docs/pantry.md) for the complete workflow and compatibility rules.
 
-## Testing
-
-```bash
-npm run test
-```
-
-Uses [Vitest](https://vitest.dev).
+Tests use [Vitest](https://vitest.dev).
 
 ## Documentation
 
@@ -135,3 +129,7 @@ Uses [Vitest](https://vitest.dev).
 - [Testing](docs/TEST.md) — automated test coverage and known gaps
 - [Release Guide](docs/release-guide.md) — packaging and release workflow
 - [Documentation Structure](docs/STRUCTURE.md) — current source-of-truth docs and archive policy
+
+## License
+
+[MIT](LICENSE)
