@@ -316,3 +316,55 @@ describe("buildRecipeIngestionReport ingredient extraction", () => {
     );
   });
 });
+
+describe("buildRecipeIngestionReport recipe metadata", () => {
+  const reportFor = (metadata: Record<string, unknown>) =>
+    buildRecipeIngestionReport({
+      markdown: "",
+      html: `<script type="application/ld+json">${JSON.stringify({
+        "@type": "Recipe",
+        recipeIngredient: ["1 cup flour"],
+        ...metadata,
+      })}</script>`,
+      title: "Metadata",
+    }).finalRecipe;
+
+  it("reads servings, times and cuisine from JSON-LD", () => {
+    expect(
+      reportFor({
+        recipeYield: ["16"],
+        prepTime: "PT15M",
+        cookTime: "P0DT1H30M",
+        recipeCuisine: ["American", "Middle Eastern"],
+      })
+    ).toMatchObject({
+      servings: 16,
+      prepTime: 15,
+      cookTime: 90,
+      cuisine: "middle-eastern",
+    });
+  });
+
+  it.each([
+    [8, 8],
+    ["Serves 4", 4],
+    ["4-6 servings", 4],
+    [["1 9x13 pan", "12 servings"], 12],
+    ["3 loaves", 2],
+    ["1 9x13 pan", 2],
+    ["0", 2],
+  ])("reads servings from recipeYield %j as %i", (recipeYield, servings) => {
+    expect(reportFor({ recipeYield }).servings).toBe(servings);
+  });
+
+  it("keeps defaults for missing, invalid or unsupported metadata", () => {
+    expect(
+      reportFor({ prepTime: "15 minutes", cookTime: "PT", recipeCuisine: "American" })
+    ).toMatchObject({
+      servings: 2,
+      prepTime: null,
+      cookTime: null,
+      cuisine: null,
+    });
+  });
+});

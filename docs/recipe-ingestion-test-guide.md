@@ -96,7 +96,7 @@ The production flow is owned by `RecipeService.ingestFromUrl()`:
 2. The source HTML is fetched for recipe-card ingredient and cook-note extraction.
 3. HTML ingredients are preferred, with markdown sections as fallback.
 4. Ingredients are normalized into names, quantities, units, notes, and confidence.
-5. Instructions and cook notes are extracted.
+5. Instructions and cook notes are extracted. Servings, prep time, cook time and cuisine come from the page's JSON-LD recipe; missing or unrecognized values keep the defaults (2 servings, otherwise empty).
 6. The shared report analysis builds the diagnostic evidence and final recipe projection.
 7. The application performs its normal duplicate check and returns the draft without the report runner persisting anything.
 

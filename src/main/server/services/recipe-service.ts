@@ -871,9 +871,9 @@ export function parseIngredientLinesFromHtml(html: string) {
   return candidates[0].lines;
 }
 
-function parseRecipeIngredientLinesFromJsonLd(html: string) {
+function findJsonLdRecipes(html: string) {
   const $ = load(html);
-  const recipes: unknown[] = [];
+  const recipes: Record<string, unknown>[] = [];
   const visited = new Set<object>();
 
   const visit = (value: unknown) => {
@@ -898,12 +898,24 @@ function parseRecipeIngredientLinesFromJsonLd(html: string) {
           type.split(/[/#]/).at(-1)?.toLowerCase() === "recipe"
       )
     ) {
-      recipes.push(record.recipeIngredient);
+      recipes.push(record);
     }
 
     Object.values(record).forEach(visit);
   };
 
+  $("script[type='application/ld+json']").each((_, script) => {
+    try {
+      visit(JSON.parse($(script).text()));
+    } catch {
+      return;
+    }
+  });
+
+  return recipes;
+}
+
+function parseRecipeIngredientLinesFromJsonLd(recipes: Record<string, unknown>[]) {
   const flattenIngredients = (value: unknown): string[] => {
     if (typeof value === "string") {
       const ingredient = collapseWhitespace(value);
@@ -918,15 +930,56 @@ function parseRecipeIngredientLinesFromJsonLd(html: string) {
     return [];
   };
 
-  $("script[type='application/ld+json']").each((_, script) => {
-    try {
-      visit(JSON.parse($(script).text()));
-    } catch {
-      return;
-    }
-  });
+  return uniqueLines(
+    recipes.flatMap((recipe) => flattenIngredients(recipe.recipeIngredient))
+  );
+}
 
-  return uniqueLines(recipes.flatMap(flattenIngredients));
+// A yield only counts as servings when it is a bare number or says so;
+// "1 9x13 pan" or "2 loaves" describe the output, not the portions.
+function parseServings(recipeYield: unknown) {
+  for (const entry of [recipeYield].flat()) {
+    const match = String(entry ?? "")
+      .trim()
+      .match(
+        /^(?:(?:serves|servings:?)\s*(\d+)\b.*|(\d+)(?:\s*(?:-|–|to)\s*\d+)?(?:\s*(?:servings?|people|persons?|portions?))?)$/i
+      );
+    const servings = Number(match?.[1] ?? match?.[2] ?? 0);
+    if (servings > 0) {
+      return servings;
+    }
+  }
+  return null;
+}
+
+// schema.org durations are ISO 8601, for example "PT1H30M".
+function parseDurationMinutes(value: unknown) {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  const match = value
+    .trim()
+    .match(/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i);
+  if (!match || match.slice(1).every((part) => part === undefined)) {
+    return null;
+  }
+
+  const [days, hours, minutes, seconds] = match.slice(1).map((part) => Number(part ?? 0));
+  return Math.round(days * 1440 + hours * 60 + minutes + seconds / 60);
+}
+
+// Only cuisines the app already offers are kept; there is no nearest-match guessing.
+function parseCuisine(recipeCuisine: unknown) {
+  for (const entry of [recipeCuisine].flat()) {
+    const cuisine = toCuisineValue(
+      String(entry ?? "").trim().toLowerCase().replace(/\s+/g, "-")
+    );
+    if (cuisine) {
+      return cuisine;
+    }
+  }
+  return null;
 }
 
 export function parseCookNotesFromHtml(html: string) {
@@ -1061,7 +1114,7 @@ export type RecipeIngestionReport = {
     prepTime: number | null;
     cookTime: number | null;
     difficulty: string | null;
-    cuisine: null;
+    cuisine: CuisineValue | null;
     sourceUrl: string | null;
     sourceLabel: string | null;
     origin: "imported";
@@ -1100,7 +1153,10 @@ export function buildRecipeIngestionReport({
   sourceLabel?: string | null;
 }): RecipeIngestionReport {
   const trimmedTitle = (title ?? "").trim() || "Imported Recipe";
-  const jsonLdIngredients = html ? parseRecipeIngredientLinesFromJsonLd(html) : [];
+  const jsonLdRecipes = html ? findJsonLdRecipes(html) : [];
+  const jsonLdIngredients = parseRecipeIngredientLinesFromJsonLd(jsonLdRecipes);
+  const metadata =
+    jsonLdRecipes.find((recipe) => recipe.recipeIngredient) ?? jsonLdRecipes[0];
   const parsedHtmlIngredients = html ? parseIngredientLinesFromHtml(html) : [];
   const htmlIngredients = normalizeIngredients(parsedHtmlIngredients).some(
     (entry) => entry.confidence === "high"
@@ -1163,11 +1219,11 @@ export function buildRecipeIngestionReport({
   const finalRecipe = {
     title: trimmedTitle,
     description: compactString(description ?? null),
-    servings: 2,
-    prepTime: null,
-    cookTime: null,
+    servings: parseServings(metadata?.recipeYield) ?? 2,
+    prepTime: parseDurationMinutes(metadata?.prepTime),
+    cookTime: parseDurationMinutes(metadata?.cookTime),
     difficulty: null,
-    cuisine: null,
+    cuisine: parseCuisine(metadata?.recipeCuisine),
     sourceUrl: sourceUrl ?? null,
     sourceLabel: sourceLabel ?? null,
     origin: "imported" as const,
