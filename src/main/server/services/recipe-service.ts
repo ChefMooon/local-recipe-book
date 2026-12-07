@@ -606,34 +606,58 @@ function normalizeQuantityFields(
   };
 }
 
+function stripMarkdown(value: string) {
+  return value
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/\\([\\`*_{}[\]()#+.!-])/g, "$1")
+    .trim();
+}
+
 function sectionLines(markdown: string, sectionNames: string[]) {
   const lines = markdown.split(/\r?\n/);
   const headingRegex = /^#{1,6}\s+(.*)$/;
-  const startIndex = lines.findIndex((line) => {
-    const match = line.match(headingRegex);
-    if (!match) {
-      return false;
-    }
-    const heading = match[1].trim().toLowerCase();
-    return sectionNames.some((name) => heading.includes(name));
-  });
+  const headings = lines.map((line) =>
+    line.match(headingRegex)?.[1].replace(/[*_:]/g, "").trim().toLowerCase()
+  );
+  // A heading that is only the section name beats one that merely mentions it,
+  // such as the recipe card's "Ingredients" over a "Blondie Ingredients" essay.
+  const exactIndex = headings.findIndex((heading) =>
+    sectionNames.some((name) => heading === name || heading === `${name}s`)
+  );
+  const startIndex =
+    exactIndex >= 0
+      ? exactIndex
+      : headings.findIndex((heading) =>
+          sectionNames.some((name) => heading?.includes(name))
+        );
 
   if (startIndex < 0) {
     return [];
   }
 
+  const headingLevel = (line: string) => line.match(/^(#{1,6})\s/)?.[1].length;
+  const sectionLevel = headingLevel(lines[startIndex]) ?? 1;
   const output: string[] = [];
   for (let index = startIndex + 1; index < lines.length; index += 1) {
     const line = lines[index].trim();
     if (headingRegex.test(line)) {
+      // Deeper headings group items within the section ("For the dressing").
+      if ((headingLevel(line) ?? 1) > sectionLevel) {
+        continue;
+      }
       break;
     }
 
-    if (!line) {
+    const text = stripMarkdown(
+      line.replace(/^[-*]\s+/, "").replace(/^\d+[.)]\s+/, "")
+    );
+    if (!text || /^(?:-{3,}|\*{3,}|_{3,})$/.test(line)) {
       continue;
     }
 
-    output.push(line.replace(/^[-*]\s+/, "").replace(/^\d+[.)]\s+/, ""));
+    output.push(text);
   }
 
   return output;
@@ -961,7 +985,9 @@ export function parseIngredientLinesFromHtml(html: string) {
   return candidates[0].lines;
 }
 
-function findJsonLdRecipes(html: string) {
+// The converter's schema.org data stands in when the page's own HTML is unavailable,
+// for example when a site blocks the direct fetch.
+function findJsonLdRecipes(html: string, schemaOrgData?: unknown) {
   const $ = load(html);
   const recipes: Record<string, unknown>[] = [];
   const visited = new Set<object>();
@@ -1002,13 +1028,24 @@ function findJsonLdRecipes(html: string) {
     }
   });
 
+  if (recipes.length === 0) {
+    visit(schemaOrgData);
+  }
+
   return recipes;
+}
+
+// JSON-LD strings often carry HTML entities such as "&amp;" or "&#8217;".
+function decodeHtmlEntities(value: string) {
+  return /&(?:#\d+|#x[\da-f]+|[a-z]+);/i.test(value)
+    ? load(value, null, false).text()
+    : value;
 }
 
 function parseRecipeIngredientLinesFromJsonLd(recipes: Record<string, unknown>[]) {
   const flattenIngredients = (value: unknown): string[] => {
     if (typeof value === "string") {
-      const ingredient = collapseWhitespace(value);
+      const ingredient = collapseWhitespace(decodeHtmlEntities(value));
       return ingredient ? [ingredient] : [];
     }
     if (Array.isArray(value)) {
@@ -1023,6 +1060,89 @@ function parseRecipeIngredientLinesFromJsonLd(recipes: Record<string, unknown>[]
   return uniqueLines(
     recipes.flatMap((recipe) => flattenIngredients(recipe.recipeIngredient))
   );
+}
+
+// Steps may be strings, HowToStep objects or HowToSections that nest them.
+function parseInstructionsFromJsonLd(value: unknown): string[] {
+  if (typeof value === "string") {
+    // Some sites publish one string holding line breaks or HTML paragraphs.
+    const withBreaks = value.replace(/<\/(?:p|li)>|<br\s*\/?>/gi, "\n");
+    return load(withBreaks, null, false)
+      .text()
+      .split(/\n+/)
+      .map(collapseWhitespace)
+      .filter(Boolean);
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap(parseInstructionsFromJsonLd);
+  }
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return parseInstructionsFromJsonLd(record.itemListElement ?? record.text);
+  }
+  return [];
+}
+
+// JSON-LD often omits the gram weights the visible card prints. Copy a weight only
+// when exactly one value is published for the same quantity, unit and name.
+function addCardWeights<
+  T extends Pick<
+    NormalizedIngredient,
+    "name" | "quantity" | "unit" | "packageSizeLabel" | "parsedWeightGrams"
+  >,
+>(ingredients: T[], cardIngredients: NormalizedIngredient[]): T[] {
+  const nameKey = (name: string) => name.split(",")[0].trim().toLowerCase();
+  return ingredients.map((ingredient) => {
+    if (ingredient.parsedWeightGrams != null || ingredient.quantity == null) {
+      return ingredient;
+    }
+    const matches = cardIngredients.filter(
+      (card) =>
+        card.parsedWeightGrams != null &&
+        card.quantity === ingredient.quantity &&
+        card.unit === ingredient.unit &&
+        nameKey(card.name) === nameKey(ingredient.name)
+    );
+    if (new Set(matches.map((card) => card.parsedWeightGrams)).size !== 1) {
+      return ingredient;
+    }
+    const { packageSizeLabel, parsedWeightGrams } = matches[0];
+    return { ...ingredient, packageSizeLabel, parsedWeightGrams };
+  });
+}
+
+// The "Notes" section of the converted page, for when the HTML is unavailable.
+function parseCookNotesFromMarkdown(markdown: string) {
+  const lines = markdown.split(/\r?\n/).map((line) => line.trim());
+  const start = lines.findIndex((line) =>
+    /^#{1,6}\s+[*_]*(?:recipe\s+)?notes[*_:]*$/i.test(line)
+  );
+  if (start < 0) {
+    return null;
+  }
+
+  const level = lines[start].indexOf(" ");
+  const blocks: string[][] = [[]];
+  for (const line of lines.slice(start + 1)) {
+    const heading = line.match(/^(#{1,6})\s+(.*)$/);
+    if (heading && heading[1].length <= level) {
+      break;
+    }
+    if (heading) {
+      blocks.push([stripMarkdown(heading[2])]);
+      continue;
+    }
+    // Images, their captions and sign-offs follow the last note.
+    if (line.startsWith("![")) {
+      break;
+    }
+    const text = stripMarkdown(line.replace(/^[-*]\s+/, "- "));
+    if (text) {
+      blocks[blocks.length - 1].push(text);
+    }
+  }
+
+  return blocks.map((block) => block.join("\n")).filter(Boolean).join("\n\n") || null;
 }
 
 // A yield only counts as servings when it is a bare number or says so;
@@ -1189,7 +1309,7 @@ export type RecipeIngestionReport = {
     }>;
   };
   instructions: {
-    source: "markdown" | "default";
+    source: "jsonld" | "markdown" | "default";
     raw: string[];
     final: string[];
     fallbackUsed: boolean;
@@ -1238,16 +1358,18 @@ export function buildRecipeIngestionReport({
   description,
   sourceUrl,
   sourceLabel,
+  schemaOrgData,
 }: {
   markdown: string;
   html: string;
+  schemaOrgData?: unknown;
   title: string;
   description?: string | null;
   sourceUrl?: string | null;
   sourceLabel?: string | null;
 }): RecipeIngestionReport {
   const trimmedTitle = (title ?? "").trim() || "Imported Recipe";
-  const jsonLdRecipes = html ? findJsonLdRecipes(html) : [];
+  const jsonLdRecipes = findJsonLdRecipes(html, schemaOrgData);
   const jsonLdIngredients = parseRecipeIngredientLinesFromJsonLd(jsonLdRecipes);
   const metadata =
     jsonLdRecipes.find((recipe) => recipe.recipeIngredient) ?? jsonLdRecipes[0];
@@ -1272,7 +1394,11 @@ export function buildRecipeIngestionReport({
         : markdownIngredients.length > 0
           ? "markdown"
           : "fallback";
-  const normalized = normalizeIngredients(ingredientCandidates);
+  const parsedCandidates = normalizeIngredients(ingredientCandidates);
+  const normalized =
+    ingredientSource === "markdown"
+      ? parsedCandidates
+      : addCardWeights(parsedCandidates, normalizeIngredients(markdownIngredients));
   const normalizedWithRaw = normalized.map((entry, index) => ({
     ...entry,
     order: index,
@@ -1300,15 +1426,27 @@ export function buildRecipeIngestionReport({
     );
   }
 
-  const rawInstructions = sectionLines(markdown, ["instruction", "direction", "method"]);
+  const jsonLdInstructions = parseInstructionsFromJsonLd(metadata?.recipeInstructions);
+  const rawInstructions =
+    jsonLdInstructions.length > 0
+      ? jsonLdInstructions
+      : sectionLines(markdown, ["instruction", "direction", "method"]);
+  const instructionSource: RecipeIngestionReport["instructions"]["source"] =
+    jsonLdInstructions.length > 0
+      ? "jsonld"
+      : rawInstructions.length > 0
+        ? "markdown"
+        : "default";
   const instructionsFinal = rawInstructions.length > 0 ? rawInstructions : ["Review and edit steps before saving."];
   const hasSeeNoteReference = normalized.some((ingredient) =>
     /see note/i.test(ingredient.notes ?? "")
   );
-  const finalCookNotes =
-    hasSeeNoteReference && html
-      ? compactMultilineString(parseCookNotesFromHtml(html))
-      : null;
+  const finalCookNotes = hasSeeNoteReference
+    ? compactMultilineString(
+        (html ? parseCookNotesFromHtml(html) : null) ??
+          parseCookNotesFromMarkdown(markdown)
+      )
+    : null;
 
   const finalRecipe = {
     title: trimmedTitle,
@@ -1370,7 +1508,7 @@ export function buildRecipeIngestionReport({
       })),
     },
     instructions: {
-      source: rawInstructions.length > 0 ? "markdown" : "default",
+      source: instructionSource,
       raw: rawInstructions,
       final: instructionsFinal,
       fallbackUsed: rawInstructions.length === 0,
@@ -1403,6 +1541,7 @@ export async function runRecipeIngestionDiagnostic(
     title?: string;
     description?: string;
     content?: string;
+    schemaOrgData?: unknown;
   };
   const markdown = payload.content ?? "";
   const html = (await fetchRecipeHtml(cleanedUrl)) ?? "";
@@ -1410,6 +1549,7 @@ export async function runRecipeIngestionDiagnostic(
   return buildRecipeIngestionReport({
     markdown,
     html,
+    schemaOrgData: payload.schemaOrgData,
     title: payload.title ?? "Imported Recipe",
     description: payload.description ?? "",
     sourceUrl: cleanedUrl,
@@ -2105,6 +2245,7 @@ export class RecipeService {
     let markdown = "";
     let title = "";
     let description = "";
+    let schemaOrgData: unknown;
 
     try {
       const defuddle = buildDefuddleCommand(cleanedUrl);
@@ -2122,9 +2263,11 @@ export class RecipeService {
         title?: string;
         description?: string;
         content?: string;
+        schemaOrgData?: unknown;
       };
 
       markdown = payload.content ?? "";
+      schemaOrgData = payload.schemaOrgData;
       title = payload.title ?? "Imported Recipe";
       description = payload.description ?? "";
     } catch {
@@ -2149,6 +2292,7 @@ export class RecipeService {
     const report = buildRecipeIngestionReport({
       markdown,
       html: (await fetchRecipeHtml(cleanedUrl, options.signal)) ?? "",
+      schemaOrgData,
       title: title.trim() || "Imported Recipe",
       description,
       sourceUrl: cleanedUrl,
@@ -2210,7 +2354,7 @@ export class RecipeService {
     }
 
     let markdown: string;
-    let payload: { title?: string; description?: string; content?: string };
+    let payload: { title?: string; description?: string; content?: string; schemaOrgData?: unknown };
     try {
       const defuddle = buildDefuddleCommand(cleanedUrl);
       const result = await execFileAsync(defuddle.command, defuddle.args, {
@@ -2231,6 +2375,7 @@ export class RecipeService {
     const report = buildRecipeIngestionReport({
       markdown,
       html: (await fetchRecipeHtml(cleanedUrl, options.signal)) ?? "",
+      schemaOrgData: payload.schemaOrgData,
       title: payload.title ?? existing.title,
       description: payload.description ?? existing.description,
       sourceUrl: cleanedUrl,

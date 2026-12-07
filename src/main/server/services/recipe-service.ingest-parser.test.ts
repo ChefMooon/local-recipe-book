@@ -389,3 +389,182 @@ describe("buildRecipeIngestionReport recipe metadata", () => {
     });
   });
 });
+
+describe("buildRecipeIngestionReport when the HTML fetch is blocked", () => {
+  const schemaOrgData = [
+    { "@type": "Article" },
+    {
+      "@type": "Recipe",
+      recipeIngredient: ["1 cup flour (spooned &amp; leveled)", "optional: confectioners&#8217; sugar"],
+      recipeYield: ["15", "15 bars"],
+      prepTime: "PT15M",
+      cookTime: "PT25M",
+    },
+  ];
+
+  it("reads the recipe from the converter's schema.org data and decodes entities", () => {
+    const report = buildRecipeIngestionReport({ markdown: "", html: "", schemaOrgData, title: "Bars" });
+
+    expect(report.ingredientExtraction.source).toBe("jsonld");
+    expect(report.ingredientExtraction.rawCandidates).toEqual([
+      "1 cup flour (spooned & leveled)",
+      "optional: confectioners’ sugar",
+    ]);
+    expect(report.finalRecipe).toMatchObject({ servings: 15, prepTime: 15, cookTime: 25 });
+  });
+
+  it("prefers JSON-LD from the fetched HTML over the converter's data", () => {
+    const html = `<script type="application/ld+json">${JSON.stringify({ "@type": "Recipe", recipeIngredient: ["2 cups oats"] })}</script>`;
+
+    const report = buildRecipeIngestionReport({ markdown: "", html, schemaOrgData, title: "Oats" });
+
+    expect(report.ingredientExtraction.rawCandidates).toEqual(["2 cups oats"]);
+  });
+});
+
+describe("buildRecipeIngestionReport markdown fallback", () => {
+  it("prefers the Ingredients heading over a prose section that mentions ingredients", () => {
+    const markdown = "## Blondie Ingredients\nButter is the key.\n## Recipe\n### Ingredients\n- 1 cup butter";
+
+    const report = buildRecipeIngestionReport({ markdown, html: "", title: "Blondies" });
+
+    expect(report.ingredientExtraction.rawCandidates).toEqual(["1 cup butter"]);
+  });
+
+  it("removes markdown syntax, images and rules from ingredients and steps", () => {
+    const markdown = [
+      "### Ingredients",
+      "- 1/4 teaspoon **salt**",
+      "- 2 cups [flour](https://example.com/flour) \\*",
+      "---",
+      "### Instructions",
+      "1. Pour into an **ungreased** [tube pan](https://example.com/pan).",
+      "![](https://www.youtube.com/watch?v=abc)",
+    ].join("\n");
+
+    const report = buildRecipeIngestionReport({ markdown, html: "", title: "Cake" });
+
+    expect(report.ingredientExtraction.rawCandidates).toEqual(["1/4 teaspoon salt", "2 cups flour *"]);
+    expect(report.finalRecipe.instructions).toEqual(["Pour into an ungreased tube pan."]);
+  });
+});
+
+describe("buildRecipeIngestionReport markdown subsections", () => {
+  it("keeps grouped ingredients and steps under deeper subheadings", () => {
+    const markdown = [
+      "### Ingredients",
+      "- 8 oz macaroni",
+      "#### Dressing",
+      "- 1 cup mayonnaise",
+      "### Instructions",
+      "- Cook the macaroni.",
+      "#### For the dressing",
+      "- Whisk the dressing.",
+      "### Notes",
+      "- Keeps for a day.",
+    ].join("\n");
+
+    const report = buildRecipeIngestionReport({ markdown, html: "", title: "Salad" });
+
+    expect(report.ingredientExtraction.rawCandidates).toEqual(["8 oz macaroni", "1 cup mayonnaise"]);
+    expect(report.finalRecipe.instructions).toEqual(["Cook the macaroni.", "Whisk the dressing."]);
+  });
+});
+
+describe("buildRecipeIngestionReport structured instructions", () => {
+  const reportFor = (recipeInstructions: unknown, markdown = "## Instructions\n- From markdown.") =>
+    buildRecipeIngestionReport({
+      markdown,
+      html: "",
+      schemaOrgData: { "@type": "Recipe", recipeInstructions },
+      title: "Steps",
+    });
+
+  it("reads steps and sections from JSON-LD ahead of markdown", () => {
+    const report = reportFor([
+      { "@type": "HowToStep", text: "Dust with confectioners&#8217; sugar." },
+      {
+        "@type": "HowToSection",
+        name: "For the dressing",
+        itemListElement: [{ "@type": "HowToStep", text: "<p>Whisk <strong>well</strong>.</p>" }],
+      },
+      "Serve.",
+    ]);
+
+    expect(report.instructions.source).toBe("jsonld");
+    expect(report.finalRecipe.instructions).toEqual([
+      "Dust with confectioners’ sugar.",
+      "Whisk well.",
+      "Serve.",
+    ]);
+  });
+
+  it("splits a single instruction string on line breaks", () => {
+    expect(reportFor("Mix.\nBake.").finalRecipe.instructions).toEqual(["Mix.", "Bake."]);
+  });
+
+  it("falls back to markdown when JSON-LD has no usable steps", () => {
+    const report = reportFor([{ "@type": "HowToStep" }]);
+
+    expect(report.instructions.source).toBe("markdown");
+    expect(report.finalRecipe.instructions).toEqual(["From markdown."]);
+  });
+});
+
+describe("buildRecipeIngestionReport gram weights from the recipe card", () => {
+  const reportFor = (recipeIngredient: string[], markdownLines: string[]) =>
+    buildRecipeIngestionReport({
+      markdown: ["## Ingredients", ...markdownLines.map((line) => `- ${line}`)].join("\n"),
+      html: "",
+      schemaOrgData: { "@type": "Recipe", recipeIngredient },
+      title: "Weights",
+    }).finalRecipe.ingredients;
+
+  it("adds a weight to the matching JSON-LD ingredient without changing its text", () => {
+    const [butter, sugar] = reportFor(
+      ["1 cup unsalted butter (melted)", "1 cup sugar"],
+      ["1 cup (226 g) [unsalted butter](https://example.com), melted", "½ cup (100 g) sugar"]
+    );
+
+    expect(butter).toMatchObject({ raw: "1 cup unsalted butter (melted)", parsedWeightGrams: 226 });
+    // A different quantity is a different line, so its weight is not borrowed.
+    expect(sugar.parsedWeightGrams).toBeNull();
+  });
+
+  it("skips a weight when matching card lines disagree", () => {
+    const [sugar] = reportFor(["1 cup sugar"], ["1 cup (200 g) sugar", "1 cup (220 g) sugar"]);
+
+    expect(sugar.parsedWeightGrams).toBeNull();
+  });
+});
+
+describe("buildRecipeIngestionReport markdown cook notes", () => {
+  const markdown = [
+    "## About these notes",
+    "Not recipe notes.",
+    "### Notes",
+    "#### Brown sugar",
+    "Use **light** or [dark](https://example.com) sugar.",
+    "#### Storing",
+    "- Keeps four days.",
+    "### Nutrition",
+    "Calories: 370",
+  ].join("\n");
+  const reportFor = (ingredient: string) =>
+    buildRecipeIngestionReport({
+      markdown,
+      html: "",
+      schemaOrgData: { "@type": "Recipe", recipeIngredient: [ingredient] },
+      title: "Notes",
+    });
+
+  it("keeps the Notes section when an ingredient refers to it", () => {
+    expect(reportFor("1 cup sugar (see note)").finalRecipe.cookNotes).toBe(
+      "Brown sugar\nUse light or dark sugar.\n\nStoring\n- Keeps four days."
+    );
+  });
+
+  it("omits notes when no ingredient refers to them", () => {
+    expect(reportFor("1 cup sugar").finalRecipe.cookNotes).toBeNull();
+  });
+});

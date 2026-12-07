@@ -14,17 +14,17 @@ const NAME_NOTE_PATTERNS = [
   /\(optional\)/gi,
   /\boptional\b/gi,
   /\bto taste\b/gi,
-  /\broughly chopped\b/gi,
-  /\bfinely chopped\b/gi,
-  /\bthinly sliced\b/gi,
+  /\b(?:roughly|finely|thinly|coarsely)\s+(?:chopped|diced|sliced|minced|grated)\b/gi,
   /\bdiced\b/gi,
   /\bminced\b/gi,
   /\bgrated\b/gi,
   /\bpeeled\b/gi,
-  /\([^)]*\)/g,
+  /\((?:[^()]|\([^()]*\))*\)/g,
 ];
 
 const CANONICAL_UNITS = new Set<string>(RECIPE_CANONICAL_UNITS);
+// parse-ingredient reads these as units, but they describe the item.
+const SIZE_WORDS = new Set(["small", "medium", "large"]);
 
 export interface NormalizedIngredient {
   raw: string;
@@ -59,8 +59,9 @@ function collectNotes(rawName: string) {
     }
   }
   return {
-    name: working.replace(/\s+/g, " ").trim().replace(/^[,.-]+|[,.-]+$/g, ""),
-    notes: notes.length > 0 ? notes.join("; ") : null,
+    name: working.replace(/\s+/g, " ").trim().replace(/^[,.:-]+|[,.-]+$/g, "").trim(),
+    // Removing a nested weight can leave "(about 4 )".
+    notes: notes.length > 0 ? notes.join("; ").replace(/\s+\)/g, ")") : null,
   };
 }
 
@@ -68,6 +69,26 @@ function parseFirstIngredient(raw: string): ParsedIngredient | null {
   const parsed = parseIngredient(raw, { normalizeUOM: true });
   if (!parsed || parsed.length === 0) return null;
   return parsed[0] as ParsedIngredient;
+}
+
+// Recipe-card phrasing that parse-ingredient does not understand.
+function cleanIngredientLine(line: string) {
+  return line
+    .replace(/\(\(([^()]*)\)\)/g, "($1)") // doubled parentheses around a note
+    .replace(/(?<=[^\s*])\s*\*+(?=\s*(?:$|[,(]))/g, "") // footnote markers
+    .replace(/^(\d+)\s+and\s+(?=\d+\/\d+|[¼½¾⅓⅔⅛⅜⅝⅞])/i, "$1 "); // "1 and 1/2"
+}
+
+// "1 cup + 2 Tablespoons flour" is one volume, expressed in the first unit.
+function addCompoundVolume(parsed: ParsedIngredient): ParsedIngredient {
+  const unit = normalizeRecipeUnit(parsed.unitOfMeasureID ?? parsed.unitOfMeasure);
+  const addition = parsed.description?.match(/^(?:\+|plus\b)\s*(.+)$/i);
+  if (!addition || parsed.quantity == null || !unit || !Object.hasOwn(TO_ML, unit)) return parsed;
+  const extra = parseFirstIngredient(addition[1]);
+  const extraUnit = extra && normalizeRecipeUnit(extra.unitOfMeasureID ?? extra.unitOfMeasure);
+  if (!extra || extra.quantity == null || !extraUnit || !Object.hasOwn(TO_ML, extraUnit)) return parsed;
+  const total = parsed.quantity + (extra.quantity * TO_ML[extraUnit]) / TO_ML[unit];
+  return { ...parsed, quantity: Math.round(total * 1000) / 1000, description: extra.description };
 }
 
 function parseAmount(value: string) {
@@ -140,8 +161,9 @@ function normalizeExtractedWeight(weight: ExtractedWeight | null, quantity: numb
 
 export function normalizeIngredient(raw: string): NormalizedIngredient {
   const trimmedRaw = raw.trim();
-  const extracted = extractInlineWeight(trimmedRaw);
-  const parsed = parseFirstIngredient(extracted.working);
+  const extracted = extractInlineWeight(cleanIngredientLine(trimmedRaw));
+  const first = parseFirstIngredient(extracted.working);
+  const parsed = first && addCompoundVolume(first);
 
   if (!parsed || parsed.isGroupHeader) {
     const fallback = collectNotes(extracted.working);
@@ -159,6 +181,10 @@ export function normalizeIngredient(raw: string): NormalizedIngredient {
   const normalizedUnit = normalizeRecipeUnit(parsed.unitOfMeasureID ?? parsed.unitOfMeasure);
   const nameData = collectNotes(parsed.description ?? extracted.working);
   const promoted = promoteLeadingUnit(nameData.name, normalizedUnit);
+  const size = parsed.unitOfMeasureID?.toLowerCase();
+  const notes = [size && SIZE_WORDS.has(size) ? size : null, nameData.notes]
+    .filter(Boolean)
+    .join("; ");
   const hasValidQuantity = typeof parsed.quantity === "number";
   const hasKnownUnit = promoted.unit === null || CANONICAL_UNITS.has(promoted.unit);
   const confidence: "high" | "low" = !hasValidQuantity || !hasKnownUnit || !promoted.name ? "low" : "high";
@@ -168,7 +194,7 @@ export function normalizeIngredient(raw: string): NormalizedIngredient {
     name: promoted.name || trimmedRaw,
     quantity: hasValidQuantity ? parsed.quantity : null,
     unit: promoted.unit,
-    notes: nameData.notes,
+    notes: notes || null,
     ...normalizeExtractedWeight(extracted.weight, hasValidQuantity ? parsed.quantity : null, promoted.unit),
     confidence,
   };

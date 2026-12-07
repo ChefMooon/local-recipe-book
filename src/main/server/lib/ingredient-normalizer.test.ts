@@ -52,4 +52,32 @@ describe("normalizeIngredient", () => {
       expect(normalizeIngredient(line)).toMatchObject({ packageSizeLabel: null, parsedWeightGrams: null });
     }
   );
+
+  it.each([
+    ["1 ¼ cup brown sugar (firmly packed (see note))", 1.25, "cup", "brown sugar", "(firmly packed (see note))"],
+    ["⅔ cup white chocolate chips ((see note))", 0.667, "cup", "white chocolate chips", "(see note)"],
+    ["1 and 1/2 teaspoons cream of tartar", 1.5, "tsp", "cream of tartar", null],
+    ["1 cup + 2 Tablespoons cake flour", 1.125, "cup", "cake flour", null],
+    ["1 cup granulated sugar*", 1, "cup", "granulated sugar", null],
+  ])("parses the baking phrasing %s", (raw, quantity, unit, name, notes) => {
+    expect(normalizeIngredient(raw)).toMatchObject({ quantity, unit, name, notes, confidence: "high" });
+  });
+
+  it("keeps an adverb with its preparation note and tidies nested notes", () => {
+    expect(normalizeIngredient("½ cup finely diced gherkins (about 4 (80g))")).toMatchObject({ name: "gherkins", notes: "finely diced; (about 4)", parsedWeightGrams: 80 });
+    expect(normalizeIngredient("2 hard boiled eggs, finely diced")).toMatchObject({ name: "hard boiled eggs", notes: "finely diced" });
+  });
+
+  it.each([
+    ["2 large eggs (room temperature)", null, "eggs", "large; (room temperature)"],
+    ["1 medium onion", null, "onion", "medium"],
+    ["2 small carrots, diced", null, "carrots", "small; diced"],
+    ["2 large cloves garlic", "clove", "garlic", "large"],
+  ])("keeps the size word of %s as a note", (raw, unit, name, notes) => {
+    expect(normalizeIngredient(raw)).toMatchObject({ unit, name, notes, confidence: "high" });
+  });
+
+  it("drops the colon left behind by a leading optional label", () => {
+    expect(normalizeIngredient("optional: whipped cream")).toMatchObject({ name: "whipped cream", notes: "optional" });
+  });
 });
