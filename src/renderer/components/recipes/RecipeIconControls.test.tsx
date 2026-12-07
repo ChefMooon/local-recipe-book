@@ -46,14 +46,14 @@ describe("recipe icon controls", () => {
         onServingsChange={onServingsChange}
         onUnitModeChange={vi.fn()}
         servings={4}
-        unitMode="cup"
+        unitMode="original"
       />
     );
 
     const decreaseButton = screen.getByRole("button", { name: "Decrease servings" });
     const increaseButton = screen.getByRole("button", { name: "Increase servings" });
     const servingInput = screen.getByRole("spinbutton");
-    const cupButton = screen.getByRole("button", { name: "Cup" });
+    const cupButton = screen.getByRole("button", { name: "Original" });
     const gramsButton = screen.getByRole("button", { name: "Grams" });
 
     expect(decreaseButton).toHaveClass("h-8", "w-8");
@@ -61,6 +61,9 @@ describe("recipe icon controls", () => {
     expect(servingInput).toHaveClass("h-10");
     expect(cupButton).toHaveClass("min-h-10", "text-sm");
     expect(gramsButton).toHaveClass("min-h-10", "text-sm");
+    expect(screen.getByRole("group", { name: "Unit view" })).toBeInTheDocument();
+    expect(cupButton).toHaveAttribute("aria-pressed", "true");
+    expect(gramsButton).toHaveAttribute("aria-pressed", "false");
     expect(decreaseButton.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(increaseButton.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
 

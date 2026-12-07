@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   CreateRecipeInputSchema,
   RecipeExportJsonSchema,
+  UpdateIngredientWeightInputSchema,
+  ReimportApplyInputSchema,
 } from "./recipe-schemas";
 
 describe("recipe schemas", () => {
@@ -170,6 +172,36 @@ describe("recipe schemas", () => {
     });
 
     expect(result.success).toBe(false);
+  });
+
+  it.each(["bag", "package", "can", "stick", "jar", "pkgs"])("accepts package unit %s", (unit) => {
+    const parsed = CreateRecipeInputSchema.parse({
+      ...baseRecipe,
+      ingredients: [{ name: "Ingredient", quantity: 1, unit }],
+    });
+    expect(parsed.ingredients[0]?.unit).toBe(unit === "pkgs" ? "package" : unit);
+  });
+
+  it("accepts package labels and gram weight metadata", () => {
+    const parsed = CreateRecipeInputSchema.parse({
+      ...baseRecipe,
+      ingredients: [{
+        name: "Chips", quantity: 1, unit: "package", packageSizeLabel: " 10 oz ",
+        parsedWeightGrams: 283.495, userWeightGrams: null,
+      }],
+    });
+    expect(parsed.ingredients[0]).toMatchObject({ packageSizeLabel: "10 oz", parsedWeightGrams: 283.495, userWeightGrams: null });
+  });
+
+  it("validates weight update and re-import apply inputs", () => {
+    expect(UpdateIngredientWeightInputSchema.parse({ userWeightGrams: 12.5 })).toEqual({ userWeightGrams: 12.5 });
+    expect(UpdateIngredientWeightInputSchema.parse({ userWeightGrams: null })).toEqual({ userWeightGrams: null });
+    expect(UpdateIngredientWeightInputSchema.safeParse({ userWeightGrams: 0 }).success).toBe(false);
+    expect(ReimportApplyInputSchema.parse({ ingredients: [{
+      name: "Beans", quantity: 1, unit: "can", group: null, notes: null, order: 0,
+      packageSizeLabel: null, parsedWeightGrams: null, userWeightGrams: null,
+    }] }).ingredients).toHaveLength(1);
+    expect(ReimportApplyInputSchema.safeParse({ ingredients: [] }).success).toBe(false);
   });
 
   it("requires rational quantity fields to be paired", () => {

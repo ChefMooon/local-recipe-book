@@ -301,7 +301,7 @@ describe("DataManagementService import validation and restore", () => {
         defaultPlanLength: "7",
         groceryGrouping: "category",
         defaultRecipeView: "basic",
-        defaultUnitMode: "cup",
+        defaultUnitMode: "original",
         reasoningEffort: "secret",
       }],
     } as never;
@@ -369,6 +369,48 @@ describe("DataManagementService import validation and restore", () => {
     expect(parentCreate.sourceRecipeId).toBe(subCreate.id);
     expect(result.summary.replaced).toBe(0);
     expect(result.summary.imported).toBe(2);
+  });
+
+  it("round-trips ingredient weights and normalizes legacy preference values", async () => {
+    const legacyParent = recipe("legacy-recipe", "Legacy Recipe");
+    const incoming: DataArchivePayload = {
+      domain: "recipes",
+      version: 1,
+      recipes: [{
+        ...legacyParent,
+        ingredients: [{
+          id: "legacy-ingredient", name: "Chocolate chips", quantity: 1,
+          quantityNumerator: null, quantityDenominator: null, unit: "bag",
+          group: null, notes: null, parseConfidence: null, parseRaw: null, order: 0,
+          packageSizeLabel: "10 oz", parsedWeightGrams: 283.495, userWeightGrams: 300,
+        }],
+      }],
+      links: [],
+    };
+    const preferences: DataArchivePayload = {
+      domain: "preferences", version: 1,
+      preferences: [{
+        id: "default", ...dates, householdSize: 2, cookingLength: "weeknight",
+        dietaryTags: [], favoriteCuisines: [], avoidCuisines: [], avoidIngredients: [],
+        pantryStaples: [], planningNotes: "", nutritionTags: [], skillLevel: "home-cook",
+        budgetRange: "moderate", autoGenerateGrocery: true, autoReviewPantry: true,
+        consolidateIngredients: true, defaultPlanLength: "7", groceryGrouping: "category",
+        defaultRecipeView: "basic", defaultUnitMode: "cup",
+      }],
+    };
+    const tx = createTransaction();
+    prismaMock.$transaction.mockImplementation(async (callback: (value: typeof tx) => unknown) => callback(tx));
+    await createService().applyImport(archive("all", { recipes: incoming, preferences }), {
+      mode: "merge", restorePreferences: true,
+    });
+    expect(tx.recipeIngredient.createMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({
+        packageSizeLabel: "10 oz", parsedWeightGrams: 283.495, userWeightGrams: 300,
+      })],
+    });
+    expect(tx.userPreference.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      update: expect.objectContaining({ defaultUnitMode: "original" }),
+    }));
   });
 
   it("maps Pantry attention links after grocery IDs and reports stale grocery references", async () => {
@@ -553,8 +595,8 @@ describe("DataManagementService import validation and restore", () => {
     expect(restored.summary.preferencesRestored).toBe(true);
     expect(tx.userPreference.upsert).toHaveBeenCalledWith({
       where: { id: "default" },
-      update: expect.objectContaining({ householdSize: 4 }),
-      create: expect.objectContaining({ householdSize: 4 }),
+      update: expect.objectContaining({ householdSize: 4, defaultUnitMode: "original" }),
+      create: expect.objectContaining({ householdSize: 4, defaultUnitMode: "original" }),
     });
     expect(tx.userPreference.upsert.mock.calls[0][0].update).not.toHaveProperty("reasoningEffort");
   });

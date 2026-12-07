@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/providers/toast-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { setOfflineState } from "@/lib/offline/offline-store";
+import { recipeKeys } from "@/lib/query-keys";
 import {
   type RecipeIterationPayload,
   type RecipeMadeHistoryPayload,
@@ -18,9 +19,12 @@ import { RecipeDetail } from "./RecipeDetail";
 const TEST_IMAGE_DATA_URL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO6p9xkAAAAASUVORK5CYII=";
 
-const { createRecipeMock, updateRecipeMock } = vi.hoisted(() => ({
+const { createRecipeMock, updateRecipeMock, updateWeightMock, previewReimportMock, applyReimportMock } = vi.hoisted(() => ({
   createRecipeMock: vi.fn(),
   updateRecipeMock: vi.fn(),
+  updateWeightMock: vi.fn(),
+  previewReimportMock: vi.fn(),
+  applyReimportMock: vi.fn(),
 }));
 
 vi.mock("@/lib/api", async () => {
@@ -29,6 +33,9 @@ vi.mock("@/lib/api", async () => {
     ...actual,
     createRecipe: createRecipeMock,
     updateRecipe: updateRecipeMock,
+    updateRecipeIngredientWeight: updateWeightMock,
+    previewRecipeReimport: previewReimportMock,
+    applyRecipeReimport: applyReimportMock,
   };
 });
 
@@ -59,6 +66,9 @@ const baseRecipe: RecipePayload = {
       quantityNumerator: 1,
       quantityDenominator: 1,
       unit: "lb",
+      packageSizeLabel: null,
+      parsedWeightGrams: null,
+      userWeightGrams: null,
       group: null,
       notes: null,
       parseConfidence: null,
@@ -90,25 +100,28 @@ function renderRecipeDetail({
     },
   });
 
-  return render(
-    <QueryClientProvider client={queryClient}>
+  const renderTree = (nextRecipe: RecipePayload) => <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <TooltipProvider delayDuration={0}>
           <MemoryRouter>
             <RecipeDetail
-              defaultUnitMode="cup"
+              defaultUnitMode="original"
               defaultView="basic"
               isMadeHistoryLoading={isMadeHistoryLoading ?? false}
               isIterationsLoading={isIterationsLoading ?? false}
               iterations={iterations ?? []}
               madeHistory={madeHistory ?? null}
-              recipe={recipe ?? baseRecipe}
+              recipe={nextRecipe}
             />
           </MemoryRouter>
         </TooltipProvider>
       </ToastProvider>
-    </QueryClientProvider>
-  );
+    </QueryClientProvider>;
+  const view = render(renderTree(recipe ?? baseRecipe));
+  return Object.assign(view, {
+    queryClient,
+    rerenderRecipe: (nextRecipe: RecipePayload) => view.rerender(renderTree(nextRecipe)),
+  });
 }
 
 describe("RecipeDetail duplicate draft flow", () => {
@@ -121,6 +134,9 @@ describe("RecipeDetail duplicate draft flow", () => {
     setOfflineState({ tier: "none", reachability: "online", ownership: "unsupported", snapshotReady: true, queueReady: true, pendingCount: 0 });
     createRecipeMock.mockReset();
     updateRecipeMock.mockReset();
+    updateWeightMock.mockReset();
+    previewReimportMock.mockReset();
+    applyReimportMock.mockReset();
   });
 
   it("lets a pending edit close after going offline and keeps it open while online", async () => {
@@ -411,4 +427,169 @@ describe("RecipeDetail duplicate draft flow", () => {
       ).not.toBeInTheDocument();
     });
   }, 15_000);
+});
+
+describe("RecipeDetail original and gram ingredient views", () => {
+  beforeEach(() => setOfflineState({ tier: "none", reachability: "online", ownership: "unsupported", snapshotReady: true, queueReady: true, pendingCount: 0 }));
+  afterEach(() => { cleanup(); updateWeightMock.mockReset(); });
+
+  it("shows preserved package sizes in Original and exact or estimated grams in Grams", () => {
+    const recipe: RecipePayload = {
+      ...baseRecipe, title: "Butterscotch Confetti Squares", sourceUrl: "https://example.com/recipe",
+      ingredients: [
+        { ...baseRecipe.ingredients[0]!, id: "pb", name: "peanut butter", quantity: 0.5, unit: "cup", parsedWeightGrams: null },
+        { ...baseRecipe.ingredients[0]!, id: "butter", name: "butter", quantity: 0.25, unit: "cup", parsedWeightGrams: null },
+        { ...baseRecipe.ingredients[0]!, id: "chips", name: "butterscotch chips", quantity: 1, unit: "package", packageSizeLabel: "10 oz", parsedWeightGrams: 283.495 },
+        { ...baseRecipe.ingredients[0]!, id: "marshmallow", name: "miniature marshmallows", quantity: 1, unit: "bag", packageSizeLabel: "10 oz", parsedWeightGrams: 283.495 },
+      ],
+    };
+    renderRecipeDetail({ recipe });
+    expect(screen.getByText("½ cup peanut butter")).toBeInTheDocument();
+    expect(screen.getByText("¼ cup butter")).toBeInTheDocument();
+    expect(screen.getByText("1 package (10 oz) butterscotch chips")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Grams" }));
+    expect(screen.getByText("~135 g peanut butter")).toBeInTheDocument();
+    expect(screen.getByText("~57 g butter")).toBeInTheDocument();
+    expect(screen.getByText("283 g butterscotch chips")).toBeInTheDocument();
+    expect(screen.getByText("283 g miniature marshmallows")).toBeInTheDocument();
+    expect(screen.getAllByText("Estimate")).toHaveLength(2);
+  });
+
+  it("keeps unconverted count lines and offers a focused weight editor", async () => {
+    const recipe: RecipePayload = { ...baseRecipe, ingredients: [{ ...baseRecipe.ingredients[0]!, name: "eggs", quantity: 2, unit: null }] };
+    updateWeightMock.mockRejectedValue(new Error("offline"));
+    renderRecipeDetail({ recipe });
+    fireEvent.click(screen.getByRole("button", { name: "Grams" }));
+    expect(screen.getByText("2 eggs")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add weight" }));
+    const input = screen.getByRole("spinbutton", { name: "Weight in grams for eggs" });
+    fireEvent.change(input, { target: { value: "100" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not save weight");
+    expect(input).toHaveValue(100);
+  });
+
+  it("closes the inline editor when switching out of Grams", () => {
+    renderRecipeDetail({ recipe: { ...baseRecipe, ingredients: [{ ...baseRecipe.ingredients[0]!, unit: null }] } });
+    fireEvent.click(screen.getByRole("button", { name: "Grams" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add weight" }));
+    expect(screen.getByRole("spinbutton", { name: "Weight in grams for Chicken" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Original" }));
+    expect(screen.queryByRole("spinbutton", { name: "Weight in grams for Chicken" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Grams" }));
+    expect(screen.queryByRole("spinbutton", { name: "Weight in grams for Chicken" })).not.toBeInTheDocument();
+  });
+
+  it("keeps scaled servings when a saved recipe object changes", () => {
+    const recipe = { ...baseRecipe, ingredients: [{ ...baseRecipe.ingredients[0]!, parsedWeightGrams: 250 }] };
+    const view = renderRecipeDetail({ recipe });
+    fireEvent.click(screen.getByRole("button", { name: "Increase servings" }));
+    expect(screen.getByText(/Yield: 5 servings/)).toBeInTheDocument();
+    view.rerenderRecipe({ ...recipe, ingredients: [{ ...recipe.ingredients[0]!, parsedWeightGrams: 300 }] });
+    expect(screen.getByText(/Yield: 5 servings/)).toBeInTheDocument();
+  });
+
+  it("enforces the inline weight limit in both displayed and base servings", () => {
+    const recipe: RecipePayload = { ...baseRecipe, ingredients: [{ ...baseRecipe.ingredients[0]!, unit: null }] };
+    renderRecipeDetail({ recipe });
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Grams" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add weight" }));
+    const input = screen.getByRole("spinbutton", { name: "Weight in grams for Chicken" });
+    fireEvent.change(input, { target: { value: "50001" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByRole("alert")).toHaveTextContent("no more than 50000 g");
+    expect(updateWeightMock).not.toHaveBeenCalled();
+  });
+
+  it("uses distinct accessible description IDs for duplicate ingredient names", () => {
+    setOfflineState({ tier: "readonly", reachability: "offline", ownership: "other-tab", snapshotReady: true, queueReady: true, pendingCount: 0 });
+    const recipe: RecipePayload = { ...baseRecipe, ingredients: [
+      { ...baseRecipe.ingredients[0]!, id: "egg-1", name: "eggs", unit: null },
+      { ...baseRecipe.ingredients[0]!, id: "egg-2", name: "eggs", unit: null, order: 1 },
+    ] };
+    renderRecipeDetail({ recipe });
+    fireEvent.click(screen.getByRole("button", { name: "Grams" }));
+    const addWeightButtons = screen.getAllByRole("button", { name: "Add weight" });
+    const descriptionIds = addWeightButtons.map((button) => button.getAttribute("aria-describedby"));
+    expect(descriptionIds.every(Boolean)).toBe(true);
+    expect(new Set(descriptionIds).size).toBe(2);
+  });
+
+  it("leaves the recipe list cache unpopulated after an inline weight save", async () => {
+    const recipe: RecipePayload = { ...baseRecipe, ingredients: [{ ...baseRecipe.ingredients[0]!, unit: null }] };
+    updateWeightMock.mockResolvedValue({ ...recipe, ingredients: [{ ...recipe.ingredients[0]!, userWeightGrams: 100 }] });
+    const view = renderRecipeDetail({ recipe });
+    expect(view.queryClient.getQueryData(recipeKeys.all)).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "Grams" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add weight" }));
+    const input = screen.getByRole("spinbutton", { name: "Weight in grams for Chicken" });
+    fireEvent.change(input, { target: { value: "100" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(updateWeightMock).toHaveBeenCalledOnce());
+    await waitFor(() => expect(view.queryClient.getQueryData(recipeKeys.all)).toBeUndefined());
+  });
+
+  it("saves scaled gram input as the recipe base weight and offers re-import for web sources", async () => {
+    const recipe: RecipePayload = { ...baseRecipe, sourceUrl: "https://example.com/recipe", ingredients: [{ ...baseRecipe.ingredients[0]!, id: "egg-line", name: "eggs", quantity: 2, unit: null }] };
+    updateWeightMock.mockResolvedValue({ ...recipe, ingredients: [{ ...recipe.ingredients[0]!, userWeightGrams: 60 }] });
+    renderRecipeDetail({ recipe });
+    expect(screen.getByRole("button", { name: "Re-import" })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "8" } });
+    fireEvent.click(screen.getByRole("button", { name: "Grams" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add weight" }));
+    const input = screen.getByRole("spinbutton", { name: "Weight in grams for eggs" });
+    fireEvent.change(input, { target: { value: "120" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(updateWeightMock).toHaveBeenCalledWith("recipe-1", "egg-line", 60));
+  });
+
+  it("selects the inline value and restores focus to the remounted trigger on Escape and Cancel", async () => {
+    const selectSpy = vi.spyOn(HTMLInputElement.prototype, "select");
+    renderRecipeDetail();
+    fireEvent.click(screen.getByRole("button", { name: "Grams" }));
+    const triggerName = "Edit gram weight for Chicken";
+    fireEvent.click(screen.getByRole("button", { name: triggerName }));
+    const input = screen.getByRole("spinbutton", { name: "Weight in grams for Chicken" });
+    expect(document.activeElement).toBe(input);
+    expect(selectSpy).toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: triggerName })));
+
+    fireEvent.click(screen.getByRole("button", { name: triggerName }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel weight edit" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: triggerName })));
+    selectSpy.mockRestore();
+  });
+
+  it("prevents repeated save and clear requests while a weight update is pending", async () => {
+    updateWeightMock.mockReturnValue(new Promise(() => {}));
+    const recipe: RecipePayload = { ...baseRecipe, ingredients: [{ ...baseRecipe.ingredients[0]!, userWeightGrams: 200 }] };
+    renderRecipeDetail({ recipe });
+    fireEvent.click(screen.getByRole("button", { name: "Grams" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit gram weight for Chicken" }));
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Weight in grams for Chicken" }), { target: { value: "300" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save gram weight for Chicken" }));
+    const save = await screen.findByRole("button", { name: "Save gram weight for Chicken" });
+    const clear = screen.getByRole("button", { name: "Clear custom weight for Chicken" });
+    await waitFor(() => { expect(save).toBeDisabled(); expect(clear).toBeDisabled(); });
+    fireEvent.click(save);
+    fireEvent.click(clear);
+    expect(updateWeightMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("associates the locked re-import tooltip with the focusable button", async () => {
+    setOfflineState({ tier: "readonly", reachability: "offline", ownership: "other-tab", snapshotReady: true, queueReady: true, pendingCount: 0 });
+    const recipe: RecipePayload = { ...baseRecipe, sourceUrl: "https://example.com/recipe" };
+    renderRecipeDetail({ recipe });
+    const button = screen.getByRole("button", { name: "Re-import" });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    const descriptionId = button.getAttribute("aria-describedby");
+    expect(descriptionId).toBeTruthy();
+    fireEvent.focus(button);
+    const message = await screen.findByText("Connect to the server to re-import from source.");
+    expect(message).toHaveAttribute("id", descriptionId);
+    fireEvent.click(button);
+    expect(previewReimportMock).not.toHaveBeenCalled();
+  });
 });

@@ -34,6 +34,9 @@ const recipe: RecipePayload = {
     notes: null,
     parseConfidence: null,
     parseRaw: null,
+    packageSizeLabel: null,
+    parsedWeightGrams: null,
+    userWeightGrams: null,
     order: 1,
   }],
   tags: [],
@@ -47,7 +50,7 @@ function renderModal(onClose = vi.fn()) {
       onClose={onClose}
       recipe={recipe}
       servings={4}
-      unitMode="cup"
+      unitMode="original"
     />
   );
 }

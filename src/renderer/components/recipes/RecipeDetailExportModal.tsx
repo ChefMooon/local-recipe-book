@@ -133,8 +133,8 @@ export function RecipeDetailExportModal({
         unitMode,
         selection,
         iterations,
-        convertQuantity: (quantity, unit, name, mode) =>
-          convertIngredient(quantity, unit, name, mode as UnitMode),
+        convertQuantity: (quantity, unit, name, mode, options) =>
+          convertIngredient(quantity, unit, name, mode as UnitMode, options),
         formatQuantity: formatFraction,
       }),
     [iterations, recipe, selection, servings, unitMode]

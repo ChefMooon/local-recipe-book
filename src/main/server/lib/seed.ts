@@ -318,7 +318,7 @@ export async function seedDatabase() {
       defaultPlanLength: "7",
       groceryGrouping: "category",
       defaultRecipeView: "basic",
-      defaultUnitMode: "cup",
+      defaultUnitMode: "original",
     },
   });
 

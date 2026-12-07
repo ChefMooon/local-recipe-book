@@ -43,7 +43,7 @@ Open the report whose filename corresponds to the URL and check:
 - `source`: normalized URL, hostname, title, description, and fetched content lengths
 - `ingredientExtraction.source`: whether HTML, markdown, or the fallback path supplied ingredients
 - `ingredientExtraction.rawCandidates`: the ingredient lines the parser actually received
-- `ingredientExtraction.normalized`: parsed names, quantities, units, notes, and confidence
+- `ingredientExtraction.normalized`: parsed names, quantities, units, notes, confidence, original `raw` line, and any extracted `packageSizeLabel` / `parsedWeightGrams`
 - `ingredientExtraction.flaggedLowConfidence`: entries that need review
 - `instructions`: extracted instructions and whether the default fallback was used
 - `cookNotes`: notes found in the HTML recipe notes section
@@ -97,7 +97,7 @@ The production flow is owned by `RecipeService.ingestFromUrl()`:
 1. Defuddle fetches and converts the page to markdown.
 2. The source HTML is fetched for recipe-card ingredient and cook-note extraction.
 3. HTML ingredients are preferred, with markdown sections as fallback.
-4. Ingredients are normalized into names, quantities, units, notes, and confidence.
+4. Ingredients are normalized into names, quantities, units, notes, and confidence; original text is retained in `raw`, while package weights are extracted into `packageSizeLabel` and `parsedWeightGrams`.
 5. Instructions and cook notes are extracted. Servings, prep time, cook time and cuisine come from the page's JSON-LD recipe; missing or unrecognized values keep the defaults (2 servings, otherwise empty).
 6. The shared report analysis builds the diagnostic evidence and final recipe projection.
 7. The application performs its normal duplicate check and returns the draft without the report runner persisting anything.
@@ -114,3 +114,16 @@ Relevant code paths:
 - `normalizeIngredients()`
 - `buildRecipeIngestionReport()`
 - `scripts/run-recipe-ingestion-reports.mts`
+
+Ingredient normalization preserves package units such as `bag`, `package`, `can`, `stick`, `jar`, and `bottle`. A package size written as a mass in parentheses (for example `(10 oz)` or `(10 oz size)`) or as a leading hyphenated size (`10-oz bag`) is removed from the ingredient name and stored as `packageSizeLabel` plus a line-total `parsedWeightGrams`. Package/count quantity multiplies the package weight; a mass parenthetical on a volume line, such as `1 1/4 cup (250 g) brown sugar`, is already the total line weight and does not multiply by the volume quantity. Existing mass-unit lines do not receive a second parsed weight. Non-weight parentheticals remain in `notes`.
+
+Reference case: Butterscotch Confetti Squares publishes these lines:
+
+```text
+1/2 cup peanut butter (smooth)
+1/4 cup butter
+1 package (10 oz) butterscotch chips
+1 bag (10 oz size) miniature marshmallows (colored variety)
+```
+
+The normalizer keeps the first two quantities and `(smooth)` note, retains `package` and `bag` as units, and records `10 oz` / approximately `283.495 g` for each package line. The weight parentheticals do not appear in `notes`; `(colored variety)` does.

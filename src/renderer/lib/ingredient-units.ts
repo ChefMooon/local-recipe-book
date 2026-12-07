@@ -1,10 +1,11 @@
 import {
   RECIPE_MANUAL_ENTRY_UNITS,
-  type RecipeManualEntryUnit,
-  isRecipeManualEntryUnit,
+  RECIPE_CANONICAL_UNITS,
+  type RecipeCanonicalUnit,
+  normalizeRecipeUnit,
 } from "@shared/recipe-units";
 
-const UNIT_LABELS: Record<RecipeManualEntryUnit, string> = {
+const UNIT_LABELS: Record<string, string> = {
   g: "Grams (g)",
   ml: "Milliliters (ml)",
   cup: "Cups",
@@ -13,6 +14,10 @@ const UNIT_LABELS: Record<RecipeManualEntryUnit, string> = {
   oz: "Ounces (oz)",
   lb: "Pounds (lb)",
   count: "Count (items)",
+  bag: "Bag", package: "Package", can: "Can", stick: "Stick", jar: "Jar", box: "Box",
+  bottle: "Bottle", bunch: "Bunch", carton: "Carton", container: "Container", pack: "Pack",
+  packet: "Packet", pouch: "Pouch", tube: "Tube", bar: "Bar", loaf: "Loaf", head: "Head",
+  stalk: "Stalk", sprig: "Sprig", leaf: "Leaf", sheet: "Sheet", roll: "Roll", envelope: "Envelope", tin: "Tin",
 };
 
 export const RECIPE_INGREDIENT_UNITS = RECIPE_MANUAL_ENTRY_UNITS.map((value) => ({
@@ -20,8 +25,8 @@ export const RECIPE_INGREDIENT_UNITS = RECIPE_MANUAL_ENTRY_UNITS.map((value) => 
   label: UNIT_LABELS[value],
 }));
 
-export type RecipeIngredientUnit = RecipeManualEntryUnit;
+export type RecipeIngredientUnit = RecipeCanonicalUnit;
 
 export function isRecipeIngredientUnit(value: string | null | undefined): value is RecipeIngredientUnit {
-  return isRecipeManualEntryUnit(value);
+  return normalizeRecipeUnit(value) !== null && RECIPE_CANONICAL_UNITS.includes(normalizeRecipeUnit(value)!);
 }

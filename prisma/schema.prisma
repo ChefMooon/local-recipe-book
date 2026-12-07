@@ -253,7 +253,7 @@ model UserPreference {
   defaultPlanLength      String   @default("7")
   groceryGrouping        String   @default("category")
   defaultRecipeView      String   @default("basic")
-  defaultUnitMode        String   @default("cup")
+  defaultUnitMode        String   @default("original")
   reasoningEffort        String   @default("")
 }
 
@@ -499,6 +499,9 @@ model RecipeIngredient {
   notes    String?
   parseConfidence String?
   parseRaw String?
+  packageSizeLabel String?
+  parsedWeightGrams Float?
+  userWeightGrams Float?
   order    Int     @default(0)
 
   recipe   Recipe  @relation(fields: [recipeId], references: [id], onDelete: Cascade)

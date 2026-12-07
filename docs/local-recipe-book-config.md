@@ -105,7 +105,7 @@ All user preferences are managed by `src/main/server/services/preference-service
 - `defaultPlanLength`: options `"3"`, `"7"`, `"14"`; hidden from the Settings UI and retained for compatibility
 - `groceryGrouping`: options `category`, `meal`, `alpha`; hidden from the Settings UI and retained for compatibility
 - `defaultRecipeView`: options `basic`, `detailed`, `cooking`
-- `defaultUnitMode`: options `cup`, `grams`
+- `defaultUnitMode`: options `original`, `grams` (default `original`)
 - `reasoningEffort`: currently retained but not used by the local-first workflows
 
 The legacy preferences JSON export API remains available for compatibility clients, but its renderer action is no longer part of the Settings workflow. Use the versioned Data Management archive workflow for user-facing backup and restore.

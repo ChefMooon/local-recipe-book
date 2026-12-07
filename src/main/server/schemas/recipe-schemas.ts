@@ -6,6 +6,9 @@ export {
   IngestResultSchema,
   IngestProgressEventSchema,
   RecipeSaveSchema,
+  UpdateIngredientWeightInputSchema,
+  ReimportApplyIngredientSchema,
+  ReimportApplyInputSchema,
   type CreateRecipeInput,
   type UpdateRecipeInput,
   type RecipeExportJson,
@@ -13,6 +16,12 @@ export {
   type IngestProgressEvent,
   type RecipeCanonicalUnit,
   type RecipeSave,
+  type ReimportPreviewIngredient,
+  type ReimportWeightSummary,
+  type ReimportWeightEntry,
+  type ReimportPreviewPayload,
+  type ReimportApplyInput,
+  type UpdateIngredientWeightInput,
 } from "@shared/schemas/recipe-schemas";
 
 

@@ -273,7 +273,7 @@ const SCHEMA_STATEMENTS = [
       "defaultPlanLength" TEXT NOT NULL DEFAULT '7',
       "groceryGrouping" TEXT NOT NULL DEFAULT 'category',
       "defaultRecipeView" TEXT NOT NULL DEFAULT 'basic',
-      "defaultUnitMode" TEXT NOT NULL DEFAULT 'cup',
+      "defaultUnitMode" TEXT NOT NULL DEFAULT 'original',
       "reasoningEffort" TEXT NOT NULL DEFAULT ''
     )
   `,
@@ -323,6 +323,9 @@ const SCHEMA_STATEMENTS = [
       "notes" TEXT,
       "parseConfidence" TEXT,
       "parseRaw" TEXT,
+      "packageSizeLabel" TEXT,
+      "parsedWeightGrams" REAL,
+      "userWeightGrams" REAL,
       "order" INTEGER NOT NULL DEFAULT 0,
       CONSTRAINT "RecipeIngredient_recipeId_fkey"
         FOREIGN KEY ("recipeId") REFERENCES "Recipe" ("id")
@@ -915,6 +918,9 @@ export async function ensureDatabaseSchema(): Promise<void> {
     quantityDenominator: `ALTER TABLE "RecipeIngredient" ADD COLUMN "quantityDenominator" INTEGER`,
     parseConfidence: `ALTER TABLE "RecipeIngredient" ADD COLUMN "parseConfidence" TEXT`,
     parseRaw: `ALTER TABLE "RecipeIngredient" ADD COLUMN "parseRaw" TEXT`,
+    packageSizeLabel: `ALTER TABLE "RecipeIngredient" ADD COLUMN "packageSizeLabel" TEXT`,
+    parsedWeightGrams: `ALTER TABLE "RecipeIngredient" ADD COLUMN "parsedWeightGrams" REAL`,
+    userWeightGrams: `ALTER TABLE "RecipeIngredient" ADD COLUMN "userWeightGrams" REAL`,
   } as const;
 
   const safePrepListAlterStatements = {
@@ -954,6 +960,13 @@ export async function ensureDatabaseSchema(): Promise<void> {
   await ensureMissingColumns("RecipeIngredient", safeRecipeIngredientAlterStatements);
   await ensureMissingColumns("PrepList", safePrepListAlterStatements);
   await ensureMissingColumns("UserPreference", safeUserPreferenceAlterStatements);
+  await prisma.$executeRawUnsafe(`
+    UPDATE "UserPreference"
+    SET "defaultUnitMode" = 'original'
+    WHERE "defaultUnitMode" = 'cup'
+      OR "defaultUnitMode" IS NULL
+      OR trim("defaultUnitMode") = ''
+  `);
   await ensureMissingColumns("PantryItem", safePantryItemAlterStatements);
   await repairBrokenMealSortOrderColumn();
   await repairMalformedMealSubTypeIndex();

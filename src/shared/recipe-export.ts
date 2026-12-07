@@ -31,6 +31,8 @@ export type RecipeExportIngredient = {
   quantity: string | null;
   unit: string | null;
   approximate: boolean;
+  packageSizeLabel?: string | null;
+  source?: string;
   group: string;
   notes: string | null;
   order: number;
@@ -88,6 +90,15 @@ export type RecipeExportQuantity = {
   quantity: number | null;
   unit: string | null;
   approximate: boolean;
+  packageSizeLabel?: string | null;
+  source?: string;
+};
+
+export type RecipeExportConversionOptions = {
+  userWeightGrams?: number | null;
+  parsedWeightGrams?: number | null;
+  packageSizeLabel?: string | null;
+  scale: number;
 };
 
 export type RecipeExportBuildInput = {
@@ -101,7 +112,8 @@ export type RecipeExportBuildInput = {
     quantity: number | null,
     unit: string | null,
     ingredientName: string,
-    unitMode: string
+    unitMode: string,
+    options?: RecipeExportConversionOptions
   ) => RecipeExportQuantity;
   formatQuantity?: (quantity: number) => string;
 };
@@ -136,13 +148,23 @@ export function buildRecipeDocument({
         ingredient.quantity == null ? null : ingredient.quantity * scale,
         ingredient.unit,
         ingredient.name,
-        unitMode
+        unitMode,
+        {
+          userWeightGrams: ingredient.userWeightGrams,
+          parsedWeightGrams: ingredient.parsedWeightGrams,
+          packageSizeLabel: ingredient.packageSizeLabel,
+          scale,
+        }
       );
       return {
         name: ingredient.name,
-        quantity: converted.quantity == null ? null : formatQuantity(converted.quantity),
+        quantity: converted.quantity == null ? null : converted.unit === "g" || converted.unit === "kg"
+          ? defaultFormatQuantity(converted.quantity)
+          : formatQuantity(converted.quantity),
         unit: converted.unit,
         approximate: converted.approximate,
+        packageSizeLabel: converted.packageSizeLabel ?? null,
+        source: converted.source,
         group: ingredient.group?.trim() ?? "",
         notes: ingredient.notes,
         order: ingredient.order,
@@ -242,7 +264,9 @@ function safeSourceLink(url: string): string | null {
 
 function ingredientText(ingredient: RecipeExportIngredient): string {
   const quantity = ingredient.quantity ? `${ingredient.approximate ? "~" : ""}${ingredient.quantity}` : "";
-  return [quantity, ingredient.unit ?? "", ingredient.name].filter(Boolean).join(" ");
+  const packageSize = ingredient.packageSizeLabel ? `(${ingredient.packageSizeLabel})` : "";
+  const estimate = ingredient.source === "density-estimate" ? "(estimate)" : "";
+  return [quantity, ingredient.unit ?? "", packageSize, ingredient.name, estimate].filter(Boolean).join(" ");
 }
 
 function metadataEntries(document: RecipeExportDocument): Array<[string, string | number | boolean | null]> {

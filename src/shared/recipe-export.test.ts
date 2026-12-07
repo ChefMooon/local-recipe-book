@@ -9,6 +9,7 @@ import {
   RECIPE_EXPORT_CSV_COLUMNS,
 } from "./recipe-export";
 import type { RecipePayload } from "./types";
+import { convertIngredient } from "./recipe-units";
 
 const recipe: RecipePayload = {
   id: "recipe-1",
@@ -40,6 +41,9 @@ const recipe: RecipePayload = {
       notes: "sifted, 1/2 cup extra",
       parseConfidence: null,
       parseRaw: null,
+      packageSizeLabel: null,
+      parsedWeightGrams: null,
+      userWeightGrams: null,
       order: 1,
     },
     {
@@ -53,6 +57,9 @@ const recipe: RecipePayload = {
       notes: null,
       parseConfidence: null,
       parseRaw: null,
+      packageSizeLabel: null,
+      parsedWeightGrams: null,
+      userWeightGrams: null,
       order: 2,
     },
   ],
@@ -99,7 +106,7 @@ describe("recipe export document", () => {
     const document = buildRecipeDocument({
       recipe: { ...recipe, description: "", instructions: [], cookNotes: null, ingredients: [] },
       servings: 4,
-      unitMode: "cup",
+      unitMode: "original",
       selection: {
         ...DEFAULT_RECIPE_EXPORT_SELECTION,
         ingredients: true,
@@ -120,7 +127,7 @@ describe("recipe export document", () => {
   });
 
   it("escapes HTML and renders unsafe source URLs as plain text", () => {
-    const document = buildRecipeDocument({ recipe, servings: 4, unitMode: "cup", selection: allSelection });
+    const document = buildRecipeDocument({ recipe, servings: 4, unitMode: "original", selection: allSelection });
     const html = formatRecipeAsHtml(document);
 
     expect(html).toContain("&lt;Roast&gt; Chicken");
@@ -136,7 +143,7 @@ describe("recipe export document", () => {
   });
 
   it("formats raw ordered instructions and fixed-schema CSV rows", () => {
-    const document = buildRecipeDocument({ recipe, servings: 4, unitMode: "cup", selection: allSelection });
+    const document = buildRecipeDocument({ recipe, servings: 4, unitMode: "original", selection: allSelection });
     const markdown = formatRecipeAsMarkdown(document);
     const csv = formatRecipeAsCsv(document);
 
@@ -147,5 +154,25 @@ describe("recipe export document", () => {
     expect(csv).toContain("ingredients,ingredient");
     expect(csv).toContain("instructions,instruction");
     expect(csv).toContain("metadata,field");
+  });
+
+  it("exports parsed weights and density estimates as decimal grams", () => {
+    const weightedRecipe = {
+      ...recipe,
+      ingredients: [
+        { ...recipe.ingredients[0]!, name: "butter", quantity: 0.25, unit: "cup", parsedWeightGrams: null, userWeightGrams: null },
+        { ...recipe.ingredients[0]!, name: "chips", quantity: 1, unit: "package", packageSizeLabel: "10 oz", parsedWeightGrams: 283.495, userWeightGrams: null },
+      ],
+    } as RecipePayload;
+    const document = buildRecipeDocument({
+      recipe: weightedRecipe,
+      servings: 4,
+      unitMode: "grams",
+      convertQuantity: (quantity, unit, name, mode, options) => convertIngredient(quantity, unit, name, mode as "grams", options),
+    });
+    const lines = document.ingredients?.[0]?.ingredients ?? [];
+    expect(lines[0]).toMatchObject({ quantity: "57", unit: "g", approximate: true, source: "density-estimate" });
+    expect(lines[1]).toMatchObject({ quantity: "283", unit: "g", approximate: false });
+    expect(formatRecipeAsMarkdown(document)).toContain("~57 g butter \\(estimate\\)");
   });
 });

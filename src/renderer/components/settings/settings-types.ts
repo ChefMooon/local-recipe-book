@@ -86,7 +86,7 @@ export const recipeViewOptions = [
 ];
 
 export const recipeUnitOptions = [
-  { label: "Cup", value: "cup" },
+  { label: "Original", value: "original" },
   { label: "Grams", value: "grams" },
 ];
 

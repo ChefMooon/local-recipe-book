@@ -1,74 +1,14 @@
 import { parseIngredient } from "parse-ingredient";
 
-import { TO_G, TO_ML } from "./unit-converter";
-
-const UNIT_SYNONYMS: Record<string, string> = {
-  tablespoon: "tbsp",
-  tablespoons: "tbsp",
-  t: "tbsp",
-  teaspoon: "tsp",
-  teaspoons: "tsp",
-  tsp: "tsp",
-  cup: "cup",
-  cups: "cup",
-  milliliter: "ml",
-  milliliters: "ml",
-  millilitre: "ml",
-  millilitres: "ml",
-  ml: "ml",
-  liter: "l",
-  liters: "l",
-  litre: "l",
-  litres: "l",
-  l: "l",
-  "fluid ounce": "fl oz",
-  "fluid ounces": "fl oz",
-  "fl oz": "fl oz",
-  gram: "g",
-  grams: "g",
-  g: "g",
-  kilogram: "kg",
-  kilograms: "kg",
-  kg: "kg",
-  ounce: "oz",
-  ounces: "oz",
-  oz: "oz",
-  pound: "lb",
-  pounds: "lb",
-  lbs: "lb",
-  lb: "lb",
-  clove: "clove",
-  cloves: "clove",
-  slice: "slice",
-  slices: "slice",
-  piece: "piece",
-  pieces: "piece",
-  pinch: "pinch",
-  pinches: "pinch",
-  dash: "dash",
-  dashes: "dash",
-  quart: "qt",
-  quarts: "qt",
-  qt: "qt",
-  pint: "pt",
-  pints: "pt",
-  pt: "pt",
-  count: "count",
-  counts: "count",
-  item: "count",
-  items: "count",
-  each: "count",
-  ea: "count",
-};
-
-const FALLBACK_COUNT_UNITS = new Set([
-  "clove",
-  "slice",
-  "piece",
-  "pinch",
-  "dash",
-  "count",
-]);
+import {
+  COUNT_UNITS,
+  PACKAGE_UNITS,
+  RECIPE_CANONICAL_UNITS,
+  RECIPE_UNIT_ALIASES,
+  TO_G,
+  TO_ML,
+  normalizeRecipeUnit,
+} from "@shared/recipe-units";
 
 const NAME_NOTE_PATTERNS = [
   /\(optional\)/gi,
@@ -84,24 +24,16 @@ const NAME_NOTE_PATTERNS = [
   /\([^)]*\)/g,
 ];
 
-const CANONICAL_UNITS = new Set([
-  ...Object.keys(TO_ML),
-  ...Object.keys(TO_G),
-  "clove",
-  "slice",
-  "piece",
-  "pinch",
-  "dash",
-  "count",
-  "qt",
-  "pt",
-]);
+const CANONICAL_UNITS = new Set<string>(RECIPE_CANONICAL_UNITS);
 
 export interface NormalizedIngredient {
+  raw: string;
   name: string;
   quantity: number | null;
   unit: string | null;
   notes: string | null;
+  packageSizeLabel: string | null;
+  parsedWeightGrams: number | null;
   confidence: "high" | "low";
 }
 
@@ -114,10 +46,11 @@ type ParsedIngredient = {
   isGroupHeader: boolean;
 };
 
+type ExtractedWeight = { amount: number; unit: string; label: string };
+
 function collectNotes(rawName: string) {
   const notes: string[] = [];
   let working = rawName;
-
   for (const pattern of NAME_NOTE_PATTERNS) {
     const matches = working.match(pattern);
     if (matches) {
@@ -125,94 +58,118 @@ function collectNotes(rawName: string) {
       working = working.replace(pattern, " ");
     }
   }
-
   return {
     name: working.replace(/\s+/g, " ").trim().replace(/^[,.-]+|[,.-]+$/g, ""),
     notes: notes.length > 0 ? notes.join("; ") : null,
   };
 }
 
-function normalizeUnit(rawUnit: string | null): string | null {
-  if (!rawUnit) {
-    return null;
-  }
-
-  const normalized = rawUnit.trim().toLowerCase();
-  return UNIT_SYNONYMS[normalized] ?? null;
-}
-
 function parseFirstIngredient(raw: string): ParsedIngredient | null {
   const parsed = parseIngredient(raw, { normalizeUOM: true });
-  if (!parsed || parsed.length === 0) {
-    return null;
-  }
-
+  if (!parsed || parsed.length === 0) return null;
   return parsed[0] as ParsedIngredient;
 }
 
-function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function parseAmount(value: string) {
+  const normalized = value.trim();
+  const mixed = normalized.match(/^(\d+)\s+(\d+)\/(\d+)$/);
+  if (mixed) return Number(mixed[3]) === 0 ? Number.NaN : Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]);
+  const fraction = normalized.match(/^(\d+)\/(\d+)$/);
+  if (fraction) return Number(fraction[2]) === 0 ? Number.NaN : Number(fraction[1]) / Number(fraction[2]);
+  return Number(normalized);
 }
 
-function promoteLeadingCountUnit(
-  name: string,
-  unit: string | null
-): { name: string; unit: string | null } {
-  if (unit || !name) {
-    return { name, unit };
+function canonicalMassUnit(unit: string) {
+  const normalized = normalizeRecipeUnit(unit);
+  return normalized && Object.hasOwn(TO_G, normalized) ? normalized : null;
+}
+
+function extractInlineWeight(raw: string): { working: string; weight: ExtractedWeight | null } {
+  const amount = String.raw`(?:\d+(?:\.\d+)?|\d+\s+\d+\/\d+|\d+\/\d+)`;
+  const mass = String.raw`(g|grams?|kg|kilograms?|oz|ounces?|lb|lbs|pounds?)`;
+  const parenthetical = new RegExp(`\\(\\s*(${amount})\\s*${mass}(?:\\s+(?:size|each|pkg|package|bag|can|jar|box|bottle|container|carton|pouch|pack|tin))?\\s*\\)`, "i");
+  const parentheticalMatch = raw.match(parenthetical);
+  if (parentheticalMatch && parentheticalMatch.index != null) {
+    const unit = canonicalMassUnit(parentheticalMatch[2]);
+    if (unit) {
+      const working = `${raw.slice(0, parentheticalMatch.index)} ${raw.slice(parentheticalMatch.index + parentheticalMatch[0].length)}`.replace(/\s+/g, " ").trim();
+      return { working, weight: { amount: parseAmount(parentheticalMatch[1]), unit, label: `${parentheticalMatch[1].trim()} ${unit}` } };
+    }
   }
 
-  const aliases = Object.entries(UNIT_SYNONYMS)
-    .filter(([, canonical]) => FALLBACK_COUNT_UNITS.has(canonical))
+  const packageAliases = Object.keys(RECIPE_UNIT_ALIASES)
+    .filter((alias) => PACKAGE_UNITS.has(RECIPE_UNIT_ALIASES[alias]))
+    .sort((left, right) => right.length - left.length)
+    .map((alias) => alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const hyphenated = new RegExp(`^(${amount})\\s+(\\d+(?:\\.\\d+)?)-(g|kg|oz|lb)\\s+(${packageAliases.join("|")})\\b`, "i");
+  const hyphenMatch = raw.match(hyphenated);
+  if (hyphenMatch) {
+    const unit = canonicalMassUnit(hyphenMatch[3]);
+    const working = raw.replace(hyphenMatch[0], `${hyphenMatch[1]} ${hyphenMatch[4]}`);
+    return { working, weight: unit ? { amount: parseAmount(hyphenMatch[2]), unit, label: `${hyphenMatch[2]} ${unit}` } : null };
+  }
+  return { working: raw, weight: null };
+}
+
+function promoteLeadingUnit(name: string, unit: string | null): { name: string; unit: string | null } {
+  if (unit || !name) return { name, unit };
+  const aliases = Object.entries(RECIPE_UNIT_ALIASES)
+    .filter(([, canonical]) => COUNT_UNITS.has(canonical) || PACKAGE_UNITS.has(canonical))
     .sort(([left], [right]) => right.length - left.length);
-
   for (const [alias, canonical] of aliases) {
-    const pattern = new RegExp(`^${escapeRegExp(alias)}\\b(?:\\s+of\\b)?\\s*`, "i");
-    if (!pattern.test(name)) {
-      continue;
-    }
-
+    const pattern = new RegExp(`^${alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b(?:\\s+of\\b)?\\s*`, "i");
+    if (!pattern.test(name)) continue;
     const nextName = name.replace(pattern, "").trim();
-    if (nextName.length > 0) {
-      return { name: nextName, unit: canonical };
-    }
+    if (nextName) return { name: nextName, unit: canonical };
   }
-
   return { name, unit };
 }
 
+function normalizeExtractedWeight(weight: ExtractedWeight | null, quantity: number | null, unit: string | null) {
+  if (!weight || (unit !== null && Object.hasOwn(TO_G, unit))) {
+    return { packageSizeLabel: null, parsedWeightGrams: null };
+  }
+  const gramsPerUnit = TO_G[weight.unit];
+  const lineWeight = weight.amount * gramsPerUnit * (unit === null || PACKAGE_UNITS.has(unit) || COUNT_UNITS.has(unit) ? quantity ?? 1 : 1);
+  if (!Number.isFinite(lineWeight) || lineWeight <= 0 || lineWeight > 100000) {
+    return { packageSizeLabel: null, parsedWeightGrams: null };
+  }
+  if (unit && Object.hasOwn(TO_ML, unit)) return { packageSizeLabel: null, parsedWeightGrams: weight.amount * gramsPerUnit };
+  return { packageSizeLabel: weight.label, parsedWeightGrams: lineWeight };
+}
+
 export function normalizeIngredient(raw: string): NormalizedIngredient {
-  const parsed = parseFirstIngredient(raw);
+  const trimmedRaw = raw.trim();
+  const extracted = extractInlineWeight(trimmedRaw);
+  const parsed = parseFirstIngredient(extracted.working);
 
   if (!parsed || parsed.isGroupHeader) {
-    const fallback = collectNotes(raw);
+    const fallback = collectNotes(extracted.working);
     return {
+      raw: trimmedRaw,
       name: fallback.name,
       quantity: null,
       unit: null,
       notes: fallback.notes,
+      ...normalizeExtractedWeight(extracted.weight, null, null),
       confidence: "low",
     };
   }
 
-  const normalizedUnit = normalizeUnit(parsed.unitOfMeasureID ?? parsed.unitOfMeasure);
-  const nameData = collectNotes(parsed.description ?? raw);
-  const promoted = promoteLeadingCountUnit(nameData.name, normalizedUnit);
-
+  const normalizedUnit = normalizeRecipeUnit(parsed.unitOfMeasureID ?? parsed.unitOfMeasure);
+  const nameData = collectNotes(parsed.description ?? extracted.working);
+  const promoted = promoteLeadingUnit(nameData.name, normalizedUnit);
   const hasValidQuantity = typeof parsed.quantity === "number";
-  const hasKnownUnit =
-    promoted.unit === null ||
-    UNIT_SYNONYMS[promoted.unit] !== undefined ||
-    CANONICAL_UNITS.has(promoted.unit);
-
-  const confidence: "high" | "low" =
-    !hasValidQuantity || !hasKnownUnit || !promoted.name ? "low" : "high";
+  const hasKnownUnit = promoted.unit === null || CANONICAL_UNITS.has(promoted.unit);
+  const confidence: "high" | "low" = !hasValidQuantity || !hasKnownUnit || !promoted.name ? "low" : "high";
 
   return {
-    name: promoted.name || raw.trim(),
+    raw: trimmedRaw,
+    name: promoted.name || trimmedRaw,
     quantity: hasValidQuantity ? parsed.quantity : null,
     unit: promoted.unit,
     notes: nameData.notes,
+    ...normalizeExtractedWeight(extracted.weight, hasValidQuantity ? parsed.quantity : null, promoted.unit),
     confidence,
   };
 }

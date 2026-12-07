@@ -55,11 +55,23 @@ export {
   RECIPE_CANONICAL_UNITS,
   RECIPE_MANUAL_ENTRY_UNITS,
   RECIPE_UNIT_ALIASES,
+  RECIPE_PACKAGE_UNITS,
+  TO_ML,
+  TO_G,
+  COUNT_UNITS,
+  PACKAGE_UNITS,
+  DENSITY_G_PER_CUP,
   normalizeRecipeUnit,
   isRecipeCanonicalUnit,
   isRecipeManualEntryUnit,
+  densityForExact,
+  fromGrams,
+  convertIngredient,
   type RecipeCanonicalUnit,
   type RecipeManualEntryUnit,
+  type UnitMode,
+  type ConvertedQuantity,
+  type WeightResolutionSource,
 } from "./recipe-units";
 export {
   CreatePantryItemSchema,
@@ -116,6 +128,9 @@ export {
   IngestResultSchema,
   IngestProgressEventSchema,
   RecipeSaveSchema,
+  UpdateIngredientWeightInputSchema,
+  ReimportApplyIngredientSchema,
+  ReimportApplyInputSchema,
 } from "./schemas/recipe-schemas";
 export {
   MenuExportFormatSchema,
@@ -131,6 +146,12 @@ export type {
   IngestProgressEvent,
   RecipeSave,
   RecipeConflict,
+  ReimportPreviewIngredient,
+  ReimportWeightSummary,
+  ReimportWeightEntry,
+  ReimportPreviewPayload,
+  ReimportApplyInput,
+  UpdateIngredientWeightInput,
 } from "./schemas/recipe-schemas";
 export type {
   MenuExportFormat,

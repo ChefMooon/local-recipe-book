@@ -20,6 +20,7 @@ import {
   fromMl,
   getUnitCategory,
   toBaseUnit,
+  TO_G,
   type UnitMode,
 } from "../lib/unit-converter";
 import {
@@ -43,13 +44,87 @@ import { calculatePantryRequirement } from "./pantry-calculation";
 import {
   CreateRecipeInputSchema,
   UpdateRecipeInputSchema,
+  UpdateIngredientWeightInputSchema,
+  ReimportApplyInputSchema,
   type CreateRecipeInput,
   type IngestResult,
   type IngestProgressEvent,
   type RecipeCanonicalUnit,
   type RecipeExportJson,
+  type ReimportApplyInput,
+  type ReimportPreviewIngredient,
+  type ReimportPreviewPayload,
+  type ReimportWeightEntry,
   type UpdateRecipeInput,
 } from "../schemas/recipe-schemas";
+
+type ReimportIngredientInput = ReimportApplyInput["ingredients"][number];
+type PlannedReimportIngredient = ReimportIngredientInput & { carriedUserWeight: boolean };
+
+function normalizeReimportMatchName(name: string) {
+  return name.trim().toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function singularizeReimportName(name: string) {
+  return name.split(" ").map((word) => {
+    if (word.length > 4 && word.endsWith("ies")) return `${word.slice(0, -3)}y`;
+    if (word.length > 4 && word.endsWith("es")) return word.slice(0, -2);
+    if (word.length > 3 && word.endsWith("s")) return word.slice(0, -1);
+    return word;
+  }).join(" ");
+}
+
+export function planRecipeReimport<T extends { name: string; userWeightGrams?: number | null; order: number }>(
+  existingIngredients: T[],
+  incomingIngredients: ReimportIngredientInput[]
+): { ingredients: PlannedReimportIngredient[]; preservedWeights: ReimportWeightEntry[]; droppedWeights: ReimportWeightEntry[] } {
+  const weightedExisting = existingIngredients
+    .filter((ingredient): ingredient is T & { userWeightGrams: number } => ingredient.userWeightGrams != null)
+    .map((ingredient) => ({
+      ...ingredient,
+      normalizedName: normalizeReimportMatchName(ingredient.name),
+      matched: false,
+    }));
+  const result = incomingIngredients.map((ingredient) => ({ ...ingredient, userWeightGrams: ingredient.userWeightGrams ?? null }));
+  const preservedWeights: ReimportWeightEntry[] = [];
+  const used = new Set<number>();
+  const matches = new Map<number, number>();
+
+  for (const mode of ["exact", "singular"] as const) {
+    for (let incomingIndex = 0; incomingIndex < result.length; incomingIndex += 1) {
+      if (matches.has(incomingIndex)) continue;
+      const incomingName = normalizeReimportMatchName(result[incomingIndex].name);
+      const incomingKey = mode === "exact" ? incomingName : singularizeReimportName(incomingName);
+      const existingIndex = weightedExisting.findIndex((candidate, index) => {
+        if (used.has(index)) return false;
+        const candidateKey = mode === "exact" ? candidate.normalizedName : singularizeReimportName(candidate.normalizedName);
+        return candidateKey === incomingKey;
+      });
+      if (existingIndex >= 0) {
+        used.add(existingIndex);
+        matches.set(incomingIndex, existingIndex);
+      }
+    }
+  }
+
+  for (const [incomingIndex, existingIndex] of matches) {
+    const existing = weightedExisting[existingIndex];
+    existing.matched = true;
+    result[incomingIndex] = { ...result[incomingIndex], userWeightGrams: existing.userWeightGrams };
+    preservedWeights.push({ name: existing.name, userWeightGrams: existing.userWeightGrams, order: result[incomingIndex].order });
+  }
+
+  const droppedWeights = weightedExisting
+    .filter((ingredient) => !ingredient.matched)
+    .map(({ name, userWeightGrams, order }) => ({ name, userWeightGrams, order }));
+  preservedWeights.sort((left, right) => left.order - right.order);
+  droppedWeights.sort((left, right) => left.order - right.order);
+  const plannedIngredients = result.map((ingredient, index) => ({
+    ...ingredient,
+    carriedUserWeight: matches.has(index),
+  }));
+  return { ingredients: plannedIngredients, preservedWeights, droppedWeights };
+}
 
 const execFileAsync = promisify(execFile);
 
@@ -79,6 +154,9 @@ type SerializedRecipeIngredient = {
   notes: string | null;
   parseConfidence?: "high" | "low" | null;
   parseRaw?: string | null;
+  packageSizeLabel?: string | null;
+  parsedWeightGrams?: number | null;
+  userWeightGrams?: number | null;
   order: number;
 };
 
@@ -309,6 +387,9 @@ function serializeRecipe(recipe: {
     notes: string | null;
     parseConfidence?: string | null;
     parseRaw?: string | null;
+    packageSizeLabel?: string | null;
+    parsedWeightGrams?: number | null;
+    userWeightGrams?: number | null;
     order: number;
   }>;
   tags?: Array<{ tag: string }>;
@@ -366,6 +447,9 @@ function serializeRecipe(recipe: {
               ? ingredient.parseConfidence
               : null,
           parseRaw: ingredient.parseRaw ?? null,
+          packageSizeLabel: ingredient.packageSizeLabel ?? null,
+          parsedWeightGrams: ingredient.parsedWeightGrams ?? null,
+          userWeightGrams: ingredient.userWeightGrams ?? null,
           order: ingredient.order,
         };
       }),
@@ -411,6 +495,9 @@ function normalizedRowsFromInput(input: CreateRecipeInput | UpdateRecipeInput) {
         parseConfidence: ingredient.confidence,
         parseRaw: input.ingredientLines?.[index] ?? null,
         order: index,
+        packageSizeLabel: ingredient.packageSizeLabel,
+        parsedWeightGrams: ingredient.parsedWeightGrams,
+        userWeightGrams: null,
       };
     });
   }
@@ -434,16 +521,19 @@ function normalizedRowsFromInput(input: CreateRecipeInput | UpdateRecipeInput) {
     );
 
     return {
-      name: normalized.name,
+      name: ingredient.unit !== undefined ? ingredient.name.trim() : normalized.name,
       quantity: quantityInfo.quantity,
       quantityNumerator: quantityInfo.quantityNumerator,
       quantityDenominator: quantityInfo.quantityDenominator,
-      unit: ingredient.unit ?? normalized.unit,
+      unit: ingredient.unit !== undefined ? ingredient.unit : normalized.unit,
       group: compactString(ingredient.group),
       notes: ingredient.notes ?? normalized.notes,
       parseConfidence: ingredient.parseConfidence ?? normalized.confidence,
       parseRaw: ingredient.parseRaw ?? null,
       order: ingredient.order ?? index,
+      packageSizeLabel: ingredient.packageSizeLabel !== undefined ? ingredient.packageSizeLabel : normalized.packageSizeLabel,
+      parsedWeightGrams: ingredient.parsedWeightGrams !== undefined ? ingredient.parsedWeightGrams : normalized.parsedWeightGrams,
+      userWeightGrams: ingredient.userWeightGrams ?? null,
     };
   });
 }
@@ -1085,6 +1175,8 @@ export type RecipeIngestionReport = {
       notes: string | null;
       confidence: "high" | "low";
       raw: string;
+      packageSizeLabel: string | null;
+      parsedWeightGrams: number | null;
     }>;
     flaggedLowConfidence: Array<{
       name: string;
@@ -1126,6 +1218,8 @@ export type RecipeIngestionReport = {
       order: number;
       confidence: "high" | "low";
       raw: string;
+      packageSizeLabel: string | null;
+      parsedWeightGrams: number | null;
     }>;
     instructions: string[];
     cookNotes: string | null;
@@ -1235,6 +1329,8 @@ export function buildRecipeIngestionReport({
       order: index,
       confidence: entry.confidence,
       raw: entry.raw,
+      packageSizeLabel: entry.packageSizeLabel,
+      parsedWeightGrams: entry.parsedWeightGrams,
     })),
     instructions: instructionsFinal,
     cookNotes: finalCookNotes,
@@ -1253,13 +1349,15 @@ export function buildRecipeIngestionReport({
     ingredientExtraction: {
       source: ingredientSource,
       rawCandidates: ingredientCandidates,
-      normalized: normalizedWithRaw.map(({ name, quantity, unit, notes, confidence, raw }) => ({
+      normalized: normalizedWithRaw.map(({ name, quantity, unit, notes, confidence, raw, packageSizeLabel, parsedWeightGrams }) => ({
         name,
         quantity,
         unit: unit as RecipeCanonicalUnit | null,
         notes,
         confidence,
         raw,
+        packageSizeLabel,
+        parsedWeightGrams,
       })),
       flaggedLowConfidence: flaggedLowConfidence.map(({ name, quantity, unit, notes, raw, order }) => ({
         name,
@@ -1383,6 +1481,9 @@ function toExportRecipeIngredient(
     notes: ingredient.notes,
     parseConfidence: ingredient.parseConfidence,
     parseRaw: ingredient.parseRaw,
+    packageSizeLabel: ingredient.packageSizeLabel,
+    parsedWeightGrams: ingredient.parsedWeightGrams,
+    userWeightGrams: ingredient.userWeightGrams,
     order: ingredient.order,
   };
 }
@@ -1617,6 +1718,9 @@ export class RecipeService {
                 notes: ingredient.notes,
                 parseConfidence: ingredient.parseConfidence,
                 parseRaw: ingredient.parseRaw,
+                packageSizeLabel: ingredient.packageSizeLabel,
+                parsedWeightGrams: ingredient.parsedWeightGrams,
+                userWeightGrams: ingredient.userWeightGrams,
                 order: ingredient.order,
               })),
             },
@@ -1760,6 +1864,9 @@ export class RecipeService {
                 notes: ingredient.notes,
                 parseConfidence: ingredient.parseConfidence,
                 parseRaw: ingredient.parseRaw,
+                packageSizeLabel: ingredient.packageSizeLabel,
+                parsedWeightGrams: ingredient.parsedWeightGrams,
+                userWeightGrams: ingredient.userWeightGrams,
                 order: ingredient.order,
               })),
             });
@@ -2072,10 +2179,139 @@ export class RecipeService {
           unit: ingredient.unit,
           notes: ingredient.notes,
           order: ingredient.order,
+          parseConfidence: ingredient.confidence,
+          parseRaw: ingredient.raw,
+          packageSizeLabel: ingredient.packageSizeLabel,
+          parsedWeightGrams: ingredient.parsedWeightGrams,
         })),
       },
       flaggedIngredients: report.ingredientExtraction.flaggedLowConfidence,
     };
+  }
+
+  async previewReimportFromUrl(
+    id: string,
+    options: { signal?: AbortSignal } = {}
+  ): Promise<ReimportPreviewPayload> {
+    await bootstrapDatabase();
+    options.signal?.throwIfAborted();
+    const existing = await this.getRecipe(id);
+    if (!existing) throw new Error("Recipe not found");
+    const sourceUrl = existing.sourceUrl?.trim();
+    if (!sourceUrl || (/^[a-z][a-z\d+.-]*:/i.test(sourceUrl) && !/^https?:/i.test(sourceUrl))) {
+      throw new Error("Recipe does not have a valid HTTP source URL");
+    }
+    let cleanedUrl: string;
+    try {
+      cleanedUrl = cleanRecipeSourceUrl(sourceUrl) ?? "";
+      if (!cleanedUrl || !["http:", "https:"].includes(new URL(cleanedUrl).protocol)) throw new Error();
+    } catch {
+      throw new Error("Recipe does not have a valid HTTP source URL");
+    }
+
+    let markdown: string;
+    let payload: { title?: string; description?: string; content?: string };
+    try {
+      const defuddle = buildDefuddleCommand(cleanedUrl);
+      const result = await execFileAsync(defuddle.command, defuddle.args, {
+        timeout: 45000,
+        maxBuffer: 1024 * 1024 * 8,
+        windowsHide: true,
+        signal: options.signal,
+      });
+      options.signal?.throwIfAborted();
+      payload = JSON.parse(result.stdout) as typeof payload;
+      markdown = payload.content ?? "";
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      throw new Error("Unable to ingest recipe from URL");
+    }
+
+    const sourceLabel = new URL(cleanedUrl).hostname.replace(/^www\./, "");
+    const report = buildRecipeIngestionReport({
+      markdown,
+      html: (await fetchRecipeHtml(cleanedUrl, options.signal)) ?? "",
+      title: payload.title ?? existing.title,
+      description: payload.description ?? existing.description,
+      sourceUrl: cleanedUrl,
+      sourceLabel,
+    });
+    options.signal?.throwIfAborted();
+    const incoming = report.finalRecipe.ingredients.map((ingredient) => ({
+      name: ingredient.name,
+      quantity: ingredient.quantity,
+      quantityNumerator: ingredient.quantity == null ? null : decimalToFraction(ingredient.quantity).numerator,
+      quantityDenominator: ingredient.quantity == null ? null : decimalToFraction(ingredient.quantity).denominator,
+      unit: ingredient.unit,
+      group: null,
+      notes: ingredient.notes,
+      order: ingredient.order,
+      packageSizeLabel: ingredient.packageSizeLabel,
+      parsedWeightGrams: ingredient.parsedWeightGrams,
+      userWeightGrams: null,
+      parseRaw: ingredient.raw,
+      parseConfidence: ingredient.confidence,
+    }));
+    const planned = planRecipeReimport(existing.ingredients, incoming);
+    const ingredients: ReimportPreviewIngredient[] = planned.ingredients.map((ingredient) => ({
+      name: ingredient.name,
+      quantity: ingredient.quantity,
+      unit: ingredient.unit,
+      packageSizeLabel: ingredient.packageSizeLabel ?? null,
+      parsedWeightGrams: ingredient.parsedWeightGrams ?? null,
+      userWeightGrams: ingredient.userWeightGrams ?? null,
+      group: ingredient.group ?? null,
+      notes: ingredient.notes ?? null,
+      parseRaw: ingredient.parseRaw ?? null,
+      parseConfidence: ingredient.parseConfidence ?? null,
+      carriedUserWeight: ingredient.carriedUserWeight,
+      order: ingredient.order,
+    }));
+    return {
+      ingredients,
+      preservedWeights: planned.preservedWeights,
+      droppedWeights: planned.droppedWeights,
+      warnings: report.validation.warnings,
+      weightSummary: {
+        matched: planned.preservedWeights.length,
+        unmatched: planned.droppedWeights.length,
+        preserved: planned.preservedWeights.length,
+      },
+    };
+  }
+
+  async applyReimport(id: string, input: ReimportApplyInput): Promise<SerializedRecipe> {
+    await bootstrapDatabase();
+    const validated = ReimportApplyInputSchema.parse(input);
+    const result = await prisma.$transaction(async (tx) => {
+      const recipe = await tx.recipe.findUnique({ where: { id }, select: { id: true } });
+      if (!recipe) throw new Error("Recipe not found");
+      await tx.recipeIngredient.deleteMany({ where: { recipeId: id } });
+      await tx.recipeIngredient.createMany({
+        data: validated.ingredients.map((ingredient) => ({
+          recipeId: id,
+          name: ingredient.name,
+          ...normalizeQuantityFields(ingredient.quantity, ingredient.quantityNumerator ?? null, ingredient.quantityDenominator ?? null),
+          unit: ingredient.unit,
+          group: ingredient.group,
+          notes: ingredient.notes,
+          packageSizeLabel: ingredient.packageSizeLabel ?? null,
+          parsedWeightGrams: ingredient.parsedWeightGrams ?? null,
+          userWeightGrams: ingredient.userWeightGrams ?? null,
+          parseRaw: ingredient.parseRaw ?? null,
+          parseConfidence: ingredient.parseConfidence ?? null,
+          order: ingredient.order,
+        })),
+      });
+      await tx.recipe.update({ where: { id }, data: { updatedAt: new Date() } });
+      const updated = await tx.recipe.findUniqueOrThrow({ where: { id }, include: includeRecipeRelations() });
+      return {
+        recipe: updated,
+        change: await reserveCommittedChange(tx, "recipe", "update", id),
+      };
+    });
+    emitCommittedChange(result.change);
+    return serializeRecipe(result.recipe);
   }
 
   async duplicateRecipe(
@@ -2172,7 +2408,7 @@ export class RecipeService {
 
   async getRolledUpIngredients(
     recipeId: string,
-    unitMode: UnitMode = "cup"
+    unitMode: UnitMode = "original"
   ): Promise<RolledUpIngredient[]> {
     await bootstrapDatabase();
 
@@ -2209,6 +2445,7 @@ export class RecipeService {
         category: ReturnType<typeof getUnitCategory>;
         baseQuantity: number | null;
         baseUnit: string | null;
+        originalUnits: Set<string>;
         notes: string[];
         approximate: boolean;
       }
@@ -2217,7 +2454,10 @@ export class RecipeService {
     for (const ingredient of allIngredients) {
       const category = getUnitCategory(ingredient.unit);
       const base = toBaseUnit(ingredient.quantity, ingredient.unit, ingredient.name);
-      const key = `${ingredient.name.trim().toLowerCase()}::${category}`;
+      const key =
+        category === "count" || category === "package" || (base.unit !== "ml" && base.unit !== "g")
+          ? `${ingredient.name.trim().toLowerCase()}::${category}::${base.unit ?? ""}`
+          : `${ingredient.name.trim().toLowerCase()}::${category}`;
 
       const categories = categoryByName.get(ingredient.name.trim().toLowerCase()) ?? new Set<string>();
       categories.add(category);
@@ -2230,6 +2470,7 @@ export class RecipeService {
           category,
           baseQuantity: base.quantity,
           baseUnit: base.unit,
+          originalUnits: new Set(ingredient.unit && ingredient.unit in TO_G ? [ingredient.unit] : []),
           notes: ingredient.notes ? [ingredient.notes] : [],
           approximate: base.approximate,
         });
@@ -2245,6 +2486,7 @@ export class RecipeService {
       if (ingredient.notes) {
         existing.notes.push(ingredient.notes);
       }
+      if (ingredient.unit && ingredient.unit in TO_G) existing.originalUnits.add(ingredient.unit);
       existing.approximate = existing.approximate || base.approximate;
       grouped.set(key, existing);
     }
@@ -2256,16 +2498,21 @@ export class RecipeService {
       let unit: string | null = entry.baseUnit;
 
       if (entry.baseQuantity != null && entry.baseUnit === "ml") {
-        const converted =
-          unitMode === "cup"
-            ? fromMl(entry.baseQuantity)
-            : convertIngredient(entry.baseQuantity, "ml", entry.name, "grams");
+        const converted = unitMode === "original"
+          ? fromMl(entry.baseQuantity)
+          : convertIngredient(entry.baseQuantity, "ml", entry.name, "grams");
         quantity = converted.quantity;
         unit = converted.unit;
       } else if (entry.baseQuantity != null && entry.baseUnit === "g") {
-        const converted = fromGrams(entry.baseQuantity, unitMode);
-        quantity = converted.quantity;
-        unit = converted.unit;
+        if (unitMode === "original" && entry.originalUnits.size === 1) {
+          const originalUnit = [...entry.originalUnits][0];
+          quantity = Number((entry.baseQuantity / TO_G[originalUnit]).toFixed(2));
+          unit = originalUnit;
+        } else {
+          const converted = fromGrams(entry.baseQuantity);
+          quantity = converted.quantity;
+          unit = converted.unit;
+        }
       }
 
       const categories = categoryByName.get(entry.name.trim().toLowerCase()) ?? new Set();
@@ -2283,6 +2530,36 @@ export class RecipeService {
     }
 
     return result.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async updateIngredientWeight(
+    recipeId: string,
+    ingredientId: string,
+    userWeightGrams: number | null
+  ): Promise<SerializedRecipe> {
+    await bootstrapDatabase();
+    const weight = UpdateIngredientWeightInputSchema.parse({ userWeightGrams });
+    const result = await prisma.$transaction(async (tx) => {
+      const ingredient = await tx.recipeIngredient.findFirst({
+        where: { id: ingredientId, recipeId },
+        select: { id: true },
+      });
+      if (!ingredient) throw new Error("Recipe ingredient not found");
+      await tx.recipeIngredient.update({
+        where: { id: ingredientId },
+        data: { userWeightGrams: weight.userWeightGrams },
+      });
+      const recipe = await tx.recipe.findUniqueOrThrow({
+        where: { id: recipeId },
+        include: includeRecipeRelations(),
+      });
+      return {
+        recipe,
+        change: await reserveCommittedChange(tx, "recipe", "update", recipeId),
+      };
+    });
+    emitCommittedChange(result.change);
+    return serializeRecipe(result.recipe);
   }
 
   async addToGroceryList(recipeIds: string[], groceryListId: string): Promise<void> {
@@ -2509,7 +2786,12 @@ export class RecipeService {
           ingredient.quantity,
           ingredient.unit,
           ingredient.name,
-          unitMode
+          unitMode,
+          {
+            userWeightGrams: ingredient.userWeightGrams,
+            parsedWeightGrams: ingredient.parsedWeightGrams,
+            packageSizeLabel: ingredient.packageSizeLabel,
+          }
         );
         const quantityPart =
           converted.quantity != null
@@ -2517,7 +2799,8 @@ export class RecipeService {
             : "";
         const unitPart = converted.unit ?? "";
         const notes = ingredient.notes ? ` (${ingredient.notes})` : "";
-        return `- ${[quantityPart, unitPart, ingredient.name].filter(Boolean).join(" ")}${notes}`;
+        const packagePart = converted.packageSizeLabel ? `(${converted.packageSizeLabel})` : "";
+        return `- ${[quantityPart, unitPart, packagePart, ingredient.name].filter(Boolean).join(" ")}${notes}`;
       })
       .join("\n");
 

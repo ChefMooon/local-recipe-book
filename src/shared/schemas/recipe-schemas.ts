@@ -69,6 +69,9 @@ const recipeIngredientBaseSchema = z.object({
   order: z.number().int().nonnegative().optional(),
   parseConfidence: z.enum(["high", "low"]).nullable().optional(),
   parseRaw: nullableTrimmedStringSchema.optional(),
+  packageSizeLabel: nullableTrimmedStringSchema.optional(),
+  parsedWeightGrams: z.number().finite().positive().max(100000).nullable().optional(),
+  userWeightGrams: z.number().finite().positive().max(100000).nullable().optional(),
 });
 
 function validateIngredientRational(
@@ -173,7 +176,60 @@ const normalizedIngredientSchema = z.object({
   unit: recipeIngredientUnitSchema,
   notes: nullableTrimmedStringSchema,
   confidence: z.enum(["high", "low"]),
+  packageSizeLabel: nullableTrimmedStringSchema.optional(),
+  parsedWeightGrams: z.number().finite().positive().max(100000).nullable().optional(),
+  userWeightGrams: z.number().finite().positive().max(100000).nullable().optional(),
 });
+
+export const UpdateIngredientWeightInputSchema = z.object({
+  userWeightGrams: z.number().finite().positive().max(100000).nullable(),
+});
+
+export const ReimportApplyIngredientSchema = z.object({
+  name: requiredTrimmedStringSchema,
+  quantity: quantitySchema.nullable(),
+  quantityNumerator: z.number().int().nonnegative().nullable().optional(),
+  quantityDenominator: z.number().int().positive().nullable().optional(),
+  unit: recipeIngredientUnitSchema,
+  group: nullableTrimmedStringSchema,
+  notes: nullableTrimmedStringSchema,
+  order: z.number().int().nonnegative(),
+  packageSizeLabel: nullableTrimmedStringSchema.optional(),
+  parsedWeightGrams: z.number().finite().positive().max(100000).nullable().optional(),
+  userWeightGrams: z.number().finite().positive().max(100000).nullable().optional(),
+  parseRaw: nullableTrimmedStringSchema.optional(),
+  parseConfidence: z.enum(["high", "low"]).nullable().optional(),
+});
+
+export const ReimportApplyInputSchema = z.object({
+  ingredients: z.array(ReimportApplyIngredientSchema).min(1),
+});
+
+export type UpdateIngredientWeightInput = z.infer<typeof UpdateIngredientWeightInputSchema>;
+export type ReimportApplyInput = z.infer<typeof ReimportApplyInputSchema>;
+export type ReimportPreviewIngredient = {
+  name: string;
+  quantity: number | null;
+  unit: string | null;
+  packageSizeLabel: string | null;
+  parsedWeightGrams: number | null;
+  userWeightGrams: number | null;
+  group: string | null;
+  notes: string | null;
+  parseRaw: string | null;
+  parseConfidence: "high" | "low" | null;
+  carriedUserWeight: boolean;
+  order: number;
+};
+export type ReimportWeightEntry = { name: string; userWeightGrams: number; order: number };
+export type ReimportWeightSummary = { matched: number; unmatched: number; preserved: number };
+export type ReimportPreviewPayload = {
+  ingredients: ReimportPreviewIngredient[];
+  preservedWeights: ReimportWeightEntry[];
+  droppedWeights: ReimportWeightEntry[];
+  warnings: string[];
+  weightSummary: ReimportWeightSummary;
+};
 
 const recipeTagInputSchema = requiredTrimmedStringSchema;
 

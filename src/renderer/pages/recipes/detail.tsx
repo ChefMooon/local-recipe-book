@@ -20,6 +20,7 @@ import {
 import { recipeKeys } from "@/lib/query-keys";
 import { NeedsConnectionState } from "@/components/offline/NeedsConnectionState";
 import { useOfflineLock } from "@/lib/offline/use-offline";
+import type { UnitMode } from "@/lib/recipe-units";
 
 type RecipeMadeHistoryResponse = {
   data: RecipeMadeHistoryPayload;
@@ -41,7 +42,7 @@ function RecipeDetailContent({
   iterations: RecipeIterationPayload[];
   isIterationsLoading: boolean;
   initiallyEditing: boolean;
-  defaultUnitMode: "cup" | "grams";
+  defaultUnitMode: UnitMode;
   defaultView: "basic" | "detailed" | "cooking";
   isDeleting: boolean;
   onDeleteRequest: () => void;
@@ -50,7 +51,7 @@ function RecipeDetailContent({
 }) {
   const [, setLiveState] = useState<{
     activeView: "basic" | "detailed" | "cooking";
-    activeUnitMode: "cup" | "grams";
+    activeUnitMode: UnitMode;
     cookingStepNumber: number | null;
   }>({
     activeView: defaultView,
@@ -156,7 +157,7 @@ export default function RecipeDetailPage() {
 
   const preferences = preferencesQuery.data;
   const defaultUnitMode =
-    preferences?.defaultUnitMode === "grams" ? "grams" : "cup";
+    preferences?.defaultUnitMode === "grams" ? "grams" : "original";
   const defaultView =
     preferences?.defaultRecipeView === "detailed"
       ? "detailed"

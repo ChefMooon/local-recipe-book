@@ -1,0 +1,20 @@
+# Review fixes 1: recipe-units-gram-weights
+
+Same rules as the original task: stay in scope, no commits, do not edit anything under `docs/plans/`, delegate to fresh `gpt-6-luna` subagents, same machine-load limits. Add a regression test for each behavior fix where one can be written. Rerun the plan's checks and report in the same format, with one line per item id (fixed / not fixed / disputed). Line numbers are approximate.
+
+## Major
+
+- **F2** `src/main/server/services/recipe-service.ts:505-538` (`normalizedRowsFromInput`): `normalizeIngredient` runs on already-structured input and its `name` is kept while `unit` comes from the input. Saving a unitless (`unit: null`) ingredient whose name starts with a package or count word ("leaf lettuce", "head cabbage", "bar dark chocolate", "roll dough") silently strips that word. Fix: when `ingredient.unit !== undefined`, keep `ingredient.name.trim()`. Also use `!== undefined` checks for `packageSizeLabel` and `parsedWeightGrams`, so an explicit `null` does not fall back to re-parsed values.
+- **F3** `src/renderer/components/recipes/RecipeDetail.tsx:116-118`: `useEffect(() => setServings(recipe.servings), [recipe])` resets scaled servings whenever the recipe object changes, for example right after saving an inline weight. Fix: depend on `[recipe.id, recipe.servings]`.
+- **F4** `src/renderer/components/recipes/IngredientRow.tsx:83` and `RecipeDetail.tsx`: the inline weight editor renders whenever `isEditing`, without `canEditWeight`, and `editingIngredientId` / `weightError` are not cleared when `unitMode` leaves `"grams"` or the recipe changes. Fix: gate the editor with `canEditWeight && isEditing`, and clear both states on those changes.
+
+## Minor
+
+- **F1** `recipe-service.ts:2200-2204` (`previewReimportFromUrl`): `cleanRecipeSourceUrl` prepends `https://` to anything without an http(s) prefix before the protocol check, so non-HTTP schemes get rewritten and malformed strings can throw a raw `TypeError`. Fix: parse `existing.sourceUrl.trim()` in try/catch and require `http:` or `https:` before cleaning; throw "Recipe does not have a valid HTTP source URL" otherwise. If that would reject stored scheme-less URLs (e.g. `example.com/recipe`) that work today, keep accepting those and reject only explicit non-HTTP schemes and unparsable values.
+- **F5** `src/renderer/components/recipes/RecipeReimportModal.tsx`: format preview weights with `fromGrams` (not raw floats such as `283.495 g`); reset `setApplyError(null)` inside `load()`; build `ingredientText` with `[qty, unit, packageSize, name].filter(Boolean).join(" ")` so there is no double space.
+- **F6** `recipe-service.ts:2248-2299`: re-import apply writes null `quantityNumerator` / `quantityDenominator`. Fix: in `applyReimport` derive them with `normalizeQuantityFields(ingredient.quantity, ingredient.quantityNumerator ?? null, ingredient.quantityDenominator ?? null)`, matching create/update.
+- **F7** `src/main/server/lib/ingredient-normalizer.ts:73-80,128-136`: guard `denominator === 0` in `parseAmount`; in `normalizeExtractedWeight` return null weight and label when the line weight is not finite, `<= 0`, or `> 100000`.
+- **F8** `AddRecipeModal.tsx:173,435,1130-1145` and `IngredientRow.tsx:67`: normalize the unit with `normalizeRecipeUnit(normalized) ?? ""` so plural aliases ("cups", "bags") match a `<select>` option; add `tabular-nums` to the `Weight (g)` input; validate the `<= 100000` upper bound on the client, including the base weight after dividing by scale.
+- **F9** `IngredientRow.tsx:33,72,84,94`: DOM ids are built from the ingredient name and collide for duplicate names; use `useId()`. `UnitToggle.tsx:12-22`: add `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]` to the buttons.
+- **F10** `RecipeDetail.tsx:216-233`: `setQueryData(recipeKeys.all, current => (current ?? []).map(...))` writes `[]` into an unpopulated cache. Fix: `current ? current.map(...) : current`.
+- **F11** `recipe-service.ts:2791-2797` (`formatForTelegram`): include `(${converted.packageSizeLabel})` between the unit part and the ingredient name when present.

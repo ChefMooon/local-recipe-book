@@ -36,13 +36,25 @@ import {
 } from "@/lib/recipe-instructions";
 import { createUuid } from "@/lib/uuid";
 import { useOfflineLock } from "@/lib/offline/use-offline";
+import { normalizeRecipeUnit, RECIPE_CANONICAL_UNITS } from "@shared/recipe-units";
+
+const WEIGHT_UNIT_VALUES = new Set(["g", "kg", "oz", "lb"]);
+const VOLUME_UNIT_VALUES = new Set(["ml", "l", "tsp", "tbsp", "fl oz", "cup", "pt", "qt"]);
+const COUNT_UNIT_VALUES = new Set(["count", "clove", "slice", "piece", "pinch", "dash"]);
 
 type IngredientDraft = {
   id: string;
   name: string;
   amount: string;
   notes: string;
-  unit: RecipeIngredientUnit;
+  unit: RecipeIngredientUnit | "";
+  weightGrams: string;
+  weightEdited: boolean;
+  parsedWeightGrams: number | null;
+  initialUserWeightGrams: number | null;
+  packageSizeLabel: string | null;
+  parseRaw: string | null;
+  parseConfidence: "high" | "low" | null;
 };
 
 type IngredientGroupDraft = {
@@ -98,7 +110,14 @@ function createEmptyIngredient(): IngredientDraft {
     name: "",
     amount: "",
     notes: "",
-    unit: "g",
+    unit: "",
+    weightGrams: "",
+    weightEdited: false,
+    parsedWeightGrams: null,
+    initialUserWeightGrams: null,
+    packageSizeLabel: null,
+    parseRaw: null,
+    parseConfidence: null,
   };
 }
 
@@ -150,8 +169,23 @@ function toIngredientGroups(
       ? (value as Record<string, unknown>)
       : {};
     const normalizedUnit = toEditorString(ingredient.unit).toLowerCase();
-    const normalized = normalizedUnit || null;
-    const unit = isRecipeIngredientUnit(normalized) ? normalized : "g";
+    const normalized = normalizeRecipeUnit(normalizedUnit) ?? "";
+    const unit = isRecipeIngredientUnit(normalized) ? normalized : "";
+    const parsedWeightGrams = typeof ingredient.parsedWeightGrams === "number" ? ingredient.parsedWeightGrams : null;
+    const initialUserWeightGrams = typeof ingredient.userWeightGrams === "number" ? ingredient.userWeightGrams : null;
+    const packageSizeLabel = typeof ingredient.packageSizeLabel === "string" ? ingredient.packageSizeLabel : null;
+    const parseRaw = typeof ingredient.parseRaw === "string" ? ingredient.parseRaw : null;
+    const parseConfidence: "high" | "low" | null = ingredient.parseConfidence === "high" || ingredient.parseConfidence === "low" ? ingredient.parseConfidence : null;
+    const weightGrams = initialUserWeightGrams ?? parsedWeightGrams;
+    const weightFields = {
+      weightGrams: weightGrams == null ? "" : String(Math.round(weightGrams * 10) / 10),
+      weightEdited: false,
+      parsedWeightGrams,
+      initialUserWeightGrams,
+      packageSizeLabel,
+      parseRaw,
+      parseConfidence,
+    };
 
     const groupName = toEditorString(ingredient.group).trim();
     const groupKey = groupName.toLowerCase();
@@ -174,6 +208,7 @@ function toIngredientGroups(
             : "",
         notes: ingredientNotes,
         unit,
+        ...weightFields,
       });
       continue;
     }
@@ -192,6 +227,7 @@ function toIngredientGroups(
               : "",
           notes: ingredientNotes,
           unit,
+          ...weightFields,
         },
       ],
     });
@@ -393,6 +429,16 @@ export function AddRecipeModal({
       return;
     }
 
+    const invalidWeight = flattenedIngredients.find((ingredient) => {
+      if (!ingredient.weightEdited || !ingredient.weightGrams.trim()) return false;
+      const value = Number(ingredient.weightGrams);
+      return !Number.isFinite(value) || value <= 0 || value > 100000;
+    });
+    if (invalidWeight) {
+      toast({ title: "Weight must be greater than 0 g and no more than 100000 g.", variant: "error" });
+      return;
+    }
+
     const parsedServings = Number.parseInt(form.servings, 10);
     const input: CreateRecipeInput = {
       title: form.title.trim(),
@@ -411,9 +457,16 @@ export function AddRecipeModal({
             ingredient.amount.trim().length > 0
               ? parseFraction(ingredient.amount.trim())
               : null,
-          unit: ingredient.unit,
+          unit: ingredient.unit || null,
           group: ingredient.group,
           notes: ingredient.notes.trim() || null,
+          packageSizeLabel: ingredient.packageSizeLabel,
+          parsedWeightGrams: ingredient.parsedWeightGrams,
+          parseRaw: ingredient.parseRaw,
+          parseConfidence: ingredient.parseConfidence,
+          userWeightGrams: ingredient.weightEdited
+            ? ingredient.weightGrams.trim() ? Number(ingredient.weightGrams) : null
+            : ingredient.initialUserWeightGrams,
           order: index,
         }))
         .filter((ingredient) => ingredient.name.length > 0),
@@ -978,10 +1031,11 @@ export function AddRecipeModal({
                         value={ingredient.amount}
                       />
                       <select
+                        aria-label="Unit"
                         className="h-10 rounded-btn border border-cream-dark bg-white px-2.5 py-2 font-sans text-sm text-text outline-none transition focus:border-green-light focus:ring-2 focus:ring-green/10"
                         onChange={(event) => {
-                          const nextValue = event.target
-                            .value as RecipeIngredientUnit;
+                          const selected = event.target.value;
+                          const nextValue = selected === "" ? "" : selected as RecipeIngredientUnit;
                           setField(
                             "ingredientGroups",
                             form.ingredientGroups.map((entry) =>
@@ -1001,11 +1055,19 @@ export function AddRecipeModal({
                         }}
                         value={ingredient.unit}
                       >
-                        {RECIPE_INGREDIENT_UNITS.map((unit) => (
-                          <option key={unit.value} value={unit.value}>
-                            {unit.label}
-                          </option>
-                        ))}
+                        <option value="">No unit</option>
+                        <optgroup label="Weight">
+                          {RECIPE_CANONICAL_UNITS.filter((unit) => WEIGHT_UNIT_VALUES.has(unit)).map((unit) => <option key={unit} value={unit}>{RECIPE_INGREDIENT_UNITS.find((entry) => entry.value === unit)?.label ?? unit}</option>)}
+                        </optgroup>
+                        <optgroup label="Volume">
+                          {RECIPE_CANONICAL_UNITS.filter((unit) => VOLUME_UNIT_VALUES.has(unit)).map((unit) => <option key={unit} value={unit}>{RECIPE_INGREDIENT_UNITS.find((entry) => entry.value === unit)?.label ?? unit}</option>)}
+                        </optgroup>
+                        <optgroup label="Count">
+                          {RECIPE_CANONICAL_UNITS.filter((unit) => COUNT_UNIT_VALUES.has(unit)).map((unit) => <option key={unit} value={unit}>{RECIPE_INGREDIENT_UNITS.find((entry) => entry.value === unit)?.label ?? unit}</option>)}
+                        </optgroup>
+                        <optgroup label="Package">
+                          {RECIPE_CANONICAL_UNITS.filter((unit) => !WEIGHT_UNIT_VALUES.has(unit) && !VOLUME_UNIT_VALUES.has(unit) && !COUNT_UNIT_VALUES.has(unit)).map((unit) => <option key={unit} value={unit}>{RECIPE_INGREDIENT_UNITS.find((entry) => entry.value === unit)?.label ?? unit}</option>)}
+                        </optgroup>
                       </select>
                       <Button
                         className="min-h-[var(--touch-target-min)] self-center px-3 text-sm"
@@ -1041,7 +1103,7 @@ export function AddRecipeModal({
                         Remove
                       </Button>
 
-                      <div className="md:col-span-4">
+                      <div className="grid gap-2 md:col-span-4 md:grid-cols-[1fr_150px]">
                         <Input
                           onChange={(event) => {
                             const nextValue = event.target.value;
@@ -1064,6 +1126,23 @@ export function AddRecipeModal({
                           }}
                           placeholder="Notes (optional)"
                           value={ingredient.notes}
+                        />
+                        <Input
+                          aria-label="Weight in grams"
+                          className="tabular-nums"
+                          inputMode="decimal"
+                          min="0.1"
+                          onChange={(event) => {
+                            const nextValue = event.target.value;
+                            setField("ingredientGroups", form.ingredientGroups.map((entry) => entry.id !== group.id ? entry : {
+                              ...entry,
+                              ingredients: entry.ingredients.map((item) => item.id === ingredient.id ? { ...item, weightGrams: nextValue, weightEdited: true } : item),
+                            }));
+                          }}
+                          placeholder="Weight (g)"
+                          step="any"
+                          type="number"
+                          value={ingredient.weightGrams}
                         />
                       </div>
                     </div>

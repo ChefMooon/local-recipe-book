@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/providers/toast-provider";
 import { ApiError } from "@/lib/api";
 import type { RecipeConflict } from "@shared/types";
+import type { CreateRecipeInput } from "@shared/types";
 
 import { AddRecipeModal } from "./AddRecipeModal";
 
@@ -261,5 +262,40 @@ describe("AddRecipeModal", () => {
       "aria-hidden",
       "true"
     );
+  });
+
+  it("preserves package and unitless ingredients and saves an edited gram weight", async () => {
+    const onSave = vi.fn(async (_input: CreateRecipeInput) => {});
+    const initialRecipe = {
+      title: "Squares",
+      servings: 4,
+      instructions: ["Mix"],
+      ingredients: [
+        { id: "bag", name: "Chips", quantity: 1, unit: "bag", packageSizeLabel: "10 oz", parsedWeightGrams: 283.5, userWeightGrams: null, group: null, notes: null, order: 0 },
+        { id: "eggs", name: "Eggs", quantity: 2, unit: null, packageSizeLabel: null, parsedWeightGrams: null, userWeightGrams: null, group: null, notes: null, order: 1 },
+        { id: "water", name: "Water", quantity: 1, unit: "cups", packageSizeLabel: null, parsedWeightGrams: null, userWeightGrams: null, group: null, notes: null, order: 2 },
+      ],
+    } as never;
+    render(<ToastProvider><AddRecipeModal initialRecipe={initialRecipe} onClose={() => {}} onSave={onSave} open /></ToastProvider>);
+
+    await waitFor(() => expect(screen.getAllByRole("combobox", { name: "Unit" })).toHaveLength(3));
+    const unitSelects = screen.getAllByRole("combobox", { name: "Unit" });
+    expect(unitSelects[0]).toHaveValue("bag");
+    expect(unitSelects[1]).toHaveValue("");
+    expect(unitSelects[2]).toHaveValue("cup");
+    const weights = screen.getAllByRole("spinbutton", { name: "Weight in grams" });
+    expect(weights[0]).toHaveValue(283.5);
+    expect(weights[1]).toHaveValue(null);
+    fireEvent.change(weights[0]!, { target: { value: "100001" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    expect(await screen.findByText("Weight must be greater than 0 g and no more than 100000 g.")).toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.change(weights[0]!, { target: { value: "300" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    const saved = onSave.mock.calls[0]![0];
+    expect(saved.ingredients![0]).toMatchObject({ unit: "bag", packageSizeLabel: "10 oz", parsedWeightGrams: 283.5, userWeightGrams: 300 });
+    expect(saved.ingredients![1]).toMatchObject({ unit: null, userWeightGrams: null });
   });
 });

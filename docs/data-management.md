@@ -73,6 +73,8 @@ Meal-plan exports include every meal returned by the meal service, including uns
 
 Meal records carry a nullable `recurrenceRunId` that groups meals created by Repeat. Exports always include the key. The archive version is not bumped: archives written before the field existed still import, and the missing key is read as `null`. The value is free text rather than a foreign key, so imports keep it unchanged and no ID remapping is applied. Meals that share a run ID in one archive stay grouped after import.
 
+Recipe ingredient records may include nullable `packageSizeLabel`, `parsedWeightGrams`, and `userWeightGrams` fields. These fields are exported without an archive version bump; older archives that omit them still import with `null` values. When restoring preferences, a legacy `defaultUnitMode: "cup"` value is normalized to `"original"`.
+
 Dates are normalized to ISO 8601 strings, nullable values remain `null`, and JSON-backed database fields are serialized into typed arrays or records rather than copied as opaque database strings. Archive entries are sorted before ZIP creation to keep layout and output ordering deterministic.
 
 ## Security and Validation Limits

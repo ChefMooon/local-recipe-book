@@ -388,6 +388,9 @@ export type RecipeIngredientPayload = {
   notes: string | null;
   parseConfidence: string | null;
   parseRaw: string | null;
+  packageSizeLabel: string | null;
+  parsedWeightGrams: number | null;
+  userWeightGrams: number | null;
   order: number;
 };
 
@@ -433,6 +436,12 @@ export type {
   IngestProgressEvent,
   RecipeConflict,
   RecipeExportJson,
+  ReimportPreviewIngredient,
+  ReimportWeightSummary,
+  ReimportWeightEntry,
+  ReimportPreviewPayload,
+  ReimportApplyInput,
+  UpdateIngredientWeightInput,
 } from "./schemas/recipe-schemas";
 
 export type {

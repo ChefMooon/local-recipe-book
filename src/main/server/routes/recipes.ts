@@ -7,6 +7,8 @@ import {
   RecipeExportJsonSchema,
   type RecipeFilters,
 } from "../core-index";
+import { UpdateIngredientWeightInputSchema } from "../schemas/recipe-schemas";
+import { ReimportApplyInputSchema } from "../schemas/recipe-schemas";
 import {
   RECIPE_SEARCH_SORT_MODE_VALUES,
   RECIPE_SORT_BY_VALUES,
@@ -404,6 +406,52 @@ recipesRoutes.put("/recipes/:id", async (c) => {
       "RECIPE_UPDATE_FAILED"
     );
     return c.json(response.body, response.status);
+  }
+});
+
+recipesRoutes.patch("/recipes/:id/ingredients/:ingredientId/weight", async (c) => {
+  try {
+    const { userWeightGrams } = UpdateIngredientWeightInputSchema.parse(await c.req.json());
+    const data = await recipeService.updateIngredientWeight(
+      c.req.param("id"),
+      c.req.param("ingredientId"),
+      userWeightGrams
+    );
+    return c.json({ data });
+  } catch (error) {
+    const notFound = error instanceof Error && error.message === "Recipe ingredient not found";
+    return c.json(
+      {
+        error: error instanceof Error ? error.message : "Unable to update ingredient weight",
+        code: notFound ? "RECIPE_INGREDIENT_NOT_FOUND" : "RECIPE_INGREDIENT_WEIGHT_FAILED",
+      },
+      notFound ? 404 : 400
+    );
+  }
+});
+
+recipesRoutes.post("/recipes/:id/reimport/preview", async (c) => {
+  try {
+    const data = await recipeService.previewReimportFromUrl(c.req.param("id"), {
+      signal: c.req.raw.signal,
+    });
+    return c.json({ data });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unable to preview recipe re-import";
+    const status = message === "Recipe not found" ? 404 : 400;
+    return c.json({ error: message, code: status === 404 ? "RECIPE_NOT_FOUND" : "RECIPE_REIMPORT_PREVIEW_FAILED" }, status);
+  }
+});
+
+recipesRoutes.post("/recipes/:id/reimport/apply", async (c) => {
+  try {
+    const input = ReimportApplyInputSchema.parse(await c.req.json());
+    const data = await recipeService.applyReimport(c.req.param("id"), input);
+    return c.json({ data });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unable to apply recipe re-import";
+    const status = message === "Recipe not found" ? 404 : 400;
+    return c.json({ error: message, code: status === 404 ? "RECIPE_NOT_FOUND" : "RECIPE_REIMPORT_APPLY_FAILED" }, status);
   }
 });
 

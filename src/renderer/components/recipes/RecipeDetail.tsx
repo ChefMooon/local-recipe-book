@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Star } from "@phosphor-icons/react";
+import { ArrowClockwise, Star } from "@phosphor-icons/react";
 import { convertIngredient, type UnitMode } from "@/lib/recipe-units";
 import { formatFraction } from "@/lib/fractions";
 import { annotateInstructionSteps } from "@/lib/recipe-instruction-annotations";
@@ -13,14 +13,20 @@ import {
   type RecipeMadeHistoryPayload,
   type RecipeIterationPayload,
   updateRecipe,
+  updateRecipeIngredientWeight,
+  applyRecipeReimport,
   type RecipePayload,
 } from "@/lib/api";
+import type { ReimportApplyInput, ReimportPreviewPayload } from "@shared/schemas/recipe-schemas";
 import { AddRecipeModal } from "@/components/recipes/AddRecipeModal";
 import { DerivedRecipesModal } from "@/components/recipes/DerivedRecipesModal";
 import { RecipeMadeHistoryModal } from "@/components/recipes/RecipeMadeHistoryModal";
 import { RecipeDetailExportModal } from "@/components/recipes/RecipeDetailExportModal";
 import { Button } from "@/components/ui/button";
 import { VisualIcon } from "@/components/ui/icon";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { RecipeReimportModal } from "@/components/recipes/RecipeReimportModal";
+import { useToast } from "@/components/providers/toast-provider";
 
 import { CookingMode } from "./CookingMode";
 import { IngredientRow } from "./IngredientRow";
@@ -40,7 +46,7 @@ type RecipeDetailProps = {
   isDeleting?: boolean;
   onContextStateChange?: (state: {
     activeView: "basic" | "detailed" | "cooking";
-    activeUnitMode: "cup" | "grams";
+    activeUnitMode: UnitMode;
     cookingStepNumber: number | null;
   }) => void;
   onDeleteRequest?: () => void;
@@ -83,6 +89,7 @@ export function RecipeDetail({
   const offline = useOfflineLock();
   const writesLocked = offline.writesLocked;
   const queryClient = useQueryClient();
+  const { toast } = useToast();
   const [view, setView] = useState<"basic" | "detailed" | "cooking">(defaultView);
   const [servings, setServings] = useState(recipe.servings);
   const [unitMode, setUnitMode] = useState<UnitMode>(defaultUnitMode);
@@ -98,11 +105,31 @@ export function RecipeDetail({
   const [hasConsumedInitialEdit, setHasConsumedInitialEdit] = useState(false);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [isCreatingDuplicate, setIsCreatingDuplicate] = useState(false);
+  const [editingIngredientId, setEditingIngredientId] = useState<string | null>(null);
+  const [savingWeightId, setSavingWeightId] = useState<string | null>(null);
+  const savingWeightRef = useRef(false);
+  const [weightError, setWeightError] = useState<{ id: string; message: string } | null>(null);
+  const [showReimportModal, setShowReimportModal] = useState(false);
+  const [isApplyingReimport, setIsApplyingReimport] = useState(false);
   const cuisineLabel = getCuisineLabel(recipe.cuisine);
 
   useEffect(() => {
     setServings(recipe.servings);
-  }, [recipe]);
+  }, [recipe.id, recipe.servings]);
+
+  useEffect(() => {
+    setEditingIngredientId(null);
+    setWeightError(null);
+  }, [recipe.id]);
+
+  useEffect(() => {
+    if (unitMode !== "grams") {
+      setEditingIngredientId(null);
+      setWeightError(null);
+    }
+  }, [unitMode]);
+
+  useEffect(() => setUnitMode(defaultUnitMode), [defaultUnitMode]);
 
   useEffect(() => {
     setHasConsumedInitialEdit(false);
@@ -141,22 +168,22 @@ export function RecipeDetail({
   const ingredientDisplays = useMemo(
     () =>
       recipe.ingredients.map((ingredient) => {
-        const scaledQuantity =
-          ingredient.quantity == null ? null : ingredient.quantity * scale;
+        const scaledQuantity = ingredient.quantity == null ? null : ingredient.quantity * scale;
         const converted = convertIngredient(
           scaledQuantity,
           ingredient.unit,
           ingredient.name,
-          unitMode
+          unitMode,
+          { userWeightGrams: ingredient.userWeightGrams, parsedWeightGrams: ingredient.parsedWeightGrams, packageSizeLabel: ingredient.packageSizeLabel, scale }
         );
         const quantityPart =
           converted.quantity != null
-            ? `${converted.approximate ? "~" : ""}${formatFraction(converted.quantity)}`
+            ? `${converted.approximate ? "~" : ""}${converted.unit === "g" || converted.unit === "kg" ? String(converted.quantity) : formatFraction(converted.quantity)}`
             : "";
         const amountText = quantityPart
           ? [quantityPart, converted.unit ?? ""].filter(Boolean).join(" ")
           : null;
-        const display = [quantityPart, converted.unit ?? "", ingredient.name]
+        const display = [quantityPart, converted.unit ?? "", converted.packageSizeLabel ? `(${converted.packageSizeLabel})` : "", ingredient.name]
           .filter(Boolean)
           .join(" ");
 
@@ -167,6 +194,12 @@ export function RecipeDetail({
           display,
           notes: ingredient.notes,
           group: ingredient.group?.trim() ?? "",
+          isEstimate: converted.approximate,
+          needsWeightPrompt: converted.needsWeightPrompt,
+          canEditWeight: unitMode === "grams",
+          hasUserWeight: ingredient.userWeightGrams != null,
+          currentGramsForDisplay: converted.unit === "kg" && converted.quantity != null ? converted.quantity * 1000 : converted.unit === "g" ? converted.quantity : null,
+          parsedWeightGrams: ingredient.parsedWeightGrams,
         };
       }),
     [recipe.ingredients, scale, unitMode]
@@ -184,6 +217,38 @@ export function RecipeDetail({
       ),
     [ingredientDisplays, recipe.instructions]
   );
+  async function saveIngredientWeight(ingredientId: string, grams: number | null): Promise<void> {
+    if (writesLocked || savingWeightRef.current) return;
+    savingWeightRef.current = true;
+    setSavingWeightId(ingredientId);
+    setWeightError(null);
+    try {
+      const updated = await updateRecipeIngredientWeight(recipe.id, ingredientId, grams == null ? null : grams / scale);
+      queryClient.setQueryData(recipeQueryKey, updated);
+      queryClient.setQueryData(recipeKeys.all, (current: RecipePayload[] | undefined) =>
+        current ? current.map((entry) => entry.id === updated.id ? updated : entry) : current);
+      setEditingIngredientId(null);
+    } catch {
+      setWeightError({ id: ingredientId, message: "Could not save weight. Check your connection and try again." });
+    } finally {
+      savingWeightRef.current = false;
+      setSavingWeightId(null);
+    }
+  }
+
+  async function handleApplyReimport(preview: ReimportPreviewPayload): Promise<void> {
+    if (writesLocked) return;
+    setIsApplyingReimport(true);
+    try {
+      const updated = await applyRecipeReimport(recipe.id, { ingredients: preview.ingredients.map(({ name, quantity, unit, group, notes, order, packageSizeLabel, parsedWeightGrams, userWeightGrams, parseRaw, parseConfidence }) => ({ name, quantity, unit: unit as ReimportApplyInput["ingredients"][number]["unit"], group, notes, order, packageSizeLabel, parsedWeightGrams, userWeightGrams, parseRaw, parseConfidence })) });
+      queryClient.setQueryData(recipeQueryKey, updated);
+      queryClient.setQueryData(recipeKeys.all, (current: RecipePayload[] | undefined) => current ? current.map((entry) => entry.id === updated.id ? updated : entry) : current);
+      setShowReimportModal(false);
+      toast({ title: "Recipe ingredients updated." });
+    } finally {
+      setIsApplyingReimport(false);
+    }
+  }
   const sourceRecipe = recipe.sourceRecipe;
   const derivedCount = iterations.length;
   const singleDerivedRecipe = derivedCount === 1 ? iterations[0] : null;
@@ -224,7 +289,7 @@ export function RecipeDetail({
 
     queryClient.setQueryData(recipeQueryKey, optimisticRecipe);
     queryClient.setQueryData(recipeKeys.all, (current: RecipePayload[] | undefined) =>
-      (current ?? []).map((entry) =>
+      current?.map((entry) =>
         entry.id === recipe.id ? { ...entry, favourite: nextValue } : entry
       )
     );
@@ -233,14 +298,14 @@ export function RecipeDetail({
       const updated = await updateRecipe(recipe.id, { favourite: nextValue });
       queryClient.setQueryData(recipeQueryKey, updated);
       queryClient.setQueryData(recipeKeys.all, (current: RecipePayload[] | undefined) =>
-        (current ?? []).map((entry) =>
+        current?.map((entry) =>
           entry.id === updated.id ? updated : entry
         )
       );
     } catch {
       queryClient.setQueryData(recipeQueryKey, previousRecipe);
       queryClient.setQueryData(recipeKeys.all, (current: RecipePayload[] | undefined) =>
-        (current ?? []).map((entry) =>
+        current?.map((entry) =>
           entry.id === previousRecipe.id ? previousRecipe : entry
         )
       );
@@ -341,6 +406,16 @@ export function RecipeDetail({
             <Button asChild className="min-h-10" size="sm" type="button" variant="outline">
               <Link to="/recipes">Back to Recipes</Link>
             </Button>
+            {(() => {
+              let validSource = false;
+              try { const parsed = new URL(recipe.sourceUrl ?? ""); validSource = parsed.protocol === "http:" || parsed.protocol === "https:"; } catch { /* hidden for invalid source URLs */ }
+              return validSource ? <Tooltip><TooltipTrigger asChild>
+                <Button aria-disabled={writesLocked || undefined} aria-describedby={writesLocked ? "reimport-locked-reason" : undefined}
+                  className="min-h-10" onClick={() => !writesLocked && setShowReimportModal(true)} size="sm" type="button" variant="outline">
+                  <VisualIcon aria-hidden="true" icon={ArrowClockwise} size={16} />Re-import
+                </Button>
+              </TooltipTrigger>{writesLocked ? <TooltipContent id="reimport-locked-reason">Connect to the server to re-import from source.</TooltipContent> : null}</Tooltip> : null;
+            })()}
             <Button
               disabled={writesLocked}
               className="min-h-10"
@@ -436,7 +511,7 @@ export function RecipeDetail({
           ) : null}
         </div>
         <div className="print-only recipe-print-settings mt-3 text-[0.8rem] font-semibold text-text-muted">
-          Yield: {servings} serving{servings === 1 ? "" : "s"} | Units: {unitMode === "grams" ? "Grams" : "Cups"}
+          Yield: {servings} serving{servings === 1 ? "" : "s"} | Units: {unitMode === "grams" ? "Grams" : "Original"}
         </div>
       </header>
 
@@ -500,9 +575,26 @@ export function RecipeDetail({
               <ul className="divide-y divide-cream-dark">
                 {groupIngredients.map((ingredient) => (
                   <IngredientRow
+                    canEditWeight={ingredient.canEditWeight}
+                    currentGramsForDisplay={ingredient.currentGramsForDisplay}
+                    maxWeightGrams={Math.min(100000, 100000 * scale)}
                     key={ingredient.id}
                     display={ingredient.display}
                     notes={ingredient.notes}
+                    isEstimate={ingredient.isEstimate}
+                    needsWeightPrompt={ingredient.needsWeightPrompt}
+                    hasUserWeight={ingredient.hasUserWeight}
+                    isScaled={scale !== 1}
+                    baseServings={recipe.servings}
+                    name={ingredient.name}
+                    isEditing={editingIngredientId === ingredient.id}
+                    isSaving={savingWeightId === ingredient.id}
+                    error={weightError?.id === ingredient.id ? weightError.message : null}
+                    writesLocked={writesLocked}
+                    onStartEdit={() => { setWeightError(null); setEditingIngredientId(ingredient.id); }}
+                    onCancelEdit={() => { setEditingIngredientId(null); setWeightError(null); }}
+                    onSaveWeight={(grams) => void saveIngredientWeight(ingredient.id, grams)}
+                    onClearWeight={() => void saveIngredientWeight(ingredient.id, null)}
                   />
                 ))}
               </ul>
@@ -613,6 +705,15 @@ export function RecipeDetail({
         iterations={iterations}
         onClose={() => setShowDerivedRecipesModal(false)}
         open={showDerivedRecipesModal}
+      />
+
+      <RecipeReimportModal
+        isApplying={isApplyingReimport}
+        onApply={handleApplyReimport}
+        onClose={() => setShowReimportModal(false)}
+        open={showReimportModal}
+        recipe={recipe}
+        writesLocked={writesLocked}
       />
     </div>
   );

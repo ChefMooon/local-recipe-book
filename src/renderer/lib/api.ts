@@ -41,6 +41,7 @@ import type {
   ImportMode,
   ImportSummary,
 } from "@shared/schemas/data-management-schemas";
+import type { ReimportApplyInput, ReimportPreviewPayload } from "@shared/schemas/recipe-schemas";
 import type { SlotMealState } from "@/components/meal-plan/use-meal-undo-redo";
 
 import {
@@ -683,6 +684,40 @@ export async function updateRecipe(
       method: "PUT",
       body: JSON.stringify(input),
     }
+  );
+  return response.data;
+}
+
+export async function updateRecipeIngredientWeight(
+  recipeId: string,
+  ingredientId: string,
+  userWeightGrams: number | null
+): Promise<RecipePayload> {
+  const response = await fetchJson<{ data: RecipePayload }>(
+    `/api/recipes/${encodeURIComponent(recipeId)}/ingredients/${encodeURIComponent(ingredientId)}/weight`,
+    { method: "PATCH", body: JSON.stringify({ userWeightGrams }) }
+  );
+  return response.data;
+}
+
+export async function previewRecipeReimport(
+  recipeId: string,
+  options: { signal?: AbortSignal } = {}
+): Promise<ReimportPreviewPayload> {
+  const response = await fetchJson<{ data: ReimportPreviewPayload }>(
+    `/api/recipes/${encodeURIComponent(recipeId)}/reimport/preview`,
+    { method: "POST", body: JSON.stringify({}), signal: options.signal }
+  );
+  return response.data;
+}
+
+export async function applyRecipeReimport(
+  recipeId: string,
+  input: ReimportApplyInput
+): Promise<RecipePayload> {
+  const response = await fetchJson<{ data: RecipePayload }>(
+    `/api/recipes/${encodeURIComponent(recipeId)}/reimport/apply`,
+    { method: "POST", body: JSON.stringify(input) }
   );
   return response.data;
 }

@@ -104,6 +104,9 @@ const recipeRows = [
         notes: null,
         parseConfidence: "high",
         parseRaw: null,
+        packageSizeLabel: "400 g bag",
+        parsedWeightGrams: 400,
+        userWeightGrams: 425,
         order: 0,
       },
     ],
@@ -353,7 +356,7 @@ function configureFixtures() {
     defaultPlanLength: "7",
     groceryGrouping: "category",
     defaultRecipeView: "basic",
-    defaultUnitMode: "cup",
+    defaultUnitMode: "original",
     reasoningEffort: "secret-value",
   } as never);
 
@@ -427,6 +430,11 @@ describe("DataManagementService", () => {
         expect.objectContaining({
           id: "recipe-parent",
           sourceRecipeId: "recipe-source",
+          ingredients: [expect.objectContaining({
+            packageSizeLabel: "400 g bag",
+            parsedWeightGrams: 400,
+            userWeightGrams: 425,
+          })],
         }),
         expect.objectContaining({ id: "recipe-source" }),
         expect.objectContaining({ id: "recipe-sub" }),

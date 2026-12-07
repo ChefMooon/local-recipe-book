@@ -190,6 +190,27 @@ describe("parseCookNotesFromHtml", () => {
 });
 
 describe("buildRecipeIngestionReport ingredient extraction", () => {
+  it("keeps package units, package weights, and parenthetical notes", () => {
+    const ingredients = [
+      "1/2 cup peanut butter (smooth)",
+      "1/4 cup butter",
+      "1 package (10 oz) butterscotch chips",
+      "1 bag (10 oz size) miniature marshmallows (colored variety)",
+    ];
+    const report = buildRecipeIngestionReport({
+      markdown: "",
+      html: `<script type="application/ld+json">${JSON.stringify({ "@type": "Recipe", recipeIngredient: ingredients })}</script>`,
+      title: "Butterscotch Confetti Squares",
+    });
+
+    expect(report.finalRecipe.ingredients).toMatchObject([
+      { unit: "cup", notes: "(smooth)", packageSizeLabel: null, parsedWeightGrams: null },
+      { unit: "cup", notes: null, packageSizeLabel: null, parsedWeightGrams: null },
+      { unit: "package", packageSizeLabel: "10 oz", parsedWeightGrams: 283.495 },
+      { unit: "bag", packageSizeLabel: "10 oz", parsedWeightGrams: 283.495, notes: "(colored variety)" },
+    ]);
+  });
+
   it("prefers JSON-LD ingredients over FAQ prose and keeps instructions separately", () => {
     const ingredients = [
       "1 cup cauliflower",

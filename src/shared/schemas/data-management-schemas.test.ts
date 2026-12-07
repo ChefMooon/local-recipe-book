@@ -6,6 +6,7 @@ import {
   DATA_ARCHIVE_LAYOUT,
   DataArchivePayloadSchema,
   MealArchiveRecordSchema,
+  RecipeIngredientArchiveSchema,
   MealPlanPayloadSchema,
   SafePreferencesSchema,
   getArchiveLayoutPaths,
@@ -28,6 +29,27 @@ const idPolicy = {
 };
 
 describe("data-management archive schemas", () => {
+  it("accepts new ingredient weights and legacy rows without them", () => {
+    const ingredient = {
+      id: "ingredient-1", name: "Chips", quantity: 1,
+      quantityNumerator: null, quantityDenominator: null, unit: "package",
+      group: null, notes: null, parseConfidence: null, parseRaw: null, order: 0,
+    };
+    expect(RecipeIngredientArchiveSchema.parse({
+      ...ingredient, packageSizeLabel: "10 oz", parsedWeightGrams: 283.495,
+      userWeightGrams: 300,
+    })).toMatchObject({ packageSizeLabel: "10 oz", parsedWeightGrams: 283.495, userWeightGrams: 300 });
+    expect(RecipeIngredientArchiveSchema.parse(ingredient)).toMatchObject({ name: "Chips" });
+    expect(SafePreferencesSchema.parse({
+      householdSize: 2, cookingLength: "weeknight", dietaryTags: [],
+      favoriteCuisines: [], avoidCuisines: [], avoidIngredients: [], pantryStaples: [],
+      planningNotes: "", nutritionTags: [], skillLevel: "home-cook", budgetRange: "moderate",
+      autoGenerateGrocery: true, autoReviewPantry: true, consolidateIngredients: true,
+      defaultPlanLength: "7", groceryGrouping: "category", defaultRecipeView: "basic",
+      defaultUnitMode: "cup",
+    }).defaultUnitMode).toBe("cup");
+  });
+
   it("defaults missing recurrence tags to null, preserves tags, and rejects unknown meal keys", () => {
     const meal = {
       id: "meal-1",

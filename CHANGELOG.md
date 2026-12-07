@@ -6,12 +6,16 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Added single-recipe re-import with a preview of refreshed ingredients and kept or removed custom weights.
+- Added per-ingredient gram weights in recipe detail, including serving scaling and estimated weight labels.
+
 - Event canvas dish checklists can be collapsed per card or all at once, with collapse choices saved locally for each event.
 - Long event canvas steps are clamped to two lines with inline More and Less controls.
 - Event plans now support plain-text notes that save automatically when you leave the editor.
 
 ### Changed
 
+- Recipe details now default to Original units and offer a Grams view. Imported package units and package weights remain visible and convert without guessing from partial ingredient names.
 - Prevented titlebar navigation from clipping at narrow desktop widths and
   removed its horizontal jump at 1200px.
 - Improved mobile empty-home, dashboard, meal-plan, stats, settings, and connect readability and control sizing; preserved horizontal scrolling for dense heatmap cells.

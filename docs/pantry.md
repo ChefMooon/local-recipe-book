@@ -28,6 +28,8 @@ Stock can be maintained separately by storage location. The editor supports dire
 
 Pantry uses the application's canonical recipe units and exact compatible conversions. Compatible mass and volume units can be compared safely; custom units remain labels unless an explicit item-specific package relationship is configured.
 
+Recipe package units such as `bag`, `can`, `package`, `stick`, and `jar` remain distinct custom units in Pantry and shopping calculations. They never merge silently with volume or weight units. Pantry calculations do not use per-line recipe gram weights yet.
+
 Package equivalences can describe purchases such as one box, bag, or bottle. A package relationship must be confirmed before it affects stock entry or grocery suggestions. Package edits apply to future actions and do not rewrite existing stock or history.
 
 Approximate or incompatible quantities are preserved for review rather than silently converted or subtracted.

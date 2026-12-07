@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -26,11 +26,14 @@ vi.mock("@/components/recipes/RecipeDetail", () => ({
   RecipeDetail: ({
     isDeleting,
     onDeleteRequest,
+    defaultUnitMode,
   }: {
     isDeleting?: boolean;
     onDeleteRequest?: () => void;
+    defaultUnitMode?: string;
   }) => (
     <div>
+      <span data-testid="default-unit-mode">{defaultUnitMode}</span>
       <button onClick={onDeleteRequest} type="button">
         Open Delete
       </button>
@@ -39,17 +42,19 @@ vi.mock("@/components/recipes/RecipeDetail", () => ({
   ),
 }));
 
-function renderRecipeDetailPage() {
+function renderRecipeDetailPage(preferences: { defaultUnitMode?: string } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
         retry: false,
+        staleTime: Infinity,
       },
       mutations: {
         retry: false,
       },
     },
   });
+  queryClient.setQueryData(["preferences"], preferences);
 
   return render(
     <QueryClientProvider client={queryClient}>
@@ -65,6 +70,7 @@ function renderRecipeDetailPage() {
 
 describe("RecipeDetailPage", () => {
   afterEach(() => {
+    cleanup();
     fetchJsonMock.mockReset();
     deleteRecipeMock.mockReset();
     vi.restoreAllMocks();
@@ -128,7 +134,12 @@ describe("RecipeDetailPage", () => {
     });
     deleteRecipeMock.mockResolvedValue(undefined);
 
-    renderRecipeDetailPage();
+    renderRecipeDetailPage({ defaultUnitMode: "cup" });
+
+    expect(await screen.findByTestId("default-unit-mode")).toHaveTextContent("original");
+    cleanup();
+    renderRecipeDetailPage({ defaultUnitMode: "grams" });
+    expect(await screen.findByTestId("default-unit-mode")).toHaveTextContent("grams");
 
     fireEvent.click(await screen.findByRole("button", { name: "Open Delete" }));
 

@@ -77,8 +77,12 @@ const DEFAULT_PREFERENCE_VALUES = {
   defaultPlanLength: "7",
   groceryGrouping: "category",
   defaultRecipeView: "basic",
-  defaultUnitMode: "cup",
+  defaultUnitMode: "original",
 } satisfies Prisma.UserPreferenceCreateInput;
+
+function normalizeDefaultUnitMode(value: string): "original" | "grams" {
+  return value.trim().toLowerCase() === "grams" ? "grams" : "original";
+}
 
 function splitCsv(value: string) {
   return value
@@ -154,7 +158,7 @@ function serializePreferences(preferences: UserPreference): PreferencesPayload {
     defaultPlanLength: preferences.defaultPlanLength,
     groceryGrouping: preferences.groceryGrouping,
     defaultRecipeView: preferences.defaultRecipeView,
-    defaultUnitMode: preferences.defaultUnitMode,
+    defaultUnitMode: normalizeDefaultUnitMode(preferences.defaultUnitMode),
   };
 }
 
@@ -203,7 +207,11 @@ function normalizePatch(
       if (typeof value !== "string") {
         throw new Error(`Expected ${field} to be a string`);
       }
-      patch[field] = field === "planningNotes" ? value : value.trim();
+      patch[field] = field === "planningNotes"
+        ? value
+        : field === "defaultUnitMode"
+          ? normalizeDefaultUnitMode(value)
+          : value.trim();
     }
   }
 

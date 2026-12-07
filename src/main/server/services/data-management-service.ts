@@ -455,7 +455,9 @@ function safePreferenceDatabaseData(
     } else if (field === "avoidIngredients" || field === "pantryStaples") {
       data[field] = JSON.stringify(Array.isArray(value) ? value : []);
     } else {
-      data[field] = value;
+      data[field] = field === "defaultUnitMode" && value === "cup"
+        ? "original"
+        : value;
     }
   }
   return data;
@@ -657,6 +659,9 @@ export class DataManagementService {
               quantityNumerator: ingredient.quantityNumerator ?? null,
               quantityDenominator: ingredient.quantityDenominator ?? null,
               unit: ingredient.unit ?? null,
+              packageSizeLabel: "packageSizeLabel" in ingredient ? ingredient.packageSizeLabel ?? null : null,
+              parsedWeightGrams: "parsedWeightGrams" in ingredient ? ingredient.parsedWeightGrams ?? null : null,
+              userWeightGrams: "userWeightGrams" in ingredient ? ingredient.userWeightGrams ?? null : null,
               group: ingredient.group ?? null,
               notes: ingredient.notes ?? null,
               parseConfidence:
@@ -2317,6 +2322,9 @@ export class DataManagementService {
               quantityNumerator: ingredient.quantityNumerator,
               quantityDenominator: ingredient.quantityDenominator,
               unit: ingredient.unit,
+              packageSizeLabel: ingredient.packageSizeLabel ?? null,
+              parsedWeightGrams: ingredient.parsedWeightGrams ?? null,
+              userWeightGrams: ingredient.userWeightGrams ?? null,
               group: ingredient.group,
               notes: ingredient.notes,
               parseConfidence: ingredient.parseConfidence,

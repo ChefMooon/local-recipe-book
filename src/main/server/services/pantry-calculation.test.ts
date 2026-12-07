@@ -27,6 +27,21 @@ describe("Pantry grocery calculation", () => {
     expect(comparePantryQuantity(2, "cup", [{ quantity: 1, unit: "cup", approximate: true }]).quantity).toBe(2);
   });
 
+  it.each(["bag", "can", "package"])("preserves %s requirements against volume and mass stock", async (unit) => {
+    expect(comparePantryQuantity(2, unit, [{ quantity: 3, unit: "cup", approximate: false }]).quantity).toBe(2);
+    expect(comparePantryQuantity(2, unit, [{ quantity: 3, unit: "g", approximate: false }]).quantity).toBe(2);
+    pantryItemMock.findMany.mockResolvedValue([
+      {
+        id: "item", name: "Test Ingredient", normalizedName: "test ingredient", stockMode: "track-quantity",
+        aliases: [], locations: [{ quantity: 3, unit: "cup", approximate: false }], packages: [],
+        replenishmentTarget: null, replenishmentUnit: null,
+      },
+    ]);
+    await expect(calculatePantryRequirement("Test Ingredient", 2, unit)).resolves.toMatchObject({
+      requiredQuantity: 2, quantity: 2, unit,
+    });
+  });
+
   it("matches aliases and refuses ambiguous fuzzy decisions", () => {
     const candidates = [
       { id: "milk", name: "Whole Milk", normalizedName: "whole milk", stockMode: "track-quantity", aliases: [{ normalizedAlias: "dairy milk" }], locations: [], packages: [], replenishmentTarget: null, replenishmentUnit: null },
