@@ -30,7 +30,7 @@ export const ServerConfigSchema = z.object({
     .object({
       origins: z
         .array(z.string())
-        .default(["tauri://localhost", "http://localhost:5173"]),
+        .default(["tauri://localhost", "http://localhost:5317"]),
     })
     .default({}),
 });

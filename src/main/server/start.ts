@@ -82,6 +82,13 @@ function resolveDbPath(): string {
   return resolveDatabaseUrl(`file:${join(dataDir, "local-recipe-book.db")}`);
 }
 
+// electron-vite moves to another port when its own is taken, so read the real one.
+export function resolveDevRendererOrigins(): string[] {
+  const rendererUrl = process.env["ELECTRON_RENDERER_URL"];
+  if (app.isPackaged || !rendererUrl) return [];
+  return [new URL(rendererUrl).origin];
+}
+
 function tryPort(config: ServerConfig, port: number): Promise<ServerInfo> {
   return new Promise((resolve, reject) => {
     try {
@@ -188,7 +195,7 @@ export async function startServer(): Promise<ServerInfo> {
     },
     cors: {
       // Packaged Electron renderer requests can send Origin: null (file://)
-      origins: runtimeSettings.allowedOrigins,
+      origins: [...runtimeSettings.allowedOrigins, ...resolveDevRendererOrigins()],
     },
   };
 

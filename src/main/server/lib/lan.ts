@@ -145,7 +145,6 @@ export function resolveLanRuntimeSettings(apiPortFallback: number): LanRuntimeSe
     webUrl: buildOrigin(webAdvertisedHost, webPort),
     allowedOrigins: Array.from(
       new Set([
-        "http://localhost:5173",
         "app://localhost",
         "null",
         ...staticOrigins,

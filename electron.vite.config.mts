@@ -16,6 +16,7 @@ export default defineConfig({
   },
   renderer: {
     root: "src/renderer",
+    server: { port: 5317 },
     resolve: {
       alias: {
         "@renderer": resolve("src/renderer"),

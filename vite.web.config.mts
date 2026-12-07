@@ -5,6 +5,7 @@ import { swPrecache } from "./vite-plugins/sw-precache.mts";
 
 export default defineConfig({
   root: "src/renderer",
+  server: { port: 5318 },
   resolve: {
     alias: {
       "@renderer": resolve("src/renderer"),

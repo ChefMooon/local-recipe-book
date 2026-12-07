@@ -1,5 +1,5 @@
 import type { Server } from "node:http";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const electronMock = vi.hoisted(() => {
   const userDataPath = process.env.TEMP ?? process.cwd();
@@ -20,7 +20,7 @@ const electronMock = vi.hoisted(() => {
 
 vi.mock("electron", () => electronMock);
 
-import { closeHttpServer } from "./start";
+import { closeHttpServer, resolveDevRendererOrigins } from "./start";
 
 describe("closeHttpServer", () => {
   it("waits for the server close callback", async () => {
@@ -57,5 +57,25 @@ describe("closeHttpServer", () => {
     };
 
     await expect(closeHttpServer(server)).rejects.toThrow("close failed");
+  });
+});
+
+describe("resolveDevRendererOrigins", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    electronMock.app.isPackaged = false;
+  });
+
+  it("allows the dev server origin on whichever port it received", () => {
+    vi.stubEnv("ELECTRON_RENDERER_URL", "http://localhost:5319/");
+
+    expect(resolveDevRendererOrigins()).toEqual(["http://localhost:5319"]);
+  });
+
+  it("ignores the variable in packaged builds", () => {
+    vi.stubEnv("ELECTRON_RENDERER_URL", "http://localhost:5319/");
+    electronMock.app.isPackaged = true;
+
+    expect(resolveDevRendererOrigins()).toEqual([]);
   });
 });

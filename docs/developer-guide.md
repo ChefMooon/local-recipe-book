@@ -65,7 +65,7 @@ npm run db:seed
 npm run dev
 ```
 
-This starts the Electron main process, preload bundle, and renderer with `electron-vite` hot reload.
+This starts the Electron main process, preload bundle, and renderer with `electron-vite` hot reload. The renderer dev server uses port `5317`, or the next free port if that one is taken; the API allows whichever origin it receives.
 
 ### Meal repeat runs
 
@@ -126,7 +126,7 @@ Type-check: `npm run typecheck` (or `typecheck:web` / `typecheck:node` for one p
 npm run dev:web
 ```
 
-Starts a Vite dev server for the browser renderer only (no Electron). Useful for rapid browser UI iteration. Connect to a running local API via the connection page.
+Starts a Vite dev server for the browser renderer only (no Electron) on port `5318`, or the next free port. Useful for rapid browser UI iteration. Connect to a running local API via the connection page.
 
 For page-level screenshot checks across routes and sizes, use `npm run qa:pages` (quick preset: `npm run qa:pages -- --preset quick`). It needs the global `playwright-cli` and Chrome or Edge. Do not run it while Electron dev is serving the browser build. Details are in `docs/TEST.md` under "Page QA".
 
