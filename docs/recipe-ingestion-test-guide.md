@@ -4,6 +4,8 @@
 
 Use the live report runner to try the actual URL ingestion path against a small list of recipe pages. The runner does not save recipes to the database. It fetches each URL through Defuddle and the HTML fallback parser, then writes diagnostic JSON that can be reviewed or handed to an agent.
 
+Agents can run the whole test-and-fix loop with the [`recipe-ingestion` skill](../.agents/skills/recipe-ingestion/SKILL.md).
+
 ## Add URLs
 
 Add one URL per line to [`src/main/server/services/recipe-ingestion-urls.txt`](../src/main/server/services/recipe-ingestion-urls.txt):
