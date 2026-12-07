@@ -14,7 +14,7 @@ The skill performs local preflight and configured checks before committing and p
 
 Changelog entries use `release-notes-md-v1`. The shared checker validates the entry, and the workflow extracts the same entry for the GitHub draft and the Windows updater metadata. The Electron Builder configuration keeps `releaseType: "draft"`; the build uploads into the draft created by `prepare`.
 
-To enable macOS or Linux later, follow the **Add macOS or Linux later** checklist in `C:\Users\justi\.claude\skills\release-skill-maintenance\references\release.config.md`. Update the platform's enabled state and asset patterns in `release.config.json`, configure the corresponding build target and workflow job (including verification dependencies), then run the release audit and verify the resulting draft contains the expected assets before publishing.
+To enable macOS or Linux later, update the platform's enabled state and asset patterns in `release.config.json`, configure the corresponding build target and workflow job (including verification dependencies), then run the release audit and verify the resulting draft contains the expected assets before publishing.
 
 ## Retry a failed workflow
 
