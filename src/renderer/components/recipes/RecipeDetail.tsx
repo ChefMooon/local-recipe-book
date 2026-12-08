@@ -26,7 +26,7 @@ import { RecipeDetailExportModal } from "@/components/recipes/RecipeDetailExport
 import { Button } from "@/components/ui/button";
 import { VisualIcon } from "@/components/ui/icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { RecipeReimportModal } from "@/components/recipes/RecipeReimportModal";
+import { RecipeReimportModal, type ReimportSelection } from "@/components/recipes/RecipeReimportModal";
 import { useToast } from "@/components/providers/toast-provider";
 
 import { CookingMode } from "./CookingMode";
@@ -240,15 +240,19 @@ export function RecipeDetail({
     }
   }
 
-  async function handleApplyReimport(preview: ReimportPreviewPayload): Promise<void> {
+  async function handleApplyReimport(preview: ReimportPreviewPayload, selection: ReimportSelection): Promise<void> {
     if (writesLocked) return;
     setIsApplyingReimport(true);
     try {
-      const updated = await applyRecipeReimport(recipe.id, { ingredients: preview.ingredients.map(({ name, quantity, unit, group, notes, order, packageSizeLabel, parsedWeightGrams, userWeightGrams, parseRaw, parseConfidence }) => ({ name, quantity, unit: unit as ReimportApplyInput["ingredients"][number]["unit"], group, notes, order, packageSizeLabel, parsedWeightGrams, userWeightGrams, parseRaw, parseConfidence })) });
+      const input: ReimportApplyInput = {
+        ...(selection.ingredients ? { ingredients: preview.ingredients.map(({ name, quantity, unit, group, notes, order, packageSizeLabel, parsedWeightGrams, userWeightGrams, parseRaw, parseConfidence }) => ({ name, quantity, unit: unit as NonNullable<ReimportApplyInput["ingredients"]>[number]["unit"], group, notes, order, packageSizeLabel, parsedWeightGrams, userWeightGrams, parseRaw, parseConfidence })) } : {}),
+        ...(selection.instructions ? { instructions: preview.instructions } : {}),
+      };
+      const updated = await applyRecipeReimport(recipe.id, input);
       queryClient.setQueryData(recipeQueryKey, updated);
       queryClient.setQueryData(recipeKeys.all, (current: RecipePayload[] | undefined) => current ? current.map((entry) => entry.id === updated.id ? updated : entry) : current);
       setShowReimportModal(false);
-      toast({ title: "Recipe ingredients updated." });
+      toast({ title: selection.ingredients && selection.instructions ? "Recipe ingredients and instructions updated." : selection.ingredients ? "Recipe ingredients updated." : "Recipe instructions updated." });
     } finally {
       setIsApplyingReimport(false);
     }

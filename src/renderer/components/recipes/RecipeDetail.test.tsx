@@ -431,7 +431,12 @@ describe("RecipeDetail duplicate draft flow", () => {
 
 describe("RecipeDetail original and gram ingredient views", () => {
   beforeEach(() => setOfflineState({ tier: "none", reachability: "online", ownership: "unsupported", snapshotReady: true, queueReady: true, pendingCount: 0 }));
-  afterEach(() => { cleanup(); updateWeightMock.mockReset(); });
+  afterEach(() => {
+    cleanup();
+    updateWeightMock.mockReset();
+    previewReimportMock.mockReset();
+    applyReimportMock.mockReset();
+  });
 
   it("shows a matching compound amount in Original, then restores converted and scaled amounts", () => {
     const recipe: RecipePayload = {
@@ -582,6 +587,36 @@ describe("RecipeDetail original and gram ingredient views", () => {
     fireEvent.change(input, { target: { value: "120" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(updateWeightMock).toHaveBeenCalledWith("recipe-1", "egg-line", 60));
+  });
+
+  it("omits unchecked re-import sections from the apply payload", async () => {
+    const recipe: RecipePayload = { ...baseRecipe, sourceUrl: "https://example.com/recipe" };
+    const preview = { ingredients: [{ name: "New", quantity: 1, unit: null, group: null, notes: null, order: 0, packageSizeLabel: null, parsedWeightGrams: null, userWeightGrams: null, parseRaw: null, parseConfidence: null, carriedUserWeight: false }], instructions: ["New step"], preservedWeights: [], droppedWeights: [], warnings: [], weightSummary: { matched: 0, unmatched: 0, preserved: 0 } };
+    previewReimportMock.mockResolvedValue(preview);
+    applyReimportMock.mockResolvedValue(recipe);
+    renderRecipeDetail({ recipe });
+    fireEvent.click(screen.getByRole("button", { name: "Re-import" }));
+    await screen.findByText("Re-imported instructions");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Instructions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Replace Selected" }));
+    await waitFor(() => expect(applyReimportMock).toHaveBeenCalledWith("recipe-1", expect.objectContaining({ ingredients: expect.any(Array) })));
+    expect(applyReimportMock.mock.calls[0]?.[1]).not.toHaveProperty("instructions");
+  });
+
+  it("omits unchecked ingredients from an instructions-only re-import", async () => {
+    const recipe: RecipePayload = { ...baseRecipe, sourceUrl: "https://example.com/recipe" };
+    const preview = { ingredients: [{ name: "New", quantity: 1, unit: null, group: null, notes: null, order: 0, packageSizeLabel: null, parsedWeightGrams: null, userWeightGrams: null, parseRaw: null, parseConfidence: null, carriedUserWeight: false }], instructions: ["New step"], preservedWeights: [], droppedWeights: [], warnings: [], weightSummary: { matched: 0, unmatched: 0, preserved: 0 } };
+    previewReimportMock.mockResolvedValue(preview);
+    applyReimportMock.mockResolvedValue(recipe);
+    renderRecipeDetail({ recipe });
+    fireEvent.click(screen.getByRole("button", { name: "Re-import" }));
+    await screen.findByText("Re-imported instructions");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Ingredients" }));
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Ingredients" })).not.toBeChecked());
+    expect(screen.getByText("Will replace instructions only.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Replace Selected" }));
+    await waitFor(() => expect(applyReimportMock).toHaveBeenCalledWith("recipe-1", expect.objectContaining({ instructions: ["New step"] })));
+    expect(applyReimportMock.mock.calls.at(-1)?.[1]).not.toHaveProperty("ingredients");
   });
 
   it("selects the inline value and restores focus to the remounted trigger on Escape and Cancel", async () => {

@@ -7,7 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Added
 
 - Recipe details, inline steps, exports, and printouts preserve compound ingredient amounts such as `1 cup + 2 tbsp` at base servings in their original units.
-- Added single-recipe re-import with a preview of refreshed ingredients and kept or removed custom weights.
+- Added single-recipe re-import that compares content before replacing ingredients, instructions, or both.
 - Added per-ingredient gram weights in recipe detail, including serving scaling and estimated weight labels.
 
 - Event canvas dish checklists can be collapsed per card or all at once, with collapse choices saved locally for each event.
@@ -16,6 +16,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Imported recipe steps now start with the source step title when the page publishes one.
 - Recipe details now default to Original units and offer a Grams view. Imported package units and package weights remain visible and convert without guessing from partial ingredient names.
 - Prevented titlebar navigation from clipping at narrow desktop widths and
   removed its horizontal jump at 1200px.

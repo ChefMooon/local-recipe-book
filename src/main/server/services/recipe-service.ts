@@ -58,7 +58,7 @@ import {
   type UpdateRecipeInput,
 } from "../schemas/recipe-schemas";
 
-type ReimportIngredientInput = ReimportApplyInput["ingredients"][number];
+type ReimportIngredientInput = NonNullable<ReimportApplyInput["ingredients"]>[number];
 type PlannedReimportIngredient = ReimportIngredientInput & { carriedUserWeight: boolean };
 
 function normalizeReimportMatchName(name: string) {
@@ -1063,6 +1063,31 @@ function parseRecipeIngredientLinesFromJsonLd(recipes: Record<string, unknown>[]
 }
 
 // Steps may be strings, HowToStep objects or HowToSections that nest them.
+function prefixStepTitle(name: unknown, steps: string[]): string[] {
+  if (typeof name !== "string" || steps.length === 0) return steps;
+
+  const cleaned = collapseWhitespace(load(name, null, false).text());
+  const truncated = /(\.\.\.|…)$/u.test(cleaned);
+  const title = cleaned.replace(/[\s:.…\-–—]+$/u, "");
+  const key = (value: string) =>
+    value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const titleKey = key(title);
+  const stepKey = key(steps[0]);
+
+  if (
+    !titleKey ||
+    /^(?:step )?\d+$/u.test(titleKey) ||
+    stepKey === titleKey ||
+    stepKey.startsWith(`${titleKey} `) ||
+    (truncated && stepKey.startsWith(titleKey))
+  ) {
+    return steps;
+  }
+
+  const separator = /[!?]$/u.test(title) ? " " : ": ";
+  return [`${title}${separator}${steps[0]}`, ...steps.slice(1)];
+}
+
 function parseInstructionsFromJsonLd(value: unknown): string[] {
   if (typeof value === "string") {
     // Some sites publish one string holding line breaks or HTML paragraphs.
@@ -1078,7 +1103,16 @@ function parseInstructionsFromJsonLd(value: unknown): string[] {
   }
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
-    return parseInstructionsFromJsonLd(record.itemListElement ?? record.text);
+    const steps = parseInstructionsFromJsonLd(record.itemListElement ?? record.text);
+    const types = Array.isArray(record["@type"])
+      ? record["@type"]
+      : [record["@type"]];
+    const typeNames = types.flatMap((type) =>
+      typeof type === "string" ? [type.split(/[/#]/).at(-1)?.toLowerCase()] : []
+    );
+    const isStep = typeNames.includes("howtostep");
+    const isUntypedStep = record["@type"] === undefined && record.itemListElement === undefined;
+    return isStep || isUntypedStep ? prefixStepTitle(record.name, steps) : steps;
   }
   return [];
 }
@@ -2414,6 +2448,7 @@ export class RecipeService {
     }));
     return {
       ingredients,
+      instructions: report.instructions.raw,
       preservedWeights: planned.preservedWeights,
       droppedWeights: planned.droppedWeights,
       warnings: report.validation.warnings,
@@ -2431,8 +2466,9 @@ export class RecipeService {
     const result = await prisma.$transaction(async (tx) => {
       const recipe = await tx.recipe.findUnique({ where: { id }, select: { id: true } });
       if (!recipe) throw new Error("Recipe not found");
-      await tx.recipeIngredient.deleteMany({ where: { recipeId: id } });
-      await tx.recipeIngredient.createMany({
+      if (validated.ingredients) {
+        await tx.recipeIngredient.deleteMany({ where: { recipeId: id } });
+        await tx.recipeIngredient.createMany({
         data: validated.ingredients.map((ingredient) => ({
           recipeId: id,
           name: ingredient.name,
@@ -2447,8 +2483,12 @@ export class RecipeService {
           parseConfidence: ingredient.parseConfidence ?? null,
           order: ingredient.order,
         })),
-      });
-      await tx.recipe.update({ where: { id }, data: { updatedAt: new Date() } });
+        });
+      }
+      await tx.recipe.update({ where: { id }, data: {
+        ...(validated.instructions ? { instructions: JSON.stringify(validated.instructions) } : {}),
+        updatedAt: new Date(),
+      } });
       const updated = await tx.recipe.findUniqueOrThrow({ where: { id }, include: includeRecipeRelations() });
       return {
         recipe: updated,

@@ -202,7 +202,10 @@ export const ReimportApplyIngredientSchema = z.object({
 });
 
 export const ReimportApplyInputSchema = z.object({
-  ingredients: z.array(ReimportApplyIngredientSchema).min(1),
+  ingredients: z.array(ReimportApplyIngredientSchema).min(1).optional(),
+  instructions: z.array(requiredTrimmedStringSchema).min(1).optional(),
+}).refine((value) => value.ingredients || value.instructions, {
+  message: "Select ingredients or instructions to replace",
 });
 
 export type UpdateIngredientWeightInput = z.infer<typeof UpdateIngredientWeightInputSchema>;
@@ -225,6 +228,7 @@ export type ReimportWeightEntry = { name: string; userWeightGrams: number; order
 export type ReimportWeightSummary = { matched: number; unmatched: number; preserved: number };
 export type ReimportPreviewPayload = {
   ingredients: ReimportPreviewIngredient[];
+  instructions: string[];
   preservedWeights: ReimportWeightEntry[];
   droppedWeights: ReimportWeightEntry[];
   warnings: string[];

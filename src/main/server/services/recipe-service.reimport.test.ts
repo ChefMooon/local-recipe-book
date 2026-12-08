@@ -53,7 +53,7 @@ describe("recipe re-import", () => {
   });
 
   it("matches exact names first, then singular forms one-to-one and reports dropped weights", () => {
-    const incoming: ReimportApplyInput["ingredients"] = [
+    const incoming: NonNullable<ReimportApplyInput["ingredients"]> = [
       { name: "red onions", quantity: 1, unit: "count", group: null, notes: null, order: 0 },
       { name: "beans", quantity: 1, unit: "can", group: null, notes: null, order: 1 },
       { name: "beans", quantity: 2, unit: "can", group: null, notes: null, order: 2 },
@@ -99,10 +99,17 @@ describe("recipe re-import", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: async () => "" }));
     const preview = await service.previewReimportFromUrl("recipe-1");
     expect(preview.ingredients[0]).toMatchObject({ name: "beans", userWeightGrams: 400, carriedUserWeight: true });
+    expect(preview.instructions).toEqual(["Simmer"]);
     expect(preview.warnings).toContain("No HTML ingredient list found; using markdown section as fallback.");
     expect(preview.preservedWeights).toEqual([{ name: "Beans", userWeightGrams: 400, order: 0 }]);
     expect(recipeIngredient.deleteMany).not.toHaveBeenCalled();
     expect(recipeIngredient.createMany).not.toHaveBeenCalled();
+
+    recipe.findUnique.mockResolvedValueOnce(makeRecipe([]));
+    execFile.mockImplementationOnce((_command: string, _args: string[], _options: unknown, callback: (error: null, result: { stdout: string; stderr: string }) => void) => callback(null, { stdout: JSON.stringify({ title: "Soup", content: "## Ingredients\n1 can beans" }), stderr: "" }));
+    const withoutSteps = await service.previewReimportFromUrl("recipe-1");
+    expect(withoutSteps.instructions).toEqual([]);
+    expect(withoutSteps.ingredients).toHaveLength(1);
 
     recipe.findUnique.mockResolvedValueOnce({ ...makeRecipe([]), sourceUrl: null });
     await expect(service.previewReimportFromUrl("recipe-1")).rejects.toThrow("valid HTTP source URL");
@@ -139,6 +146,29 @@ describe("recipe re-import", () => {
     expect(meal.update).not.toHaveBeenCalled();
     expect(meal.deleteMany).not.toHaveBeenCalled();
     expect(emitCommittedChange).toHaveBeenCalledTimes(1);
+    expect(recipe.update.mock.calls[0][0].data).not.toHaveProperty("instructions");
+  });
+
+  it("replaces instructions only, without touching ingredients or meals", async () => {
+    const service = new RecipeService();
+    recipe.findUnique.mockResolvedValue(makeRecipe([]));
+    await service.applyReimport("recipe-1", { instructions: ["Whisk", "Bake"] });
+    expect(recipeIngredient.deleteMany).not.toHaveBeenCalled();
+    expect(recipeIngredient.createMany).not.toHaveBeenCalled();
+    expect(recipe.update).toHaveBeenCalledWith({ where: { id: "recipe-1" }, data: { instructions: '["Whisk","Bake"]', updatedAt: expect.any(Date) } });
+    expect(meal.update).not.toHaveBeenCalled();
+    expect(meal.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("replaces ingredients and instructions together", async () => {
+    const service = new RecipeService();
+    recipe.findUnique.mockResolvedValue(makeRecipe([]));
+    await service.applyReimport("recipe-1", { ingredients: [{ name: "Beans", quantity: null, unit: null, group: null, notes: null, order: 0 }], instructions: ["Simmer"] });
+    expect(recipeIngredient.deleteMany).toHaveBeenCalledTimes(1);
+    expect(recipeIngredient.createMany).toHaveBeenCalledTimes(1);
+    expect(recipe.update.mock.calls[0][0].data).toMatchObject({ instructions: '["Simmer"]' });
+    expect(meal.update).not.toHaveBeenCalled();
+    expect(meal.deleteMany).not.toHaveBeenCalled();
   });
 
   it("preserves structured unitless names and explicit null weight metadata", async () => {

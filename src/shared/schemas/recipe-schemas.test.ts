@@ -202,6 +202,11 @@ describe("recipe schemas", () => {
       packageSizeLabel: null, parsedWeightGrams: null, userWeightGrams: null,
     }] }).ingredients).toHaveLength(1);
     expect(ReimportApplyInputSchema.safeParse({ ingredients: [] }).success).toBe(false);
+    expect(ReimportApplyInputSchema.safeParse({}).success).toBe(false);
+    expect(ReimportApplyInputSchema.safeParse({ instructions: [] }).success).toBe(false);
+    expect(ReimportApplyInputSchema.safeParse({ instructions: ["  "] }).success).toBe(false);
+    expect(ReimportApplyInputSchema.safeParse({ ingredients: [], instructions: ["Bake"] }).success).toBe(false);
+    expect(ReimportApplyInputSchema.parse({ instructions: [" Bake "] }).instructions).toEqual(["Bake"]);
   });
 
   it("requires rational quantity fields to be paired", () => {

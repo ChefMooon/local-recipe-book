@@ -504,10 +504,50 @@ describe("buildRecipeIngestionReport structured instructions", () => {
   });
 
   it("falls back to markdown when JSON-LD has no usable steps", () => {
-    const report = reportFor([{ "@type": "HowToStep" }]);
+    const report = reportFor([{ "@type": "HowToStep", name: "Title only" }]);
 
     expect(report.instructions.source).toBe("markdown");
     expect(report.finalRecipe.instructions).toEqual(["From markdown."]);
+  });
+
+  it("prefixes structured step titles without duplicating text or section names", () => {
+    const report = reportFor([
+      { "@type": "HowToStep", name: "Sauté &amp; stir", text: "Cook the onion." },
+      { "@type": "HowToStep", name: "Prep", text: "<strong>Prep:</strong> Heat the pan." },
+      { "@type": "HowToStep", name: "Cook it.", text: "Cook it." },
+      { "@type": "HowToStep", name: "Mix", text: "Mixture is ready." },
+      { "@type": "HowToStep", name: "Step 1", text: "Add the flour." },
+      { "@type": "HowToStep", name: "Mix wel...", text: "Mix well until smooth." },
+      {
+        "@type": "HowToSection",
+        name: "For the sauce",
+        itemListElement: [{ "@type": "HowToStep", name: "Whisk", text: "Until smooth." }],
+      },
+      {
+        "@type": "HowToStep",
+        name: "Fold",
+        text: "Combine ingredients.",
+        itemListElement: [{ "@type": "HowToStep", text: "Gently fold." }],
+      },
+    ]);
+
+    expect(report.finalRecipe.instructions).toEqual([
+      "Sauté & stir: Cook the onion.",
+      "Prep: Heat the pan.",
+      "Cook it.",
+      "Mix: Mixture is ready.",
+      "Add the flour.",
+      "Mix well until smooth.",
+      "Whisk: Until smooth.",
+      "Fold: Gently fold.",
+    ]);
+  });
+
+  it("uses bold markdown lead-ins as the fallback instruction text", () => {
+    const report = reportFor([{ "@type": "HowToStep", name: "Title only" }], "## Instructions\n- **Sauté the onion:** Cook the onion.");
+
+    expect(report.instructions.source).toBe("markdown");
+    expect(report.finalRecipe.instructions).toEqual(["Sauté the onion: Cook the onion."]);
   });
 });
 
