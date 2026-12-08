@@ -28,6 +28,7 @@ export const DEFAULT_RECIPE_EXPORT_SELECTION: RecipeExportSelection = {
 
 export type RecipeExportIngredient = {
   name: string;
+  amountLabel?: string;
   quantity: string | null;
   unit: string | null;
   approximate: boolean;
@@ -116,6 +117,7 @@ export type RecipeExportBuildInput = {
     options?: RecipeExportConversionOptions
   ) => RecipeExportQuantity;
   formatQuantity?: (quantity: number) => string;
+  compoundLabel?: (ingredient: RecipePayload["ingredients"][number]) => string | null;
 };
 
 function defaultFormatQuantity(quantity: number): string {
@@ -139,6 +141,7 @@ export function buildRecipeDocument({
   generatedAt = new Date().toISOString(),
   convertQuantity = (quantity, unit) => ({ quantity, unit, approximate: false }),
   formatQuantity = defaultFormatQuantity,
+  compoundLabel,
 }: RecipeExportBuildInput): RecipeExportDocument {
   const safeServings = Math.max(1, servings || recipe.servings || 1);
   const scale = safeServings / Math.max(1, recipe.servings || 1);
@@ -158,6 +161,7 @@ export function buildRecipeDocument({
       );
       return {
         name: ingredient.name,
+        amountLabel: unitMode === "original" && scale === 1 ? compoundLabel?.(ingredient) ?? undefined : undefined,
         quantity: converted.quantity == null ? null : converted.unit === "g" || converted.unit === "kg"
           ? defaultFormatQuantity(converted.quantity)
           : formatQuantity(converted.quantity),
@@ -263,10 +267,10 @@ function safeSourceLink(url: string): string | null {
 }
 
 function ingredientText(ingredient: RecipeExportIngredient): string {
-  const quantity = ingredient.quantity ? `${ingredient.approximate ? "~" : ""}${ingredient.quantity}` : "";
+  const quantity = ingredient.amountLabel ?? (ingredient.quantity ? `${ingredient.approximate ? "~" : ""}${ingredient.quantity}` : "");
   const packageSize = ingredient.packageSizeLabel ? `(${ingredient.packageSizeLabel})` : "";
   const estimate = ingredient.source === "density-estimate" ? "(estimate)" : "";
-  return [quantity, ingredient.unit ?? "", packageSize, ingredient.name, estimate].filter(Boolean).join(" ");
+  return [quantity, ingredient.amountLabel ? "" : ingredient.unit ?? "", packageSize, ingredient.name, estimate].filter(Boolean).join(" ");
 }
 
 function metadataEntries(document: RecipeExportDocument): Array<[string, string | number | boolean | null]> {

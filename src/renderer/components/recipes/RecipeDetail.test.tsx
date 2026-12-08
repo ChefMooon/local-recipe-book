@@ -433,6 +433,46 @@ describe("RecipeDetail original and gram ingredient views", () => {
   beforeEach(() => setOfflineState({ tier: "none", reachability: "online", ownership: "unsupported", snapshotReady: true, queueReady: true, pendingCount: 0 }));
   afterEach(() => { cleanup(); updateWeightMock.mockReset(); });
 
+  it("shows a matching compound amount in Original, then restores converted and scaled amounts", () => {
+    const recipe: RecipePayload = {
+      ...baseRecipe,
+      title: "Cake",
+      instructions: ["Whisk cake flour into the bowl."],
+      ingredients: [{
+        ...baseRecipe.ingredients[0]!,
+        name: "cake flour",
+        quantity: 1.125,
+        unit: "cup",
+        parseRaw: "1 cup + 2 tbsp cake flour",
+        parsedWeightGrams: 133,
+      }],
+    };
+    const view = renderRecipeDetail({ recipe });
+    expect(screen.getByText("1 cup + 2 tbsp cake flour")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Grams" }));
+    expect(screen.getByText("133 g cake flour")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Original" }));
+    expect(screen.getByText("1 cup + 2 tbsp cake flour")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Increase servings" }));
+    expect(screen.getByText("1.41 cup cake flour")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Decrease servings" }));
+    expect(screen.getByText("1 cup + 2 tbsp cake flour")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Annotated" }));
+    const annotationPill = screen.getByText("1 cup + 2 tbsp", { selector: "span" });
+    expect(annotationPill).toBeInTheDocument();
+    expect(annotationPill).toHaveClass("whitespace-nowrap");
+
+    view.rerenderRecipe({
+      ...recipe,
+      ingredients: [{ ...recipe.ingredients[0]!, quantity: 2 }],
+    });
+    expect(screen.getByText("2 cup cake flour")).toBeInTheDocument();
+    expect(screen.queryByText("1 cup + 2 tbsp", { selector: "span" })).not.toBeInTheDocument();
+  });
+
   it("shows preserved package sizes in Original and exact or estimated grams in Grams", () => {
     const recipe: RecipePayload = {
       ...baseRecipe, title: "Butterscotch Confetti Squares", sourceUrl: "https://example.com/recipe",

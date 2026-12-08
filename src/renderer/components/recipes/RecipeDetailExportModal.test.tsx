@@ -127,6 +127,29 @@ describe("RecipeDetailExportModal", () => {
     expect(preview?.textContent).toContain("2 cup Water");
   });
 
+  it("shows the compound ingredient label in the base original-unit preview", () => {
+    const compoundRecipe = {
+      ...recipe,
+      servings: 4,
+      ingredients: [{
+        ...recipe.ingredients[0]!,
+        quantity: 1.125,
+        unit: "cup",
+        parseRaw: "1 cup + 2 tbsp Water",
+      }],
+    } as RecipePayload;
+    render(
+      <RecipeDetailExportModal
+        iterations={[]}
+        onClose={vi.fn()}
+        recipe={compoundRecipe}
+        servings={4}
+        unitMode="original"
+      />
+    );
+    expect(document.querySelector(".recipe-document")?.textContent).toContain("1 cup + 2 tbsp Water");
+  });
+
   it("uses the existing Electron PDF capability", async () => {
     const invoke = vi.fn().mockResolvedValue({ status: "saved", filePath: "C:/recipe.pdf" });
     window.api = {

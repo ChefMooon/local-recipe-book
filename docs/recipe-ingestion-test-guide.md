@@ -117,6 +117,8 @@ Relevant code paths:
 
 Ingredient normalization preserves package units such as `bag`, `package`, `can`, `stick`, `jar`, and `bottle`. A package size written as a mass in parentheses (for example `(10 oz)` or `(10 oz size)`) or as a leading hyphenated size (`10-oz bag`) is removed from the ingredient name and stored as `packageSizeLabel` plus a line-total `parsedWeightGrams`. Package/count quantity multiplies the package weight; a mass parenthetical on a volume line, such as `1 1/4 cup (250 g) brown sugar`, is already the total line weight and does not multiply by the volume quantity. Existing mass-unit lines do not receive a second parsed weight. Non-weight parentheticals remain in `notes`. The size words `small`, `medium` and `large` are kept as a note (`2 large eggs` is `eggs` with the note `large`).
 
+Same-family volume or weight pairs written with `+` or `plus` (for example `1 cup + 2 tablespoons flour`) are stored as one quantity in the first unit. Cross-family pairs remain uncombined.
+
 Reference case: Butterscotch Confetti Squares publishes these lines:
 
 ```text

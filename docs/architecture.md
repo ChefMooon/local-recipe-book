@@ -50,6 +50,8 @@ Local Recipe Book is a local-first meal-planning Electron desktop application. T
 | Renderer     | `src/renderer/` | React pages, components, routing, API client, connection handling                          |
 | Shared       | `src/shared/`   | Shared types, Zod schemas, API path constants, config helpers                              |
 
+Ingredient measure parsing in `src/shared/ingredient-measure.ts` is shared by the server normalizer and renderer. Compound amount labels are derived from `parseRaw` when displayed and are never stored.
+
 ### Data management archive boundary
 
 Data-management archives are owned by the embedded Hono server and Electron main process. `DataManagementService` assembles domain payloads from Prisma, validates and extracts `.lrb` archives, plans merge conflicts, and performs database/photo mutations. The renderer never imports the ZIP library or reads arbitrary paths.

@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Recipe details, inline steps, exports, and printouts preserve compound ingredient amounts such as `1 cup + 2 tbsp` at base servings in their original units.
 - Added single-recipe re-import with a preview of refreshed ingredients and kept or removed custom weights.
 - Added per-ingredient gram weights in recipe detail, including serving scaling and estimated weight labels.
 
@@ -24,6 +25,10 @@ All notable changes to this project will be documented in this file.
 - Increased shared page-header eyebrow size and contrast for mobile readability.
 - Consolidated AppShell mobile navigation at the shared 768px breakpoint and
   improved its keyboard close and focus-return behavior.
+
+### Fixed
+
+- Weight pairs such as `1 lb + 2 oz` now import as one amount. Recipes imported before this fix need to be re-imported or edited manually.
 
 ## [1.3.2] - 2026-09-22
 

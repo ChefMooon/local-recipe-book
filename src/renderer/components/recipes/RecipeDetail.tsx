@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowClockwise, Star } from "@phosphor-icons/react";
 import { convertIngredient, type UnitMode } from "@/lib/recipe-units";
 import { formatFraction } from "@/lib/fractions";
+import { getCompoundAmountLabel } from "@/lib/compound-measure";
 import { annotateInstructionSteps } from "@/lib/recipe-instruction-annotations";
 import { recipeKeys } from "@/lib/query-keys";
 import { getCuisineLabel } from "@shared/api/constants";
@@ -176,14 +177,17 @@ export function RecipeDetail({
           unitMode,
           { userWeightGrams: ingredient.userWeightGrams, parsedWeightGrams: ingredient.parsedWeightGrams, packageSizeLabel: ingredient.packageSizeLabel, scale }
         );
+        const compoundAmountLabel = unitMode === "original" && scale === 1
+          ? getCompoundAmountLabel(ingredient)
+          : null;
         const quantityPart =
           converted.quantity != null
             ? `${converted.approximate ? "~" : ""}${converted.unit === "g" || converted.unit === "kg" ? String(converted.quantity) : formatFraction(converted.quantity)}`
             : "";
-        const amountText = quantityPart
+        const amountText = compoundAmountLabel ?? (quantityPart
           ? [quantityPart, converted.unit ?? ""].filter(Boolean).join(" ")
-          : null;
-        const display = [quantityPart, converted.unit ?? "", converted.packageSizeLabel ? `(${converted.packageSizeLabel})` : "", ingredient.name]
+          : null);
+        const display = [compoundAmountLabel ?? quantityPart, compoundAmountLabel ? "" : converted.unit ?? "", converted.packageSizeLabel ? `(${converted.packageSizeLabel})` : "", ingredient.name]
           .filter(Boolean)
           .join(" ");
 
@@ -648,7 +652,7 @@ export function RecipeDetail({
                     return (
                       <span key={`${part.ingredientId}-${partIndex}`}>
                         {part.text}
-                        <span className="ml-1 rounded-full bg-green/10 px-1.5 py-0.5 text-sm font-semibold text-green">
+                        <span className="ml-1 whitespace-nowrap rounded-full bg-green/10 px-1.5 py-0.5 text-sm font-semibold text-green">
                           {part.amountText}
                         </span>
                       </span>

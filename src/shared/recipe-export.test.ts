@@ -175,4 +175,29 @@ describe("recipe export document", () => {
     expect(lines[1]).toMatchObject({ quantity: "283", unit: "g", approximate: false });
     expect(formatRecipeAsMarkdown(document)).toContain("~57 g butter \\(estimate\\)");
   });
+
+  it("uses compound labels for base original-unit display without changing CSV fields", () => {
+    const compoundRecipe = {
+      ...recipe,
+      ingredients: [{
+        ...recipe.ingredients[0]!,
+        quantity: 1.125,
+        unit: "cup",
+        parseRaw: "1 cup + 2 tbsp Flour",
+      }],
+    } as RecipePayload;
+    const compoundLabel = () => "1 cup + 2 tbsp";
+    const document = buildRecipeDocument({ recipe: compoundRecipe, servings: 4, unitMode: "original", compoundLabel });
+    expect(formatRecipeAsHtml(document)).toContain("1 cup + 2 tbsp Flour");
+    expect(formatRecipeAsMarkdown(document)).toContain("1 cup \\+ 2 tbsp Flour");
+    expect(formatRecipeAsCsv(document)).toContain("ingredients,ingredient,,,Dry,1.13,cup");
+    expect(document.ingredients?.[0]?.ingredients[0]).toMatchObject({ quantity: "1.13", unit: "cup", amountLabel: "1 cup + 2 tbsp" });
+
+    const scaled = buildRecipeDocument({ recipe: compoundRecipe, servings: 8, unitMode: "original", compoundLabel });
+    const converted = buildRecipeDocument({ recipe: compoundRecipe, servings: 4, unitMode: "grams", compoundLabel });
+    const noCallback = buildRecipeDocument({ recipe: compoundRecipe, servings: 4, unitMode: "original" });
+    expect(scaled.ingredients?.[0]?.ingredients[0]?.amountLabel).toBeUndefined();
+    expect(converted.ingredients?.[0]?.ingredients[0]?.amountLabel).toBeUndefined();
+    expect(noCallback.ingredients?.[0]?.ingredients[0]?.amountLabel).toBeUndefined();
+  });
 });

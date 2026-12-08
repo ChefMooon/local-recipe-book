@@ -36,6 +36,26 @@ describe("normalizeIngredient", () => {
     expect(normalizeIngredient("1 1/4 cup (250 g) brown sugar")).toMatchObject({ name: "brown sugar", quantity: 1.25, unit: "cup", packageSizeLabel: null, parsedWeightGrams: 250, notes: null, confidence: "high" });
   });
 
+  it.each(["1 lb + 2 oz flour", "1 lb plus 2 ounces flour"])("combines same-family weight measures in %s", (raw) => {
+    expect(normalizeIngredient(raw)).toMatchObject({ name: "flour", quantity: 1.125, unit: "lb", parsedWeightGrams: null, confidence: "high" });
+  });
+
+  it("keeps an inline weight when combining a volume measure", () => {
+    expect(normalizeIngredient("1 cup + 2 Tablespoons (133g) cake flour")).toMatchObject({ name: "cake flour", quantity: 1.125, unit: "cup", parsedWeightGrams: 133, confidence: "high" });
+  });
+
+  it("does not combine cross-family measures", () => {
+    expect(normalizeIngredient("8 oz + 2 tbsp cream")).toMatchObject({ quantity: 8, unit: "oz", confidence: "high" });
+  });
+
+  it("partially combines the first two measures of a three-part line", () => {
+    expect(normalizeIngredient("1 cup + 2 tbsp + 1 tsp flour")).toMatchObject({ quantity: 1.125, unit: "cup", name: "+ 1 tsp flour", confidence: "high" });
+  });
+
+  it("uses the low value of a ranged second measure and preserves its inline weight", () => {
+    expect(normalizeIngredient("1 cup + 1-2 tbsp (133g) cake flour")).toMatchObject({ quantity: 1.063, unit: "cup", name: "cake flour", parsedWeightGrams: 133, confidence: "high" });
+  });
+
   it("leaves plain counts without a weight", () => {
     expect(normalizeIngredient("2 eggs")).toMatchObject({ name: "eggs", quantity: 2, unit: null, parsedWeightGrams: null, packageSizeLabel: null, confidence: "high" });
   });

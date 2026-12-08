@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { downloadBlob } from "@/lib/download";
 import { convertIngredient, type UnitMode } from "@/lib/recipe-units";
 import { formatFraction } from "@/lib/fractions";
+import { getCompoundAmountLabel } from "@/lib/compound-measure";
 import { getPlatform } from "@/lib/platform";
 import type { RecipeIterationPayload, RecipePayload } from "@/lib/api";
 import { useOfflineLock } from "@/lib/offline/use-offline";
@@ -136,6 +137,7 @@ export function RecipeDetailExportModal({
         convertQuantity: (quantity, unit, name, mode, options) =>
           convertIngredient(quantity, unit, name, mode as UnitMode, options),
         formatQuantity: formatFraction,
+        compoundLabel: getCompoundAmountLabel,
       }),
     [iterations, recipe, selection, servings, unitMode]
   );
