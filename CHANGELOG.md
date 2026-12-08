@@ -29,6 +29,7 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 
 - Weight pairs such as `1 lb + 2 oz` now import as one amount. Recipes imported before this fix need to be re-imported or edited manually.
+- Centered the minus and plus icons in the recipe servings buttons.
 
 ## [1.3.2] - 2026-09-22
 

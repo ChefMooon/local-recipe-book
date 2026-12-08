@@ -24,7 +24,7 @@ export function ServingsScaler(props: ServingsScalerProps) {
       <div className="flex items-center gap-2">
         <Tooltip>
           <TooltipTrigger asChild>
-            <button aria-label="Decrease servings" className="h-8 w-8 rounded-[8px] border border-cream-dark bg-cream text-sm font-bold text-text transition-colors hover:border-green-light hover:text-green" onClick={() => props.onServingsChange(Math.max(1, props.servings - 1))} type="button">
+            <button aria-label="Decrease servings" className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-cream-dark bg-cream text-sm font-bold text-text transition-colors hover:border-green-light hover:text-green" onClick={() => props.onServingsChange(Math.max(1, props.servings - 1))} type="button">
               <VisualIcon aria-hidden="true" icon={Minus} size={14} />
             </button>
           </TooltipTrigger>
@@ -41,7 +41,7 @@ export function ServingsScaler(props: ServingsScalerProps) {
         />
         <Tooltip>
           <TooltipTrigger asChild>
-            <button aria-label="Increase servings" className="h-8 w-8 rounded-[8px] border border-cream-dark bg-cream text-sm font-bold text-text transition-colors hover:border-green-light hover:text-green" onClick={() => props.onServingsChange(props.servings + 1)} type="button">
+            <button aria-label="Increase servings" className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-cream-dark bg-cream text-sm font-bold text-text transition-colors hover:border-green-light hover:text-green" onClick={() => props.onServingsChange(props.servings + 1)} type="button">
               <VisualIcon aria-hidden="true" icon={Plus} size={14} />
             </button>
           </TooltipTrigger>
