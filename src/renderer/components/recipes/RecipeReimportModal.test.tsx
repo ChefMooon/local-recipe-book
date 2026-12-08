@@ -26,6 +26,7 @@ describe("RecipeReimportModal", () => {
     previewMock.mockResolvedValue(preview);
     render(<RecipeReimportModal recipe={recipe} open writesLocked={false} onClose={vi.fn()} onApply={applyMock} />);
     expect(screen.getByRole("status")).toHaveTextContent("Fetching latest recipe");
+    expect(screen.getByText("Choose what to replace with the latest version from example.com.")).toBeInTheDocument();
     expect(await screen.findByText("Re-imported ingredients")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Ingredients" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Instructions" })).toBeChecked();
@@ -37,6 +38,63 @@ describe("RecipeReimportModal", () => {
     expect(screen.getByText("Meal plans, ratings, last-made history, and cook notes will stay unchanged.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Replace Selected" }));
     await waitFor(() => expect(applyMock).toHaveBeenCalledWith(preview, { ingredients: true, instructions: true }));
+  });
+
+  it("collapses exact matches and offers only an enabled Close action", async () => {
+    const onClose = vi.fn();
+    previewMock.mockResolvedValue({ ...preview, ingredients: [{ ...preview.ingredients[0], name: "Old ingredient", quantity: 1, unit: "cup", packageSizeLabel: null, parsedWeightGrams: null, userWeightGrams: 20, carriedUserWeight: true }], instructions: ["Saved   step"] });
+    render(<RecipeReimportModal recipe={recipe} open writesLocked onClose={onClose} onApply={applyMock} />);
+    expect(await screen.findByText("Already matches the source. Nothing to replace.")).toBeInTheDocument();
+    expect(screen.getByText("Compared with the latest version from example.com.")).toBeInTheDocument();
+    expect(screen.getAllByText("Matches the source.")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Replace Selected" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+    const ingredientToggle = screen.getByRole("button", { name: "Show comparison for Ingredients" });
+    const instructionToggle = screen.getByRole("button", { name: "Show comparison for Instructions" });
+    expect(ingredientToggle).toHaveAttribute("aria-expanded", "false");
+    expect(ingredientToggle).toHaveAttribute("aria-controls", "ingredients-comparison");
+    expect(instructionToggle).toHaveAttribute("aria-expanded", "false");
+    expect(instructionToggle).toHaveAttribute("aria-controls", "instructions-comparison");
+    expect(document.getElementById("ingredients-comparison")).toBeNull();
+    expect(document.getElementById("instructions-comparison")).toBeNull();
+    fireEvent.click(ingredientToggle);
+    expect(screen.getByRole("button", { name: "Hide comparison for Ingredients" })).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById("ingredients-comparison")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Hide comparison for Ingredients" }));
+    expect(screen.getByRole("button", { name: "Show comparison for Ingredients" })).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(instructionToggle);
+    expect(screen.getByRole("button", { name: "Hide comparison for Instructions" })).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById("instructions-comparison")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Hide comparison for Instructions" }));
+    expect(screen.getByRole("button", { name: "Show comparison for Instructions" })).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(applyMock).not.toHaveBeenCalled();
+  });
+
+  it("only selects the differing section when the other section matches", async () => {
+    previewMock.mockResolvedValue({ ...preview, instructions: ["Saved step"] });
+    render(<RecipeReimportModal recipe={recipe} open writesLocked={false} onClose={vi.fn()} onApply={applyMock} />);
+    expect(await screen.findByText("Matches the source.")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Ingredients" })).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: "Instructions" })).not.toBeInTheDocument();
+    expect(screen.getByText("Choose what to replace with the latest version from example.com.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show comparison for Ingredients" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Replace Selected" }));
+    await waitFor(() => expect(applyMock).toHaveBeenCalledWith(expect.anything(), { ingredients: true, instructions: false }));
+  });
+
+  it("shows an up-to-date footer when one section matches and the other is unavailable", async () => {
+    const unavailablePreview = { ...preview, instructions: ["Saved step"], ingredients: [] };
+    previewMock.mockResolvedValue(unavailablePreview);
+    render(<RecipeReimportModal recipe={recipe} open writesLocked={false} onClose={vi.fn()} onApply={applyMock} />);
+    expect(await screen.findByText("No ingredients were found on the source page. Your saved ingredients will stay.")).toBeInTheDocument();
+    expect(screen.getByText("Already matches the source. Nothing to replace.")).toBeInTheDocument();
+    expect(screen.getByText("Compared with the latest version from example.com.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Show comparison for Ingredients" })).not.toBeInTheDocument();
+    expect(screen.getByText("Current ingredients")).toBeInTheDocument();
   });
 
   it.each([
@@ -94,6 +152,14 @@ describe("RecipeReimportModal", () => {
     expect(screen.getByText("Parser warning")).toBeInTheDocument();
   });
 
+  it("keeps parser warnings visible while matching comparisons are collapsed", async () => {
+    previewMock.mockResolvedValue({ ...preview, ingredients: [{ ...preview.ingredients[0], name: "Old ingredient", quantity: 1, unit: "cup", packageSizeLabel: null, parsedWeightGrams: null, userWeightGrams: 20, carriedUserWeight: true }] });
+    render(<RecipeReimportModal recipe={recipe} open writesLocked={false} onClose={vi.fn()} onApply={applyMock} />);
+    expect(await screen.findByText("Matches the source.")).toBeInTheDocument();
+    expect(screen.queryByText("Current ingredients")).not.toBeInTheDocument();
+    expect(screen.getByText("Parser warning")).toBeInTheDocument();
+  });
+
   it("keeps the dialog open throughout an apply even if writes become locked", async () => {
     previewMock.mockResolvedValue(preview);
     const onClose = vi.fn();
@@ -141,6 +207,7 @@ describe("RecipeReimportModal", () => {
     previewMock.mockRejectedValueOnce(new Error("network unavailable")).mockResolvedValueOnce(preview);
     render(<RecipeReimportModal recipe={recipe} open writesLocked={false} onClose={vi.fn()} onApply={applyMock} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not fetch the latest recipe. network unavailable");
+    expect(screen.getByText("Choose what to replace with the latest version from example.com.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
     expect(await screen.findByText("Current ingredients")).toBeInTheDocument();
     expect(previewMock).toHaveBeenCalledTimes(2);
@@ -167,10 +234,17 @@ describe("RecipeReimportModal", () => {
     expect(await screen.findByText("Current ingredients")).toBeInTheDocument();
   });
 
-  it("prevents replacement when the source returns no ingredients", async () => {
+  it("shows nothing to replace when both source sections are unavailable, even while writes are locked", async () => {
     previewMock.mockResolvedValue({ ...preview, ingredients: [], instructions: [] });
-    render(<RecipeReimportModal recipe={recipe} open writesLocked={false} onClose={vi.fn()} onApply={applyMock} />);
+    render(<RecipeReimportModal recipe={recipe} open writesLocked onClose={vi.fn()} onApply={applyMock} />);
     expect(await screen.findByText("No ingredients were found on the source page. Your saved ingredients will stay.")).toBeInTheDocument();
+    expect(screen.getByText("No steps were found on the source page. Your saved steps will stay.")).toBeInTheDocument();
+    expect(screen.getByText("Choose what to replace with the latest version from example.com.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show comparison for Ingredients" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show comparison for Instructions" })).not.toBeInTheDocument();
+    expect(screen.getByText("Current ingredients")).toBeInTheDocument();
+    expect(screen.getByText("Current instructions")).toBeInTheDocument();
+    expect(screen.getByText("Nothing to replace. Your saved recipe has not been changed.")).toBeInTheDocument();
     const button = screen.getByRole("button", { name: "Replace Selected" });
     expect(button).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(button);
