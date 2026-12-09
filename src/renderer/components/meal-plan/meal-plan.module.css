@@ -1632,11 +1632,11 @@
 }
 
 .weekProfileChip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   max-width: 100%;
-  margin-top: 0.45rem;
+  width: fit-content;
+  min-width: 0;
+  margin: 0.45rem auto 0;
   padding: 0.22rem 0.5rem;
   border: 1px solid var(--profile-accent, var(--border));
   border-radius: 999px;
@@ -1647,8 +1647,9 @@
   letter-spacing: 0.05em;
   line-height: 1.2;
   text-transform: uppercase;
-  overflow-wrap: anywhere;
-  white-space: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--profile-accent, var(--border)) 16%, transparent);
 }
 
@@ -1858,6 +1859,12 @@
     padding: 0.52rem 0.35rem 0.45rem;
   }
 
+  .weekProfileChip {
+    font-size: 0.75rem;
+    letter-spacing: 0.03em;
+    padding: 0.18rem 0.4rem;
+  }
+
   .weekSlotCell {
     min-height: 82px;
     padding: 0.45rem;
@@ -1882,6 +1889,13 @@
   .weekBoardCorner,
   .weekTypeCell {
     padding: 0.52rem 0.4rem;
+  }
+
+  .weekProfileChip {
+    font-size: 0.7rem;
+    letter-spacing: 0.02em;
+    padding: 0.16rem 0.34rem;
+    margin-top: 0.3rem;
   }
 
   .weekTypeLabel {

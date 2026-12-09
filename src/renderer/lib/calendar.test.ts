@@ -11,6 +11,8 @@ import {
   getMealRenderKey,
   getNextSlotSortOrder,
   getSortedSlotMeals,
+  getMealTypeProfileContexts,
+  hasMultipleProfiles,
   hasMealPlanDragTypes,
   insertMealIdRelative,
   isMealInSlot,
@@ -72,6 +74,28 @@ function makeEditableMeal(overrides: Partial<EditableMeal> = {}): EditableMeal {
 }
 
 describe("calendar helpers", () => {
+  it("reports whether calendar contexts span multiple profiles", () => {
+    expect(hasMultipleProfiles([])).toBe(false);
+
+    expect(
+      hasMultipleProfiles(
+        getMealTypeProfileContexts(
+          [new Date(2026, 3, 1), new Date(2026, 3, 10)],
+          [defaultProfile]
+        )
+      )
+    ).toBe(false);
+
+    expect(
+      hasMultipleProfiles(
+        getMealTypeProfileContexts(
+          [new Date(2026, 3, 10), new Date(2026, 3, 16)],
+          [defaultProfile, rangedProfile]
+        )
+      )
+    ).toBe(true);
+  });
+
   it("exports the meal-plan drag MIME type and recognizes supported drag types", () => {
     expect(MEAL_PLAN_DRAG_MIME_TYPE).toBe(
       "application/x-local-recipe-book-meal-plan-drag"

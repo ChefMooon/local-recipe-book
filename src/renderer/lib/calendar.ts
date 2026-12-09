@@ -488,6 +488,10 @@ export function getMealTypeProfileContexts(
   return dates.map((date) => getMealTypeProfileContext(date, profiles));
 }
 
+export function hasMultipleProfiles(contexts: MealTypeProfileContext[]): boolean {
+  return new Set(contexts.map((context) => context.profile.id)).size > 1;
+}
+
 export function eachDayInRange(from: Date, to: Date) {
   const dates: Date[] = [];
   const current = normalizeMealDate(from);

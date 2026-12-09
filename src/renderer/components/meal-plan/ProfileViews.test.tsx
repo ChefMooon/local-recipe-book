@@ -349,7 +349,7 @@ describe("profile-aware meal plan views", () => {
   });
 
   it("renders mixed-profile week headers and unavailable slots", () => {
-    render(
+    const { container } = render(
       <WeekView
         onDuplicateMeal={vi.fn()}
         onOpenSlotManager={vi.fn()}
@@ -366,6 +366,9 @@ describe("profile-aware meal plan views", () => {
     expect(screen.getAllByText("Weekend").length).toBeGreaterThan(0);
     expect(screen.getByText("Brunch")).toBeTruthy();
     expect(screen.getAllByText("Not in profile").length).toBeGreaterThan(0);
+    const weekChips = container.querySelectorAll(`.${styles.weekProfileChip}`);
+    expect(weekChips).toHaveLength(7);
+    expect(Array.from(weekChips).every((chip) => chip.hasAttribute("title"))).toBe(true);
 
     const weekendChip = screen
       .getAllByText("Weekend")
@@ -375,6 +378,29 @@ describe("profile-aware meal plan views", () => {
     expect(
       (weekendChip as HTMLElement).style.getPropertyValue("--profile-accent")
     ).toBe("#A85774");
+  });
+
+  it("hides profile chips for a single-profile week while preserving accessible details and accents", () => {
+    const { container } = render(
+      <WeekView
+        onDuplicateMeal={vi.fn()}
+        onOpenSlotManager={vi.fn()}
+        date={new Date("2026-04-22T12:00:00")}
+        meals={[]}
+        mealTypeProfiles={[defaultProfile]}
+        setDate={vi.fn()}
+        onEdit={vi.fn()}
+        onDropPayload={vi.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    expect(container.querySelectorAll(`.${styles.weekProfileChip}`)).toHaveLength(0);
+    expect(container.querySelectorAll(`.${styles.weekDayHeaderAccent}`)).toHaveLength(7);
+    expect(container.querySelectorAll(".sr-only")).toHaveLength(7);
+    expect(container.querySelectorAll(".sr-only")[0]).toHaveTextContent(
+      "Everyday planning"
+    );
+    expect(container.textContent).not.toContain("Default");
   });
 
   it("renders configured custom meal-type names in the shared week rows", () => {
@@ -393,7 +419,7 @@ describe("profile-aware meal plan views", () => {
 
     expect(screen.getByText("Sunrise")).toHaveClass(styles.weekTypeLabel);
     expect(screen.getByText("Supper")).toHaveClass(styles.weekTypeLabel);
-    expect(screen.getAllByText("Default").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Default")).toBeNull();
   });
 
   it("uses meal-type tinting without a left color bar in day and week views", () => {
@@ -466,6 +492,39 @@ describe("profile-aware meal plan views", () => {
     expect(screen.getByText("Profile starts on this day")).toBeTruthy();
     expect(screen.getByText("No meals planned.")).toBeTruthy();
     expect(screen.getByText("Brunch")).toBeTruthy();
+  });
+
+  it("hides month profile marker text when the month uses one profile", () => {
+    const { container } = render(
+      <MonthView
+        date={new Date("2026-04-17T12:00:00")}
+        meals={[]}
+        mealTypeProfiles={[defaultProfile]}
+        setDate={vi.fn()}
+        onEdit={vi.fn()}
+      />
+    );
+
+    const markers = container.querySelectorAll(`.${styles.monthProfileMarker}`);
+    expect(markers).toHaveLength(30);
+    expect(Array.from(markers).every((marker) => marker.textContent === "")).toBe(true);
+  });
+
+  it("shows month profile marker text when profiles change mid-month", () => {
+    const { container } = render(
+      <MonthView
+        date={new Date("2026-04-17T12:00:00")}
+        meals={[]}
+        mealTypeProfiles={[defaultProfile, weekendProfile]}
+        setDate={vi.fn()}
+        onEdit={vi.fn()}
+      />
+    );
+
+    const markers = Array.from(
+      container.querySelectorAll(`.${styles.monthProfileMarker}`)
+    );
+    expect(markers.find((marker) => marker.textContent === "Weekend")).toBeTruthy();
   });
 
   it("marks the selected month day while its popover is open", () => {

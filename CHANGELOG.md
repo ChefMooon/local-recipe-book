@@ -16,6 +16,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Meal plan Week and Month views hide the profile label when every visible day uses the same profile, and the Week profile chip no longer wraps on narrow screens.
 - Re-import now skips recipe sections that already match the source and lets you expand comparisons when needed.
 - Imported recipe steps now start with the source step title when the page publishes one.
 - Recipe details now default to Original units and offer a Grams view. Imported package units and package weights remain visible and convert without guessing from partial ingredient names.

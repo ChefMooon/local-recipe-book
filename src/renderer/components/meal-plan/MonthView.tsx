@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { X } from "@phosphor-icons/react";
 
 import {
@@ -8,6 +8,7 @@ import {
   formatMealTypeProfileRange,
   getMealRenderKey,
   getMealTypeProfileContext,
+  hasMultipleProfiles,
   getMealTypeOrder,
   getTypeConfig,
   isProfileMuted,
@@ -81,6 +82,18 @@ export function MonthView({
   const startOffset = (firstDay.getDay() + 6) % 7;
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+  const showProfileMarkers = useMemo(
+    () =>
+      hasMultipleProfiles(
+        Array.from({ length: daysInMonth }, (_, index) =>
+          getMealTypeProfileContext(
+            new Date(year, month, index + 1),
+            mealTypeProfiles
+          )
+        )
+      ),
+    [year, month, daysInMonth, mealTypeProfiles]
+  );
 
   const prevMonth = () => setDate(shiftCalendarMonths(date, -1));
 
@@ -271,7 +284,7 @@ export function MonthView({
                 className={styles.monthProfileMarker}
                 style={{ color: profileContext.accentColor }}
               >
-                {profileContext.isProfileStart ? profileContext.profile.name : ""}
+                {showProfileMarkers && profileContext.isProfileStart ? profileContext.profile.name : ""}
               </span>
               <div className={styles.monthDots}>
                 {getMealTypeOrder(mealTypes).map((type) => {

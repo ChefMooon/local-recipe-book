@@ -25,6 +25,7 @@ import {
   hasMealPlanDragTypes,
   getMealTypeProfileContext,
   getMealTypeProfileContexts,
+  hasMultipleProfiles,
   isProfileMuted,
   getTypeConfig,
   mergeMealTypeDefinitions,
@@ -274,6 +275,7 @@ export function WeekView({
     () => getMealTypeProfileContexts(days, mealTypeProfiles),
     [days, mealTypeProfiles]
   );
+  const showProfileChip = hasMultipleProfiles(dayProfileContexts);
   const navigationProfileContext = getMealTypeProfileContext(
     date,
     mealTypeProfiles
@@ -768,23 +770,32 @@ export function WeekView({
                     >
                       {day.getDate()}
                     </span>
-                    <span
-                      className={styles.weekProfileChip}
-                      style={
-                        {
-                          "--profile-accent": profileContext.accentColor,
-                        } as CSSProperties
-                      }
-                    >
-                      {profileContext.profile.name}
-                      {profileContext.rangeLabel ||
+                    {showProfileChip ? (
+                      <span
+                        className={styles.weekProfileChip}
+                        title={profileContext.profile.name}
+                        style={
+                          {
+                            "--profile-accent": profileContext.accentColor,
+                          } as CSSProperties
+                        }
+                      >
+                        {profileContext.profile.name}
+                        {profileContext.rangeLabel ||
+                        profileContext.profile.description ? (
+                          <span className="sr-only">
+                            {profileContext.rangeLabel ??
+                              profileContext.profile.description}
+                          </span>
+                        ) : null}
+                      </span>
+                    ) : profileContext.rangeLabel ||
                       profileContext.profile.description ? (
-                        <span className="sr-only">
-                          {profileContext.rangeLabel ??
-                            profileContext.profile.description}
-                        </span>
-                      ) : null}
-                    </span>
+                      <span className="sr-only">
+                        {profileContext.rangeLabel ??
+                          profileContext.profile.description}
+                      </span>
+                    ) : null}
                     {onOpenEvent
                       ? (() => {
                           const reminders = getReminderEntriesForDate(
