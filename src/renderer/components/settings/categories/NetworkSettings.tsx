@@ -1,5 +1,6 @@
 import { Suspense, useId, type ElementType } from "react";
 
+import { HTTPS_SETUP_ENABLED } from "@shared/config/public-base-url";
 import { Button } from "@/components/ui/button";
 import type { LanStatus, PairingCodeResult } from "@/lib/platform";
 
@@ -281,36 +282,38 @@ export function NetworkSettings({
                   />
                 )}
               </div>
-              <div className={styles.fieldGroup} style={{ marginTop: "1rem" }}>
-                <label className={styles.fieldLabel} htmlFor="lan-public-base-url">
-                  Public HTTPS address (optional)
-                </label>
-                <input
-                  aria-describedby="lan-public-base-url-hint"
-                  className={styles.select}
-                  id="lan-public-base-url"
-                  type="text"
-                  value={lanPublicBaseUrlDraft}
-                  onChange={(event) => onPublicBaseUrlChange(event.target.value)}
-                  placeholder="https://my-pc.example.ts.net"
-                />
-                <p className={styles.fieldHint} id="lan-public-base-url-hint">
-                  Full https address of a proxy that serves this app and its /api
-                  on one address. Required for offline shopping. See the
-                  Tailscale HTTPS setup guide.
-                </p>
-                {lanPublicBaseUrlError ? (
-                  <p className={styles.fieldHint} role="alert">
-                    {lanPublicBaseUrlError}
+              {HTTPS_SETUP_ENABLED && (
+                <div className={styles.fieldGroup} style={{ marginTop: "1rem" }}>
+                  <label className={styles.fieldLabel} htmlFor="lan-public-base-url">
+                    Public HTTPS address (optional)
+                  </label>
+                  <input
+                    aria-describedby="lan-public-base-url-hint"
+                    className={styles.select}
+                    id="lan-public-base-url"
+                    type="text"
+                    value={lanPublicBaseUrlDraft}
+                    onChange={(event) => onPublicBaseUrlChange(event.target.value)}
+                    placeholder="https://my-pc.example.ts.net"
+                  />
+                  <p className={styles.fieldHint} id="lan-public-base-url-hint">
+                    Full https address of a proxy that serves this app and its /api
+                    on one address. Required for offline shopping. See the
+                    Tailscale HTTPS setup guide.
                   </p>
-                ) : null}
-                <p className={styles.fieldHint}>
-                  Offline shopping (editing grocery lists without a connection)
-                  only works over the HTTPS setup. Over plain LAN HTTP the app
-                  is read-only when the server is unreachable.
-                </p>
-              </div>
-              {lanStatus?.publicBaseUrl ? (
+                  {lanPublicBaseUrlError ? (
+                    <p className={styles.fieldHint} role="alert">
+                      {lanPublicBaseUrlError}
+                    </p>
+                  ) : null}
+                  <p className={styles.fieldHint}>
+                    Offline shopping (editing grocery lists without a connection)
+                    only works over the HTTPS setup. Over plain LAN HTTP the app
+                    is read-only when the server is unreachable.
+                  </p>
+                </div>
+              )}
+              {HTTPS_SETUP_ENABLED && lanStatus?.publicBaseUrl ? (
                 <div className={styles.fieldGroup} style={{ marginTop: "1rem" }}>
                   <label className={styles.fieldLabel} htmlFor="lan-link-type">
                     Link type

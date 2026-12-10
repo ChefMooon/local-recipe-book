@@ -76,7 +76,7 @@ describe("ConnectionBanner", () => {
       />
     );
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "read-only. Offline shopping needs the HTTPS setup."
+      "read-only."
     );
     rerender(
       <ConnectionBanner

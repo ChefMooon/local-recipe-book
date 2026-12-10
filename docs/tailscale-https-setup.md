@@ -1,3 +1,5 @@
+> This feature is turned off by `HTTPS_SETUP_ENABLED` and is not available in released builds.
+
 # Tailscale HTTPS Setup for Offline Shopping
 
 This guide sets up a trusted HTTPS address for the browser/PWA client so the installed app can launch offline, show a saved snapshot, and keep editing grocery lists while the server is unreachable. It assumes Tailscale is installed and both the server PC and the phone are on the same tailnet.

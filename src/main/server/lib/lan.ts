@@ -2,7 +2,7 @@ import { createConnection } from "node:net";
 import { networkInterfaces } from "node:os";
 
 import { resolveEffectiveRuntimeConfig } from "../../../shared/config/runtime-config";
-import { normalizePublicBaseUrl } from "../../../shared/config/public-base-url";
+import { HTTPS_SETUP_ENABLED, normalizePublicBaseUrl } from "../../../shared/config/public-base-url";
 import { getSetting } from "../../settings/store";
 
 export const LOOPBACK_HOST = "127.0.0.1";
@@ -128,7 +128,7 @@ export function resolveLanRuntimeSettings(apiPortFallback: number): LanRuntimeSe
     buildOrigin(webAdvertisedHost, webPort),
   ];
   const publicBaseUrlResult = normalizePublicBaseUrl(settings.lan_public_base_url);
-  const publicBaseUrl = publicBaseUrlResult.ok && publicBaseUrlResult.value
+  const publicBaseUrl = HTTPS_SETUP_ENABLED && publicBaseUrlResult.ok && publicBaseUrlResult.value
     ? publicBaseUrlResult.value
     : null;
 

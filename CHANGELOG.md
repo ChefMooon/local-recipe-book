@@ -6,6 +6,12 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Schedule recurring meals with options for editing or deleting a series and undoing changes.
+- Plan multi-dish events on a dependency canvas, track dish steps and progress, and add event notes.
+- Browser clients can view cached recipes, grocery lists, meal plans and prep lists read-only when the server is unreachable.
+- Update notifications show structured What's New notes with safely rendered Markdown.
+- Recipe imports read published servings, preparation times and cuisine when available.
+
 - Recipe details, inline steps, exports, and printouts preserve compound ingredient amounts such as `1 cup + 2 tbsp` at base servings in their original units.
 - Added single-recipe re-import that compares content before replacing ingredients, instructions, or both.
 - Added per-ingredient gram weights in recipe detail, including serving scaling and estimated weight labels.
@@ -15,6 +21,10 @@ All notable changes to this project will be documented in this file.
 - Event plans now support plain-text notes that save automatically when you leave the editor.
 
 ### Changed
+
+- Redesigned the meal bank drawer and added undo for meal-plan actions.
+- Grocery lists prioritize incomplete lists and newer entries.
+- Updated desktop and PWA icons.
 
 - Meal plan Week and Month views hide the profile label when every visible day uses the same profile, and the Week profile chip no longer wraps on narrow screens.
 - Re-import now skips recipe sections that already match the source and lets you expand comparisons when needed.
@@ -30,6 +40,10 @@ All notable changes to this project will be documented in this file.
   improved its keyboard close and focus-return behavior.
 
 ### Fixed
+
+- Recipe imports can use structured data when fetching the page is blocked.
+- Recipes can be linked to unnamed meals, and the linked meal editor scrolls correctly.
+- Modal focus and server-backed input caret positions remain stable across updates.
 
 - Weight pairs such as `1 lb + 2 oz` now import as one amount. Recipes imported before this fix need to be re-imported or edited manually.
 - Centered the minus and plus icons in the recipe servings buttons.

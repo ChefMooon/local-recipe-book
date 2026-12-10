@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const feature = vi.hoisted(() => ({ enabled: true }));
+vi.mock("../../../shared/config/public-base-url", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../../shared/config/public-base-url")>(),
+  get HTTPS_SETUP_ENABLED() { return feature.enabled; },
+}));
+
 const { mockGetSetting, mockNetworkInterfaces } = vi.hoisted(() => ({
   mockGetSetting: vi.fn<(key: string) => unknown>(),
   mockNetworkInterfaces: vi.fn(),
@@ -17,6 +23,7 @@ import { resolveLanRuntimeSettings } from "./lan";
 
 describe("resolveLanRuntimeSettings", () => {
   beforeEach(() => {
+    feature.enabled = true;
     mockGetSetting.mockReset();
     mockNetworkInterfaces.mockReset();
 
@@ -108,6 +115,14 @@ describe("resolveLanRuntimeSettings", () => {
     expect(settings.publicBaseUrl).toBe("https://book.example");
     expect(settings.allowedOrigins).toContain("https://book.example");
     expect(settings.allowedOrigins).toContain("https://extra.example");
+  });
+
+  it("ignores a saved public URL while the feature is disabled", () => {
+    feature.enabled = false;
+    mockGetSetting.mockImplementation((key: string) => key === "lan_public_base_url" ? "https://book.example" : undefined);
+    const settings = resolveLanRuntimeSettings(3001);
+    expect(settings.publicBaseUrl).toBeNull();
+    expect(settings.allowedOrigins).not.toContain("https://book.example");
   });
 
   it("keeps public URL empty for invalid config and preserves LAN feature gates", () => {

@@ -58,7 +58,7 @@ import {
 } from "@/components/settings/settings-search";
 import type { AppSettingTheme } from "@shared/config/settings";
 import { buildPairingLink } from "@/lib/pairing-link";
-import { normalizePublicBaseUrl } from "@shared/config/public-base-url";
+import { HTTPS_SETUP_ENABLED, normalizePublicBaseUrl } from "@shared/config/public-base-url";
 import styles from "@/components/settings/settings.module.css";
 
 const platform = getPlatform();
@@ -879,7 +879,7 @@ export default function SettingsPage() {
       if (nextAdvertisedHost) {
         await platform.setSetting("lan_advertised_host", nextAdvertisedHost);
       }
-      await platform.setSetting("lan_public_base_url", publicBaseUrl.value);
+      if (HTTPS_SETUP_ENABLED) await platform.setSetting("lan_public_base_url", publicBaseUrl.value);
       await platform.restartLanServices();
       await refreshLanStatus();
       toast({ title: "LAN settings saved." });
@@ -1059,7 +1059,7 @@ export default function SettingsPage() {
     lanPairingLoading,
   ]);
 
-  const publicBaseUrl = lanStatus?.publicBaseUrl ?? null;
+  const publicBaseUrl = HTTPS_SETUP_ENABLED ? lanStatus?.publicBaseUrl ?? null : null;
   const useSecureLink = Boolean(publicBaseUrl) && lanLinkType === "secure";
   const browserConnectionUrl =
     useSecureLink && publicBaseUrl && machineApiKeyDraft

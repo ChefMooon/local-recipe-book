@@ -1,3 +1,5 @@
+const feature = vi.hoisted(() => ({ enabled: true }));
+vi.mock("@shared/config/public-base-url", () => ({ get HTTPS_SETUP_ENABLED() { return feature.enabled; } }));
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   detectOfflineTier,
@@ -25,6 +27,7 @@ import {
 import { isServerUnreachableError, ServerUnreachableError } from "./errors";
 
 afterEach(() => {
+  feature.enabled = true;
   resetOfflineStoreForTests();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -59,6 +62,9 @@ describe("offline primitives", () => {
       "readonly"
     );
     expect(detectOfflineTier(capabilities)).toBe("full");
+    feature.enabled = false;
+    expect(detectOfflineTier(capabilities)).toBe("readonly");
+    feature.enabled = true;
     expect(detectOfflineTier({ ...capabilities, hasIndexedDb: false })).toBe(
       "readonly"
     );

@@ -1,3 +1,5 @@
+import { HTTPS_SETUP_ENABLED } from "@shared/config/public-base-url";
+
 export type OfflineTier = "none" | "readonly" | "full";
 export type Reachability = "online" | "offline";
 export type OfflineOwnership = "acquiring" | "owned" | "other-tab" | "unsupported";
@@ -82,7 +84,7 @@ export function detectOfflineTier({
   hasServiceWorker: boolean;
 }): OfflineTier {
   if (runtime === "electron") return "none";
-  return isSecureContext && hasIndexedDb && hasServiceWorker
+  return HTTPS_SETUP_ENABLED && isSecureContext && hasIndexedDb && hasServiceWorker
     ? "full"
     : "readonly";
 }

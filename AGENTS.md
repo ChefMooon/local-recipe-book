@@ -32,7 +32,7 @@ Use the [developer guide](docs/developer-guide.md) and [README development comma
 - [Design](docs/DESIGN.md) and [style guide](docs/STYLE-GUIDE.md): design and frontend standards before UI changes.
 - [Configuration](docs/local-recipe-book-config.md): settings, environment variables and preference contracts.
 - [IPC channels](docs/ipc-channels.md): request and event contracts when changing IPC.
-- [LAN access](docs/lan-browser-access.md) and [Tailscale HTTPS](docs/tailscale-https-setup.md): trusted device access, tokens and offline deployment.
+- [LAN access](docs/lan-browser-access.md) and [Tailscale HTTPS](docs/tailscale-https-setup.md): trusted device access and tokens; the HTTPS setup is turned off.
 - [Data management](docs/data-management.md): archives, validation and restore boundaries.
 - [Pantry](docs/pantry.md): inventory behavior and data boundaries.
 - [Tests](docs/TEST.md) and [recipe ingestion tests](docs/recipe-ingestion-test-guide.md): coverage and ingestion verification.

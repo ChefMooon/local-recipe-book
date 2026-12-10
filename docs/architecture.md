@@ -102,9 +102,9 @@ When LAN is enabled:
 
 - API binds to `0.0.0.0` and advertises the selected LAN IPv4 address.
 - Static web process starts on port 4173.
-- CORS is extended to include the static web origin (and the optional public HTTPS origin, `lan_public_base_url`).
+- CORS is extended to include the static web origin. The optional public HTTPS origin is ignored while the HTTPS setup is turned off.
 
-Browser clients derive an offline tier: `none` (Electron), `full` (browser on a secure context with IndexedDB and a service worker) or `readonly` (any other browser). See `docs/lan-browser-access.md` for behaviour and `docs/tailscale-https-setup.md` for the HTTPS setup.
+Browser clients use the `readonly` offline tier; Electron uses `none`. The HTTPS setup and `full` tier are turned off. See `docs/lan-browser-access.md` for behaviour and `docs/tailscale-https-setup.md` for the disabled setup.
 
 ---
 

@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+vi.mock("@shared/config/public-base-url", () => ({ HTTPS_SETUP_ENABLED: true }));
 import type { ServerConfig } from "@/lib/platform";
 import { useOfflineRuntime } from "./use-offline-runtime";
 import { computeScopeKey, MemoryOfflineStorage, setOfflineStorageForTests } from "./storage";

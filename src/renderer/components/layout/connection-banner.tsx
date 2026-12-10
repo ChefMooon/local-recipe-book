@@ -1,3 +1,4 @@
+import { HTTPS_SETUP_ENABLED } from "@shared/config/public-base-url";
 import { type ConnectionStatus } from "@/lib/connection";
 import { type SyncStreamStatus } from "@/lib/sync-stream";
 import { formatLastSynced } from "@/lib/offline/format-last-synced";
@@ -38,7 +39,7 @@ export function ConnectionBanner({
     const synced = formatLastSynced(lastSyncedAt);
     const message =
       offlineTier === "readonly"
-        ? `Server connection lost. Showing data from ${synced}, read-only. Offline shopping needs the HTTPS setup.`
+        ? `Server connection lost. Showing data from ${synced}, read-only.${HTTPS_SETUP_ENABLED ? " Offline shopping needs the HTTPS setup." : ""}`
         : `Offline. Showing data from ${synced}. Grocery lists can still be edited; other changes need a connection.`;
     return (
       <div className={styles.banner} role="alert">

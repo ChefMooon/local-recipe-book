@@ -1,3 +1,5 @@
+export const HTTPS_SETUP_ENABLED: boolean = false;
+
 export type PublicBaseUrlResult =
   | { ok: true; value: string }
   | { ok: false; error: string };

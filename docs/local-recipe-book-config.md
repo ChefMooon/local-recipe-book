@@ -41,7 +41,7 @@ These settings are stored in `{userData}/settings.json` through `src/main/settin
 | `lan_api_port` | inherits `server_port` | API port used when LAN mode is active |
 | `lan_advertised_host` | auto-detected LAN IP | Optional host override for the advertised LAN endpoint |
 | `lan_allowed_origins` | `[]` | Extra user-approved CORS origins |
-| `lan_public_base_url` | `""` | Optional `https` origin of a same-origin proxy used for the secure pairing link and offline shopping (see `tailscale-https-setup.md`) |
+| `lan_public_base_url` | `""` | Reserved HTTPS proxy origin; ignored while the HTTPS setup is turned off (see `tailscale-https-setup.md`) |
 | `machine_api_key` | generated on demand | Persistent machine token for browser/LAN clients |
 | `machine_api_key_updated_at` | — | ISO timestamp of the last token generation or rotation |
 
